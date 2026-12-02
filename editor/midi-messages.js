@@ -2,6 +2,14 @@
 
 const midiSwitches = "12345ABCDE";
 
+function portName(port) {
+  return port.name || port.manufacturer || "Unnamed MIDI port";
+}
+
+function connectedPorts(map) {
+  return [...map.values()].filter((port) => port.state === "connected");
+}
+
 function hexBytes(bytes) {
   return Array.from(bytes, (byte) => byte.toString(16).toUpperCase().padStart(2, "0")).join(" ");
 }
@@ -30,6 +38,21 @@ function channelMessage(kind, channel, number, value) {
   if (kind === "pc") return [0xc0 | index, number];
   if (kind === "cc" && inRange(value, 0, 127)) return [0xb0 | index, number, value];
   throw new Error("Enter a CC value from 0 to 127.");
+}
+
+function presetCommandForMidi(bytes) {
+  if (!bytes?.length) return null;
+  const [status, number, value] = bytes;
+  const kind = status & 0xf0;
+  if (number > 127 || bytes.length !== (kind === 0xc0 ? 2 : 3) || value > 127) return null;
+  const channel = "[" + ((status & 0x0f) + 1) + "]";
+  switch (kind) {
+    case 0x80: return channel + "[NT][" + number + "][0]";
+    case 0x90: return channel + "[NT][" + number + "][" + value + "]";
+    case 0xb0: return channel + "[CC][" + number + "][" + value + "]";
+    case 0xc0: return channel + "[PC][" + number + "][-]";
+    default: return null;
+  }
 }
 
 function switchNumber(name) {

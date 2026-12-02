@@ -8,7 +8,9 @@
   <script defer src="validator-wasm.js"></script>
   <script defer src="validator.js"></script>
   <script defer src="zip.js"></script>
+  <script defer src="midi-messages.js"></script>
   <script defer src="editor.js"></script>
+  <script defer src="midi-learn.js"></script>
   <script defer src="setup.js"></script>
 </head>
 <body>
@@ -26,7 +28,7 @@
       </div>
     </div>
   </header>
-  <dialog id="setup-dialog" aria-labelledby="setup-title">
+  <dialog class="editor-dialog" id="setup-dialog" aria-labelledby="setup-title">
     <h1 id="setup-title">Open setup</h1>
     <p>Choose the <code>OPENCP</code> drive, a copy of its setup folder, or a setup backup ZIP.</p>
     <div class="file-actions setup-actions">
@@ -59,6 +61,29 @@
     </section>
     <form method="dialog" class="setup-close">
       <button autofocus>Close</button>
+    </form>
+  </dialog>
+  <dialog class="editor-dialog" id="learn-dialog" aria-labelledby="learn-title" aria-describedby="learn-target">
+    <h1 id="learn-title">Learn MIDI</h1>
+    <p id="learn-target"></p>
+    <label class="learn-port">MIDI input
+      <select id="learn-input" disabled></select>
+    </label>
+    <div class="file-actions learn-actions">
+      <button id="learn-listen" type="button" disabled>Listen</button>
+      <button id="learn-connect" type="button" hidden>Retry MIDI access</button>
+    </div>
+    <p id="learn-status" role="status"></p>
+    <section id="learn-preview" aria-labelledby="learn-preview-title" hidden>
+      <h2 id="learn-preview-title">Captured message</h2>
+      <p id="learn-message"></p>
+      <p><code id="learn-command"></code></p>
+      <p id="learn-current" hidden>Current commands <code id="learn-existing"></code></p>
+    </section>
+    <form method="dialog" class="file-actions learn-footer">
+      <button type="submit" autofocus>Cancel</button>
+      <button id="learn-replace" type="button" hidden>Replace commands</button>
+      <button id="learn-append" class="primary" type="button" disabled>Append command</button>
     </form>
   </dialog>
   <main>
@@ -177,6 +202,7 @@
           <button type="button" data-command="[preset][value_dec]">+ Previous page</button>
           <button type="button" data-command="[page_picker]">+ Page picker</button>
         </div>
+        <button id="learn-midi" type="button">Learn MIDI</button>
         <p id="command-help" class="hint">Commands run left to right. The SysEx example sends an Identity Request.</p>
         <details class="led-settings">
           <summary>LED colors</summary>

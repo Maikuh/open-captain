@@ -7,7 +7,7 @@ const status = byId("status");
 const fileInput = byId("page-file");
 const pagePicker = byId("page-picker");
 const fileControls = [byId("new-page"), byId("open-page"), byId("open-setup"), byId("download"), byId("download-all"),
-  byId("close-page"), pagePicker, slot];
+  byId("close-page"), byId("learn-midi"), pagePicker, slot];
 const gesture = byId("gesture");
 const cycleStep = byId("cycle-step");
 const keyTimes = byId("key-times");

@@ -40,10 +40,6 @@ function updateStatus(element, message, error = false) {
   element.toggleAttribute("data-error", error);
 }
 
-function portName(port) {
-  return port.name || port.manufacturer || "Unnamed MIDI port";
-}
-
 function showLog() {
   logFrame = null;
   const follow = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop < 12;
@@ -116,10 +112,6 @@ function selectInput(port) {
   port.open().catch(() => {
     if (activeInput === port) updateStatus(status, "Could not open " + portName(port) + " for input.", true);
   });
-}
-
-function connectedPorts(map) {
-  return [...map.values()].filter((port) => port.state === "connected");
 }
 
 function fillPortSelect(select, ports, preferred, type) {

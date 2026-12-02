@@ -15,6 +15,14 @@ Under **LED colors**, pick an idle or cycle step preset to set the whole ring. C
 
 The browser uses the included `validator-wasm.js`. After changing `src/config.c`, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
 
+### Learn a MIDI command
+
+1. In the editor, select the page, footswitch, gesture, and cycle step you want to assign. Choose **Learn MIDI** and grant the browser MIDI access.
+2. Select the MIDI input from your controller or DAW and choose **Listen**. Send a Control Change, Program Change, Note On, or Note Off. The editor captures one supported message per listen and previews the command it will add. Clock and other unsupported messages are skipped.
+3. Choose **Append command** to keep the existing commands in order, or **Replace commands** to use only the learned command for that gesture and step. Choose **Listen again** to capture a different message. Download the page as usual to install the change on the pedal.
+
+Learn preserves the MIDI channel and wire number, including Program Change numbers 0–127. The preset format represents Note Off as Note On with velocity 0. MIDI Learn uses regular Web MIDI access and leaves the command field available for manual edits and SysEx. [Web MIDI specification](https://www.w3.org/TR/webmidi/#obtaining-access-to-midi-devices)
+
 ### Back up or restore a setup
 
 1. With the pedal in [USB Setup](#usb-setup), choose **Open setup → Choose setup folder** in the editor and select `OPENCP`. You can also open a copy of that folder or choose a complete setup ZIP. The `OPENCP.ID` marker identifies an Open Captain setup.

@@ -142,7 +142,7 @@ footer { align-items: baseline; padding-top: .6rem; font-size: .82rem; color: va
 #status { margin: 0; }
 .page-nav #status[data-error] { color: var(--danger); }
 
-#setup-dialog {
+.editor-dialog {
   width: min(35rem, calc(100% - 2rem));
   padding: 1.25rem;
   border: 1px solid var(--border);
@@ -150,15 +150,17 @@ footer { align-items: baseline; padding-top: .6rem; font-size: .82rem; color: va
   background: var(--panel);
   color: var(--text);
 }
-#setup-dialog:modal { overscroll-behavior: contain; }
-#setup-dialog::backdrop { background: #080d10cf; overflow: hidden; overscroll-behavior: contain; }
-#setup-dialog h1 { font-size: 1.75rem; }
-#setup-dialog h2 { margin-bottom: 0; }
-#setup-dialog section, .setup-close { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.editor-dialog:modal { overscroll-behavior: contain; }
+.editor-dialog::backdrop { background: #080d10cf; overflow: hidden; overscroll-behavior: contain; }
+.editor-dialog h1 { font-size: 1.75rem; }
+.editor-dialog h2 { margin-bottom: 0; }
+.editor-dialog section, .setup-close, .learn-footer { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 .setup-actions { margin-top: .7rem; }
 .setup-close { text-align: end; }
 .setup-changes { display: grid; gap: .25rem; padding-inline-start: 1.3rem; margin-block: .65rem; }
-#setup-status[data-error], .setup-changes [data-removal] { color: var(--danger); }
+#setup-status[data-error], #learn-status[data-error], .setup-changes [data-removal] { color: var(--danger); }
+#learn-midi, .learn-port, .learn-actions { margin-top: .7rem; }
+.learn-footer { justify-content: flex-end; }
 
 @media (max-width: 53rem) {
   .switch-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }

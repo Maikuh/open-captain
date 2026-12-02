@@ -40,7 +40,7 @@ In the persistent build, a normal boot enters SuperMode and restores the saved p
 
 Configuration labels follow the footswitch positions, with `1` through `5` across the top and `A` through `E` across the bottom. Start from an existing FW5 SuperMode page or the [example page](examples/supersetup/page0.txt). The parser accepts `short_dwN`, `longN`, `short_upN`, and `long_upN` with matching `_name` fields. Adjacent commands run in order. Use `[preset][value_inc]` and `[preset][value_dec]` to assign page navigation. A long hold runs the down and long actions before long release.
 
-Open the [offline preset editor](editor/index.html) in a browser to edit multiple pages, check firmware syntax and page navigation, and [back up or compare a complete setup](docs/supermode.md#back-up-or-restore-a-setup). See the [SuperMode guide](docs/supermode.md) for the editor workflow, tap tempo, expression mapping, and bidirectional MIDI and SysEx.
+Open the [offline preset editor](editor/index.html) in a browser to edit multiple pages, [learn MIDI commands](docs/supermode.md#learn-a-midi-command), check firmware syntax and page navigation, and [back up or compare a complete setup](docs/supermode.md#back-up-or-restore-a-setup). See the [SuperMode guide](docs/supermode.md) for the editor workflow, tap tempo, expression mapping, and bidirectional MIDI and SysEx.
 
 The [MIDI monitor](editor/midi-monitor.html) shows USB MIDI traffic and port changes. It can send CC, Program Change, raw SysEx, switch gestures, timed taps, and RGB feedback. Use **Test switch** in the editor to prefill a target.
 
