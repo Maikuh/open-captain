@@ -1,24 +1,24 @@
-.monitor fieldset { border: 0; padding: 0; min-inline-size: 0; margin: .8rem 0; }
-.monitor .visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
-.midi-connection { border-block: 1px solid var(--border); margin-block: 1.5rem; padding-block: 1rem; }
-.midi-connection .section-heading { margin-bottom: .15rem; }
-.midi-ports { margin: .75rem 0 0; }
-.midi-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
-.midi-check { display: inline-flex; gap: .45rem; align-items: center; }
-.monitor button:disabled { cursor: default; }
-.monitor [data-error], .monitor [data-kind="disconnected"] .midi-direction { color: var(--danger); }
-.monitor [aria-invalid="true"] { border-color: var(--danger); }
-.monitor button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.captain-tool .monitor fieldset { border: 0; padding: 0; min-inline-size: 0; margin: .8rem 0; }
+.captain-tool .monitor .visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.captain-tool .midi-connection { border-block: 1px solid var(--border); margin-block: 1.5rem; padding-block: 1rem; }
+.captain-tool .midi-connection .section-heading { margin-bottom: .15rem; }
+.captain-tool .midi-ports { margin: .75rem 0 0; }
+.captain-tool .midi-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.captain-tool .midi-check { display: inline-flex; gap: .45rem; align-items: center; }
+.captain-tool .monitor button:disabled { cursor: default; }
+.captain-tool .monitor [data-error], .captain-tool .monitor [data-kind="disconnected"] .midi-direction { color: var(--danger); }
+.captain-tool .monitor [aria-invalid="true"] { border-color: var(--danger); }
+.captain-tool .monitor button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 
-.monitor-grid { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(16rem, 1fr); gap: 1.4rem; }
-.midi-activity, .midi-composer { min-width: 0; }
-.midi-composer { border: 1px solid var(--border); background: var(--panel); padding: 1rem; align-self: start; }
-.midi-composer fieldset .form-grid { margin-bottom: 0; }
-.midi-composer .midi-event-fields { margin-bottom: .65rem; }
-#midi-led-help { margin: 0 0 .8rem; }
-.midi-composer input[type="color"] { padding: .2rem; }
-.midi-composer #midi-send-status:empty { margin: 0; }
-.midi-scroll {
+.captain-tool .monitor-grid { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(16rem, 1fr); gap: 1.4rem; }
+.captain-tool .midi-activity, .captain-tool .midi-composer { min-width: 0; }
+.captain-tool .midi-composer { border: 1px solid var(--border); background: var(--panel); padding: 1rem; align-self: start; }
+.captain-tool .midi-composer fieldset .form-grid { margin-bottom: 0; }
+.captain-tool .midi-composer .midi-event-fields { margin-bottom: .65rem; }
+.captain-tool #midi-led-help { margin: 0 0 .8rem; }
+.captain-tool .midi-composer input[type="color"] { padding: .2rem; }
+.captain-tool .midi-composer #midi-send-status:empty { margin: 0; }
+.captain-tool .midi-scroll {
   height: min(23rem, 56vh);
   overflow: auto;
   background: var(--field);
@@ -26,9 +26,9 @@
   border-radius: .35rem;
   margin-top: .6rem;
 }
-#midi-empty { padding: .75rem; margin: 0; }
-#midi-log { list-style: none; margin: 0; padding: 0; }
-.midi-row {
+.captain-tool #midi-empty { padding: .75rem; margin: 0; }
+.captain-tool #midi-log { list-style: none; margin: 0; padding: 0; }
+.captain-tool .midi-row {
   display: grid;
   grid-template-columns: 6.2rem minmax(0, 1fr);
   column-gap: .8rem;
@@ -39,17 +39,17 @@
   font-size: .85rem;
   overflow-wrap: anywhere;
 }
-.midi-time, .midi-port { color: var(--muted); }
-.midi-time { font-variant-numeric: tabular-nums; grid-row: 1 / span 2; }
-.midi-detail, .midi-bytes { grid-column: 2; }
-.midi-direction { color: var(--accent); font-weight: 650; margin-inline-end: .4rem; }
-.midi-port::before { content: " · "; }
-.midi-bytes { color: var(--muted); font-size: .8rem; white-space: pre-wrap; }
+.captain-tool .midi-time, .captain-tool .midi-port { color: var(--muted); }
+.captain-tool .midi-time { font-variant-numeric: tabular-nums; grid-row: 1 / span 2; }
+.captain-tool .midi-detail, .captain-tool .midi-bytes { grid-column: 2; }
+.captain-tool .midi-direction { color: var(--accent); font-weight: 650; margin-inline-end: .4rem; }
+.captain-tool .midi-port::before { content: " · "; }
+.captain-tool .midi-bytes { color: var(--muted); font-size: .8rem; white-space: pre-wrap; }
 
 @media (max-width: 46rem) {
-  .monitor-grid { grid-template-columns: minmax(0, 1fr); }
-  .midi-scroll { height: min(17rem, 48vh); }
+  .captain-tool .monitor-grid { grid-template-columns: minmax(0, 1fr); }
+  .captain-tool .midi-scroll { height: min(17rem, 48vh); }
 }
 @media (max-width: 30rem) {
-  .midi-row { grid-template-columns: 4.5rem minmax(0, 1fr); gap: .2rem .4rem; }
+  .captain-tool .midi-row { grid-template-columns: 4.5rem minmax(0, 1fr); gap: .2rem .4rem; }
 }

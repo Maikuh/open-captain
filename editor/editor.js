@@ -1,763 +1,775 @@
 "use strict";
 
-const byId = (id) => document.getElementById(id);
-const source = byId("source");
-const slot = byId("page-slot");
-const status = byId("status");
-const fileInput = byId("page-file");
-const pagePicker = byId("page-picker");
-const fileControls = [byId("new-page"), byId("open-page"), byId("open-setup"), byId("download"), byId("download-all"),
-  byId("close-page"), byId("learn-midi"), pagePicker, slot];
-const gesture = byId("gesture");
-const cycleStep = byId("cycle-step");
-const keyTimes = byId("key-times");
-const ledMode = byId("led-mode");
-const ledIdle = byId("led-idle");
-const ledStep = byId("led-step");
-const ledFields = [
-  { input: ledIdle, select: byId("led-idle-preset"), swatch: byId("led-idle-swatch") },
-  { input: ledStep, select: byId("led-step-preset"), swatch: byId("led-step-swatch") },
-];
-const ledPresets = new Map([
-  ["000000", "Off"], ["FFFFFF", "White"], ["FF3030", "Red"], ["FF6600", "Orange"],
-  ["FFA000", "Amber"], ["FFE033", "Yellow"], ["38DD72", "Green"], ["36E4FF", "Cyan"],
-  ["287BFF", "Blue"], ["A76DFF", "Purple"], ["FF5DAD", "Pink"],
-]);
-const ringHex = /^(?:\[\s*0x[0-9a-f]{1,6}\s*\]\s*){1,3}$/i;
-const actionName = byId("action-name");
-const commands = byId("commands");
-const pageLoadCc = byId("page-load-cc");
-const globalControls = [...document.querySelectorAll("[data-setting]")];
-const keyNames = [..."12345ABCDE"];
-const gestures = [...gesture.options].map((option) => option.value);
-const defaultPage = "[GlobalSetup]\npage_name = [MIDI]\n";
-const validationSummary = byId("validation-summary");
-const diagnosticsList = byId("diagnostics");
-const navigationSummary = byId("navigation-summary");
-const navigationResults = byId("navigation-results");
-const pageLimit = 100;
-const driveCapacity = 512 * 1024;
-const pages = new Map();
-let activeSlot = 0;
-let selectedKey = "1";
-let openingFiles = false;
+function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
+  const byId = (id) => root.querySelector("#" + id);
+  const source = byId("source");
+  const slot = byId("page-slot");
+  const status = byId("status");
+  const fileInput = byId("page-file");
+  const pagePicker = byId("page-picker");
+  const fileControls = [byId("new-page"), byId("open-page"), byId("open-setup"), byId("download"), byId("download-all"),
+    byId("close-page"), byId("learn-midi"), pagePicker, slot];
+  const gesture = byId("gesture");
+  const cycleStep = byId("cycle-step");
+  const keyTimes = byId("key-times");
+  const ledMode = byId("led-mode");
+  const ledIdle = byId("led-idle");
+  const ledStep = byId("led-step");
+  const ledFields = [
+    { input: ledIdle, select: byId("led-idle-preset"), swatch: byId("led-idle-swatch") },
+    { input: ledStep, select: byId("led-step-preset"), swatch: byId("led-step-swatch") },
+  ];
+  const ledPresets = new Map([
+    ["000000", "Off"], ["FFFFFF", "White"], ["FF3030", "Red"], ["FF6600", "Orange"],
+    ["FFA000", "Amber"], ["FFE033", "Yellow"], ["38DD72", "Green"], ["36E4FF", "Cyan"],
+    ["287BFF", "Blue"], ["A76DFF", "Purple"], ["FF5DAD", "Pink"],
+  ]);
+  const ringHex = /^(?:\[\s*0x[0-9a-f]{1,6}\s*\]\s*){1,3}$/i;
+  const actionName = byId("action-name");
+  const commands = byId("commands");
+  const pageLoadCc = byId("page-load-cc");
+  const globalControls = [...root.querySelectorAll("[data-setting]")];
+  const keyNames = [..."12345ABCDE"];
+  const gestures = [...gesture.options].map((option) => option.value);
+  const defaultPage = "[GlobalSetup]\npage_name = [MIDI]\n";
+  const validationSummary = byId("validation-summary");
+  const diagnosticsList = byId("diagnostics");
+  const navigationSummary = byId("navigation-summary");
+  const navigationResults = byId("navigation-results");
+  const pageLimit = 100;
+  const driveCapacity = 512 * 1024;
+  const pages = new Map();
+  let activeSlot = 0;
+  let selectedKey = "1";
+  let openingFiles = false;
 
-function readPage(text) {
-  const lines = text.split("\n");
-  const properties = new Map();
-  const sections = new Map([["globalsetup", 0]]);
-  let section = "globalsetup";
-  for (const [index, line] of lines.entries()) {
-    const content = line.trim();
-    if (!content || /^(?:#|;|\/\/)/.test(content)) continue;
-    if (content.startsWith("[")) {
-      const header = /^\[([^\]]+)\]/.exec(content);
-      section = header ? header[1].toLowerCase() : "";
-      sections.set(section, index + 1);
-      continue;
-    }
-    const setting = /^([^=]+?)\s*=\s*(.*)$/.exec(content);
-    if (!setting) continue;
-    const id = section + "/" + setting[1].toLowerCase();
-    const pieces = /^((?:\[[^\]]*\]\s*)*)(.*)$/.exec(setting[2]);
-    const entry = { index, key: setting[1], tokens: pieces[1].trim(), tail: pieces[2] };
-    if (!properties.has(id)) properties.set(id, []);
-    properties.get(id).push(entry);
-  }
-  return { lines, properties, sections };
-}
-
-function scalar(page, section, name, fallback = "") {
-  const entry = page.properties.get(section + "/" + name)?.at(-1);
-  return entry?.tokens.match(/^\[([^\]]*)\]/)?.[1].trim() ?? fallback;
-}
-
-function commandList(page, section, name) {
-  return (page.properties.get(section + "/" + name) || [])
-    .map((entry) => entry.tokens).filter(Boolean).join(" ");
-}
-
-function uniformRingColor(tokens) {
-  if (!ringHex.test(tokens)) return "";
-  const colors = Array.from(tokens.matchAll(/\[\s*0x([0-9a-f]+)\s*\]/gi),
-    ([, hex]) => hex.toUpperCase().padStart(6, "0"));
-  return colors.every((color) => color === colors[0]) ? colors[0] : "";
-}
-
-function syncColorPreset({ input, select, swatch }) {
-  const color = uniformRingColor(input.value.trim());
-  select.value = ledPresets.has(color) ? color : "";
-  swatch.style.backgroundColor = color ? "#" + color : "";
-}
-
-function updateSwitchTest(page) {
-  const section = switchSection();
-  const step = cycleStep.value;
-  const tapMode = scalar(page, section, "ledmode", "normal").toLowerCase() === "tap";
-  const assigned = (name) => commandList(page, section, name) || scalar(page, section, name + "_name");
-  const tapRelease = !assigned("short_dw" + step) && assigned("short_up" + step);
-  const event = tapMode ? (tapRelease ? "3" : "1") :
-    ({ short_dw: "1", long: "2", short_up: "3", long_up: "4" })[gesture.value];
-  const params = new URLSearchParams({
-    switch: selectedKey, mode: tapMode ? "tempo" : "led", event,
-    channel: scalar(page, "globalsetup", "externalmidicontrolch", "16"),
-  });
-  const colors = page.properties.get(section + "/ledcolor" + step)?.at(-1)?.tokens ??
-    page.properties.get(section + "/ledcolor0")?.at(-1)?.tokens ?? "";
-  const color = uniformRingColor(colors);
-  if (color) params.set("color", color);
-  byId("test-switch").href = "midi-monitor.html#" + params.toString();
-}
-
-function propertyText(text, section, name, value, list) {
-  const page = readPage(text);
-  const entries = page.properties.get(section + "/" + name) || [];
-  const last = entries.at(-1);
-  if (last) {
-    if (list) {
-      for (const entry of entries.slice(0, -1)) {
-        page.lines[entry.index] = /^(?:#|;|\/\/)/.test(entry.tail) ? entry.tail : "";
+  function readPage(text) {
+    const lines = text.split("\n");
+    const properties = new Map();
+    const sections = new Map([["globalsetup", 0]]);
+    let section = "globalsetup";
+    for (const [index, line] of lines.entries()) {
+      const content = line.trim();
+      if (!content || /^(?:#|;|\/\/)/.test(content)) continue;
+      if (content.startsWith("[")) {
+        const header = /^\[([^\]]+)\]/.exec(content);
+        section = header ? header[1].toLowerCase() : "";
+        sections.set(section, index + 1);
+        continue;
       }
+      const setting = /^([^=]+?)\s*=\s*(.*)$/.exec(content);
+      if (!setting) continue;
+      const id = section + "/" + setting[1].toLowerCase();
+      const pieces = /^((?:\[[^\]]*\]\s*)*)(.*)$/.exec(setting[2]);
+      const entry = { index, key: setting[1], tokens: pieces[1].trim(), tail: pieces[2] };
+      if (!properties.has(id)) properties.set(id, []);
+      properties.get(id).push(entry);
     }
-    const comment = /^(?:#|;|\/\/)/.test(last.tail) ? " " + last.tail : "";
-    page.lines[last.index] = last.key + " = " + value + comment;
-  } else if (value) {
-    const index = page.sections.get(section);
-    const setting = name + " = " + value;
-    if (index !== undefined) page.lines.splice(index, 0, setting);
-    else {
-      if (page.lines.at(-1) !== "") page.lines.push("");
-      page.lines.push("[key" + section.at(-1).toUpperCase() + "]", setting, "");
-    }
+    return { lines, properties, sections };
   }
-  return page.lines.join("\n");
-}
 
-function setProperty(section, name, value, list = false) {
-  source.value = propertyText(source.value, section, name, value, list);
-  saveDraft();
-  renderSummary(readPage(source.value));
-}
-
-function setStatus(message, error = false) {
-  status.textContent = message;
-  status.toggleAttribute("data-error", error);
-}
-
-function fileName(number) {
-  return "page" + number + ".txt";
-}
-
-function switchSection() {
-  return "key" + selectedKey.toLowerCase();
-}
-
-function actionSetting() {
-  return gesture.value + cycleStep.value;
-}
-
-function stepCount(page, section) {
-  const count = Number(scalar(page, section, "keytimes", "1"));
-  return Number.isInteger(count) && count >= 1 && count <= 10 ? count : 1;
-}
-
-function assignmentSummary(page, key) {
-  const section = "key" + key.toLowerCase();
-  let hasCommands = false;
-  for (let step = 1; step <= stepCount(page, section); step += 1) {
-    for (const event of gestures) {
-      const name = event + step;
-      const label = scalar(page, section, name + "_name");
-      if (label) return label;
-      if (commandList(page, section, name)) hasCommands = true;
-    }
+  function scalar(page, section, name, fallback = "") {
+    const entry = page.properties.get(section + "/" + name)?.at(-1);
+    return entry?.tokens.match(/^\[([^\]]*)\]/)?.[1].trim() ?? fallback;
   }
-  return hasCommands ? "Assigned" : "";
-}
 
-function previewProgram(page) {
-  const global = "globalsetup";
-  const mode = scalar(page, global, "display_mode", "auto").toLowerCase();
-  if (mode === "action") return null;
-  if (mode === "auto" && !isOn(scalar(page, global, "kemper_player"))) {
-    const hasProgram = keyNames.some((key) => {
-      const section = "key" + key.toLowerCase();
-      for (let step = 1; step <= stepCount(page, section); step += 1) {
-        if (gestures.some((event) => /\[\s*(?:[1-9]|1[0-6])\s*\]\s*\[\s*PC\s*\]/i
-          .test(commandList(page, section, event + step)))) return true;
-      }
-      return false;
+  function commandList(page, section, name) {
+    return (page.properties.get(section + "/" + name) || [])
+      .map((entry) => entry.tokens).filter(Boolean).join(" ");
+  }
+
+  function uniformRingColor(tokens) {
+    if (!ringHex.test(tokens)) return "";
+    const colors = Array.from(tokens.matchAll(/\[\s*0x([0-9a-f]+)\s*\]/gi),
+      ([, hex]) => hex.toUpperCase().padStart(6, "0"));
+    return colors.every((color) => color === colors[0]) ? colors[0] : "";
+  }
+
+  function syncColorPreset({ input, select, swatch }) {
+    const color = uniformRingColor(input.value.trim());
+    select.value = ledPresets.has(color) ? color : "";
+    swatch.style.backgroundColor = color ? "#" + color : "";
+  }
+
+  function updateSwitchTest(page) {
+    const section = switchSection();
+    const step = cycleStep.value;
+    const tapMode = scalar(page, section, "ledmode", "normal").toLowerCase() === "tap";
+    const assigned = (name) => commandList(page, section, name) || scalar(page, section, name + "_name");
+    const tapRelease = !assigned("short_dw" + step) && assigned("short_up" + step);
+    const event = tapMode ? (tapRelease ? "3" : "1") :
+      ({ short_dw: "1", long: "2", short_up: "3", long_up: "4" })[gesture.value];
+    const params = new URLSearchParams({
+      switch: selectedKey, mode: tapMode ? "tempo" : "led", event,
+      channel: scalar(page, "globalsetup", "externalmidicontrolch", "16"),
     });
-    if (!hasProgram) return null;
+    const colors = page.properties.get(section + "/ledcolor" + step)?.at(-1)?.tokens ??
+      page.properties.get(section + "/ledcolor0")?.at(-1)?.tokens ?? "";
+    const color = uniformRingColor(colors);
+    if (color) params.set("color", color);
+    byId("test-switch").href = monitorUrl + "#" + params.toString();
   }
-  const start = scalar(page, global, "pc_open_num", scalar(page, global, "pc_opennum", "0"));
-  const program = Number(start) || 0;
-  const offset = Number(scalar(page, global, "display_bank_offset", "0")) || 0;
-  const group = /^abc([1-9]|10)$/i.exec(scalar(page, global, "display_number_abc"));
-  if (!group) return String(program + offset).padStart(3, "0");
-  const width = Number(group[1]);
-  return String(Math.floor(program / width) + offset) + String.fromCharCode(65 + program % width);
-}
 
-const switchButtons = new Map(keyNames.map((key) => {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "footswitch";
-  const caption = document.createElement("small");
-  button.append(key, caption);
-  button.addEventListener("click", () => {
-    selectedKey = key;
-    renderSwitch(readPage(source.value), 1);
-  });
-  return [key, button];
-}));
-byId("switches").append(...switchButtons.values());
-
-function renderSummary(page) {
-  byId("switch-focus").textContent = "Switch " + selectedKey;
-  updateSwitchTest(page);
-  for (const [key, button] of switchButtons) {
-    const label = assignmentSummary(page, key);
-    button.lastElementChild.textContent = label;
-    button.setAttribute("aria-label", "Switch " + key + (label ? ", " + label : ""));
-    button.setAttribute("aria-pressed", String(key === selectedKey));
-  }
-  const lcd = byId("lcd");
-  const name = scalar(page, "globalsetup", "page_name", "MIDI") || "Page " + Number(slot.value);
-  const program = previewProgram(page);
-  const label = program ?? scalar(page, switchSection(), actionSetting() + "_name");
-  lcd.dataset.theme = scalar(page, "globalsetup", "display_theme", "classic").toLowerCase();
-  byId("lcd-page").textContent = name;
-  byId("lcd-action").textContent = label;
-  byId("lcd-expression").hidden = !isOn(scalar(page, "globalsetup", "display_expression", "on"));
-  const readout = program === null ? "action name" : "program";
-  lcd.setAttribute("aria-label", name + (label ? ", " + readout + " " + label : "") + ", " + lcd.dataset.theme + " theme");
-}
-
-function renderSwitch(page, step = Number(cycleStep.value) || 1) {
-  const section = switchSection();
-  const count = stepCount(page, section);
-  keyTimes.value = count;
-  ledMode.value = scalar(page, section, "ledmode", "normal").toLowerCase();
-  const steps = Array.from({ length: count }, (_, index) => new Option(String(index + 1), index + 1));
-  cycleStep.replaceChildren(...steps);
-  cycleStep.value = Math.min(step, count);
-  const name = actionSetting();
-  actionName.value = scalar(page, section, name + "_name");
-  commands.value = commandList(page, section, name);
-  ledIdle.value = page.properties.get(section + "/ledcolor0")?.at(-1)?.tokens ?? "";
-  ledStep.value = page.properties.get(section + "/ledcolor" + cycleStep.value)?.at(-1)?.tokens ?? "";
-  ledIdle.setCustomValidity("");
-  ledStep.setCustomValidity("");
-  for (const field of ledFields) syncColorPreset(field);
-  renderSummary(page);
-}
-
-function isOn(value) {
-  return /^(?:on|1)$/i.test(value);
-}
-
-function renderPage() {
-  const page = readPage(source.value);
-  for (const input of globalControls) {
-    const value = scalar(page, "globalsetup", input.dataset.setting, input.dataset.default);
-    if (input.type === "checkbox") input.checked = isOn(value);
-    else if (input.type === "number") input.value = Number(value);
-    else if (input instanceof HTMLSelectElement) input.value = value.toLowerCase();
-    else input.value = value;
-  }
-  const loadCc = page.properties.get("globalsetup/page_load_cc")?.at(-1);
-  const loadCcText = loadCc?.tokens ?? "";
-  pageLoadCc.value = /^\[\s*off\s*\]$/i.test(loadCcText) ? "" : loadCcText;
-  renderSwitch(page);
-}
-
-for (const input of globalControls) {
-  input.addEventListener("change", () => {
-    if (!input.reportValidity()) return;
-    const value = input.type === "checkbox" ? (input.checked ? "on" : "off") : input.value.trim();
-    setProperty("globalsetup", input.dataset.setting, "[" + value + "]");
-  });
-}
-
-pageLoadCc.addEventListener("change", () => {
-  setProperty("globalsetup", "page_load_cc", pageLoadCc.value.trim() || "[off]");
-});
-
-gesture.addEventListener("change", () => renderSwitch(readPage(source.value)));
-cycleStep.addEventListener("change", () => renderSwitch(readPage(source.value)));
-slot.addEventListener("change", () => {
-  const target = Number(slot.value);
-  if (!slot.reportValidity() || target === activeSlot) return;
-  if (pages.has(target)) {
-    slot.value = activeSlot;
-    setStatus(fileName(target) + " is already open. Choose a free slot.", true);
-    return;
-  }
-  pages.set(target, pages.get(activeSlot));
-  pages.get(target).placeholder = false;
-  pages.delete(activeSlot);
-  activeSlot = target;
-  clearNavigation();
-  renderPagePicker();
-  renderSummary(readPage(source.value));
-  setStatus("Moved to " + fileName(target) + ". Review page links to this slot.");
-});
-ledMode.addEventListener("change", () => setProperty(switchSection(), "ledmode", "[" + ledMode.value + "]"));
-keyTimes.addEventListener("change", () => {
-  if (!keyTimes.reportValidity()) return;
-  setProperty(switchSection(), "keytimes", "[" + keyTimes.value + "]");
-  renderSwitch(readPage(source.value));
-});
-actionName.addEventListener("change", () => {
-  if (!actionName.reportValidity()) return;
-  const label = actionName.value.trim();
-  setProperty(switchSection(), actionSetting() + "_name", label ? "[" + label + "]" : "[]");
-});
-
-for (const field of ledFields) {
-  const { input, select } = field;
-  for (const [hex, label] of ledPresets) select.add(new Option(label, hex));
-  const commitColor = () => {
-    const colors = input.value.trim();
-    const valid = !colors || ringHex.test(colors);
-    input.setCustomValidity(valid ? "" : "Use one to three bracketed RGB values, such as [0x287BFF].");
-    if (!input.reportValidity()) return;
-    const index = input === ledIdle ? "0" : cycleStep.value;
-    if (!colors) input.value = "[0x000000]";
-    setProperty(switchSection(), "ledcolor" + index, input.value.trim());
-    syncColorPreset(field);
-  };
-  input.addEventListener("change", commitColor);
-  input.addEventListener("input", () => syncColorPreset(field));
-  select.addEventListener("change", () => {
-    if (!select.value) {
-      input.focus();
-      input.select();
-      return;
-    }
-    input.value = "[0x" + select.value + "]";
-    commitColor();
-  });
-}
-
-function commitCommands() {
-  const text = commands.value.replace(/\s*\n\s*/g, " ").trim();
-  commands.value = text;
-  setProperty(switchSection(), actionSetting(), text, true);
-}
-commands.addEventListener("change", commitCommands);
-for (const button of document.querySelectorAll("[data-command]")) {
-  button.addEventListener("click", () => {
-    commands.value = [commands.value.trim(), button.dataset.command].filter(Boolean).join(" ");
-    commitCommands();
-    commands.focus();
-  });
-}
-
-source.addEventListener("input", () => {
-  saveDraft();
-  renderPage();
-});
-
-function isDirty(number, page) {
-  return page.text !== page.savedText || number !== page.savedSlot;
-}
-
-function saveDraft() {
-  const page = pages.get(activeSlot);
-  if (page.text === source.value) return;
-  page.text = source.value;
-  page.title = pageTitle(page.text);
-  page.placeholder = false;
-  clearNavigation();
-  clearValidation();
-  renderPagePicker();
-  setStatus("");
-}
-
-function pageNumbers() {
-  return [...pages.keys()].sort((a, b) => a - b);
-}
-
-function pageLabel(number) {
-  const { title } = pages.get(number);
-  return fileName(number) + (title ? " · " + title : "");
-}
-
-function pageTitle(text) {
-  return scalar(readPage(text), "globalsetup", "page_name").slice(0, 31);
-}
-
-function makePage(text, savedSlot, placeholder = false) {
-  return { text, title: pageTitle(text), savedText: text, savedSlot, placeholder };
-}
-
-function renderPagePicker() {
-  pagePicker.replaceChildren(...pageNumbers().map((number) => {
-    const edited = isDirty(number, pages.get(number));
-    return new Option(pageLabel(number) + (edited ? " (unsaved)" : ""), number);
-  }));
-  pagePicker.value = activeSlot;
-}
-
-function selectPage(pageNumber) {
-  activeSlot = pageNumber;
-  clearValidation();
-  source.value = pages.get(pageNumber).text;
-  slot.value = pageNumber;
-  selectedKey = "1";
-  gesture.value = "short_dw";
-  cycleStep.value = "";
-  renderPagePicker();
-  renderPage();
-}
-
-function freeSlot() {
-  for (let number = 0; number < pageLimit; number += 1) {
-    if (!pages.has(number)) return number;
-  }
-  return null;
-}
-
-function startPage(number, placeholder = false) {
-  pages.set(number, makePage(defaultPage, placeholder ? number : null, placeholder));
-  selectPage(number);
-}
-
-pagePicker.addEventListener("change", () => {
-  selectPage(Number(pagePicker.value));
-  setStatus("");
-});
-
-byId("close-page").addEventListener("click", () => {
-  const page = pages.get(activeSlot);
-  if (isDirty(activeSlot, page) && !window.confirm("Discard changes to " + fileName(activeSlot) + "?")) return;
-  const closed = activeSlot;
-  pages.delete(closed);
-  clearNavigation();
-  if (pages.size) {
-    const next = pageNumbers().find((number) => number > closed) ?? pageNumbers().at(-1);
-    selectPage(next);
-  } else startPage(0, true);
-  setStatus("Closed " + fileName(closed) + ".");
-});
-
-byId("new-page").addEventListener("click", () => {
-  if (pages.get(activeSlot).placeholder && !isDirty(activeSlot, pages.get(activeSlot))) pages.delete(activeSlot);
-  const number = freeSlot();
-  if (number === null) {
-    setStatus("All 100 page slots are open. Close a page to add another.", true);
-    return;
-  }
-  clearNavigation();
-  startPage(number);
-  setStatus("Created " + fileName(number) + ".");
-});
-
-byId("open-page").addEventListener("click", () => fileInput.click());
-fileInput.addEventListener("change", async () => {
-  const files = Array.from(fileInput.files);
-  fileInput.value = "";
-  if (!files.length || openingFiles) return;
-  openingFiles = true;
-  for (const control of fileControls) control.disabled = true;
-  try {
-    const namedSlot = (file) => {
-      const match = /^page(\d+)\.txt$/i.exec(file.name);
-      return match ? Number(match[1]) : null;
-    };
-    // Allocate named slots before assigning filenames without a slot.
-    const ordered = [...files.filter((file) => namedSlot(file) !== null),
-      ...files.filter((file) => namedSlot(file) === null)];
-    const skipped = [];
-    const opened = [];
-    for (const file of ordered) {
-      const named = namedSlot(file);
-      if (named !== null && named >= pageLimit) {
-        skipped.push(file.name + " is outside slots 0–99.");
-        continue;
+  function propertyText(text, section, name, value, list) {
+    const page = readPage(text);
+    const entries = page.properties.get(section + "/" + name) || [];
+    const last = entries.at(-1);
+    if (last) {
+      if (list) {
+        for (const entry of entries.slice(0, -1)) {
+          page.lines[entry.index] = /^(?:#|;|\/\/)/.test(entry.tail) ? entry.tail : "";
+        }
       }
-      if (file.size > driveCapacity) {
-        skipped.push(file.name + " exceeds 512 KiB.");
-        continue;
-      }
-      let text;
-      try {
-        text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()).replace(/\r\n?/g, "\n");
-      } catch {
-        skipped.push(file.name + " could not be read as UTF-8.");
-        continue;
-      }
-      const placeholder = pages.get(activeSlot);
-      const replacePlaceholder = placeholder?.placeholder && !isDirty(activeSlot, placeholder);
-      if (replacePlaceholder) pages.delete(activeSlot);
-      const number = named ?? freeSlot();
-      if (number === null || pages.has(number)) {
-        skipped.push(file.name + (number === null ? " has no free slot." : " conflicts with open " + fileName(number) + "."));
-        continue;
-      }
-      pages.set(number, makePage(text, file.name === fileName(number) ? number : null));
-      if (replacePlaceholder) selectPage(number);
-      opened.push({ number, name: file.name });
-    }
-    if (opened.length) {
-      clearNavigation();
-      selectPage(opened[0].number);
-    }
-    const imported = opened.length === 1 ? "Opened " + opened[0].name + "." :
-      opened.length ? "Opened " + opened.length + " pages." : "";
-    const issues = skipped.length > 3 ? [...skipped.slice(0, 3), (skipped.length - 3) + " more skipped."] : skipped;
-    setStatus([imported, ...issues].filter(Boolean).join(" "), Boolean(skipped.length));
-  } finally {
-    openingFiles = false;
-    for (const control of fileControls) control.disabled = false;
-  }
-});
-
-function clearValidation() {
-  validationSummary.textContent = "";
-  diagnosticsList.replaceChildren();
-  diagnosticsList.hidden = true;
-  source.removeAttribute("aria-invalid");
-  source.removeAttribute("aria-describedby");
-}
-
-function showSourceLine(number) {
-  const lines = source.value.split("\n");
-  const start = lines.slice(0, number - 1).reduce((offset, line) => offset + line.length + 1, 0);
-  source.closest("details").open = true;
-  source.focus();
-  source.setSelectionRange(start, start + (lines[number - 1]?.length ?? 0));
-}
-
-function showValidation({ valid, diagnostics }) {
-  clearValidation();
-  const warnings = diagnostics.filter((diagnostic) => diagnostic.warning).length;
-  const errors = diagnostics.length - warnings;
-  const counts = [
-    errors ? errors + (errors === 1 ? " error" : " errors") : "",
-    warnings ? warnings + (warnings === 1 ? " warning" : " warnings") : "",
-  ].filter(Boolean);
-  validationSummary.textContent = counts.length ? counts.join(", ") + "." : "Page accepted by the firmware parser.";
-  if (!valid && diagnostics.some((diagnostic) => diagnostic.line && !diagnostic.warning)) {
-    source.setAttribute("aria-invalid", "true");
-    source.setAttribute("aria-describedby", "validation-summary");
-  }
-  for (const { line, setting, message, warning } of diagnostics.slice(0, 40)) {
-    const entry = document.createElement("li");
-    entry.toggleAttribute("data-warning", Boolean(warning));
-    if (line) {
-      const jump = document.createElement("button");
-      jump.type = "button";
-      jump.textContent = "Line " + line;
-      jump.addEventListener("click", () => showSourceLine(line));
-      entry.append(jump);
-    }
-    if (setting) {
-      const name = document.createElement("code");
-      name.textContent = setting;
-      entry.append(name, " ");
-    }
-    entry.append(message);
-    diagnosticsList.append(entry);
-  }
-  if (diagnostics.length > 40) {
-    const more = document.createElement("li");
-    more.textContent = (diagnostics.length - 40) + " more diagnostics. Fix the lines above and check again.";
-    diagnosticsList.append(more);
-  }
-  diagnosticsList.hidden = !diagnostics.length;
-}
-
-function exportText(text) {
-  return text.endsWith("\n") ? text : text + "\n";
-}
-
-function validatorUnavailable() {
-  return { valid: false, diagnostics: [{
-    message: "Firmware validator unavailable. Open the editor with all of its files in a WebAssembly-capable browser.",
-  }] };
-}
-
-async function checkPage() {
-  const validate = await captainValidator;
-  const result = validate ? validate(exportText(source.value)) : validatorUnavailable();
-  showValidation(result);
-  return result;
-}
-
-byId("validate").addEventListener("click", checkPage);
-
-function clearNavigation() {
-  navigationSummary.textContent = "";
-  navigationResults.replaceChildren();
-  navigationResults.hidden = true;
-}
-
-function showGesture(number, link) {
-  selectPage(number);
-  const key = keyNames[link.key];
-  selectedKey = key;
-  gesture.value = ["short_dw", "long", "short_up", "long_up"][link.event];
-  renderSwitch(readPage(source.value), link.step);
-  switchButtons.get(key).focus();
-}
-
-function showNavigation(results) {
-  clearNavigation();
-  const broken = [];
-  const resolved = [];
-  const invalid = [...results].filter(([, result]) => !result.valid).map(([number]) => number);
-  const eventLabels = ["Press", "Hold", "Short release", "Long release"];
-  for (const [number, { links = [] }] of results) {
-    for (const link of links) {
-      const { key, step, event, target, missing } = link;
-      const origin = fileName(number) + " · " + keyNames[key] + " · " + eventLabels[event] + " · Step " + step;
-      const open = () => showGesture(number, link);
-      if (target === null) {
-        const message = missing === null ? "No other open page to navigate to." : fileName(missing) + " is missing.";
-        broken.push({ origin, message, open, warning: true });
-      } else if (invalid.includes(target)) {
-        broken.push({ origin, message: fileName(target) + " has firmware errors.", open, warning: true });
-      } else {
-        const label = pageLabel(target);
-        resolved.push({ origin, message: target === number ? "Stays on " + label : "→ " + label, open });
+      const comment = /^(?:#|;|\/\/)/.test(last.tail) ? " " + last.tail : "";
+      page.lines[last.index] = last.key + " = " + value + comment;
+    } else if (value) {
+      const index = page.sections.get(section);
+      const setting = name + " = " + value;
+      if (index !== undefined) page.lines.splice(index, 0, setting);
+      else {
+        if (page.lines.at(-1) !== "") page.lines.push("");
+        page.lines.push("[key" + section.at(-1).toUpperCase() + "]", setting, "");
       }
     }
+    return page.lines.join("\n");
   }
-  const count = resolved.length + broken.length;
-  const summary = count ? count + (count === 1 ? " link checked." : " links checked.") : "No page links found.";
-  const issues = broken.length ? " " + broken.length + (broken.length === 1 ? " needs attention." : " need attention.") : "";
-  const skipped = invalid.length ? " Skipped pages with firmware errors." : "";
-  navigationSummary.textContent = summary + issues + skipped;
-  const items = [...broken, ...resolved].slice(0, 80);
-  for (const { origin, message, open, warning } of items) {
-    const row = document.createElement("li");
+
+  function setProperty(section, name, value, list = false) {
+    source.value = propertyText(source.value, section, name, value, list);
+    saveDraft();
+    renderSummary(readPage(source.value));
+  }
+
+  function setStatus(message, error = false) {
+    status.textContent = message;
+    status.toggleAttribute("data-error", error);
+  }
+
+  function fileName(number) {
+    return "page" + number + ".txt";
+  }
+
+  function switchSection() {
+    return "key" + selectedKey.toLowerCase();
+  }
+
+  function actionSetting() {
+    return gesture.value + cycleStep.value;
+  }
+
+  function stepCount(page, section) {
+    const count = Number(scalar(page, section, "keytimes", "1"));
+    return Number.isInteger(count) && count >= 1 && count <= 10 ? count : 1;
+  }
+
+  function assignmentSummary(page, key) {
+    const section = "key" + key.toLowerCase();
+    let hasCommands = false;
+    for (let step = 1; step <= stepCount(page, section); step += 1) {
+      for (const event of gestures) {
+        const name = event + step;
+        const label = scalar(page, section, name + "_name");
+        if (label) return label;
+        if (commandList(page, section, name)) hasCommands = true;
+      }
+    }
+    return hasCommands ? "Assigned" : "";
+  }
+
+  function previewProgram(page) {
+    const global = "globalsetup";
+    const mode = scalar(page, global, "display_mode", "auto").toLowerCase();
+    if (mode === "action") return null;
+    if (mode === "auto" && !isOn(scalar(page, global, "kemper_player"))) {
+      const hasProgram = keyNames.some((key) => {
+        const section = "key" + key.toLowerCase();
+        for (let step = 1; step <= stepCount(page, section); step += 1) {
+          if (gestures.some((event) => /\[\s*(?:[1-9]|1[0-6])\s*\]\s*\[\s*PC\s*\]/i
+            .test(commandList(page, section, event + step)))) return true;
+        }
+        return false;
+      });
+      if (!hasProgram) return null;
+    }
+    const start = scalar(page, global, "pc_open_num", scalar(page, global, "pc_opennum", "0"));
+    const program = Number(start) || 0;
+    const offset = Number(scalar(page, global, "display_bank_offset", "0")) || 0;
+    const group = /^abc([1-9]|10)$/i.exec(scalar(page, global, "display_number_abc"));
+    if (!group) return String(program + offset).padStart(3, "0");
+    const width = Number(group[1]);
+    return String(Math.floor(program / width) + offset) + String.fromCharCode(65 + program % width);
+  }
+
+  const switchButtons = new Map(keyNames.map((key) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = origin;
-    button.addEventListener("click", open);
-    const detail = document.createElement("span");
-    detail.toggleAttribute("data-warning", Boolean(warning));
-    detail.textContent = message;
-    row.append(button, detail);
-    navigationResults.append(row);
-  }
-  if (count > items.length) {
-    const more = document.createElement("li");
-    more.textContent = (count - items.length) + " additional results.";
-    navigationResults.append(more);
-  }
-  navigationResults.hidden = !count;
-  return broken.length;
-}
+    button.className = "footswitch";
+    const caption = document.createElement("small");
+    button.append(key, caption);
+    button.addEventListener("click", () => {
+      selectedKey = key;
+      renderSwitch(readPage(source.value), 1);
+    });
+    return [key, button];
+  }));
+  byId("switches").append(...switchButtons.values());
 
-async function checkOpenPages() {
-  const validate = await captainValidator;
-  if (!validate) {
-    const result = validatorUnavailable();
-    showValidation(result);
-    navigationSummary.textContent = result.diagnostics[0].message;
+  function renderSummary(page) {
+    byId("switch-focus").textContent = "Switch " + selectedKey;
+    updateSwitchTest(page);
+    for (const [key, button] of switchButtons) {
+      const label = assignmentSummary(page, key);
+      button.lastElementChild.textContent = label;
+      button.setAttribute("aria-label", "Switch " + key + (label ? ", " + label : ""));
+      button.setAttribute("aria-pressed", String(key === selectedKey));
+    }
+    const lcd = byId("lcd");
+    const name = scalar(page, "globalsetup", "page_name", "MIDI") || "Page " + Number(slot.value);
+    const program = previewProgram(page);
+    const label = program ?? scalar(page, switchSection(), actionSetting() + "_name");
+    lcd.dataset.theme = scalar(page, "globalsetup", "display_theme", "classic").toLowerCase();
+    byId("lcd-page").textContent = name;
+    byId("lcd-action").textContent = label;
+    byId("lcd-expression").hidden = !isOn(scalar(page, "globalsetup", "display_expression", "on"));
+    const readout = program === null ? "action name" : "program";
+    lcd.setAttribute("aria-label", name + (label ? ", " + readout + " " + label : "") + ", " + lcd.dataset.theme + " theme");
+  }
+
+  function renderSwitch(page, step = Number(cycleStep.value) || 1) {
+    const section = switchSection();
+    const count = stepCount(page, section);
+    keyTimes.value = count;
+    ledMode.value = scalar(page, section, "ledmode", "normal").toLowerCase();
+    const steps = Array.from({ length: count }, (_, index) => new Option(String(index + 1), index + 1));
+    cycleStep.replaceChildren(...steps);
+    cycleStep.value = Math.min(step, count);
+    const name = actionSetting();
+    actionName.value = scalar(page, section, name + "_name");
+    commands.value = commandList(page, section, name);
+    ledIdle.value = page.properties.get(section + "/ledcolor0")?.at(-1)?.tokens ?? "";
+    ledStep.value = page.properties.get(section + "/ledcolor" + cycleStep.value)?.at(-1)?.tokens ?? "";
+    ledIdle.setCustomValidity("");
+    ledStep.setCustomValidity("");
+    for (const field of ledFields) syncColorPreset(field);
+    renderSummary(page);
+  }
+
+  function isOn(value) {
+    return /^(?:on|1)$/i.test(value);
+  }
+
+  function renderPage() {
+    const page = readPage(source.value);
+    for (const input of globalControls) {
+      const value = scalar(page, "globalsetup", input.dataset.setting, input.dataset.default);
+      if (input.type === "checkbox") input.checked = isOn(value);
+      else if (input.type === "number") input.value = Number(value);
+      else if (input instanceof HTMLSelectElement) input.value = value.toLowerCase();
+      else input.value = value;
+    }
+    const loadCc = page.properties.get("globalsetup/page_load_cc")?.at(-1);
+    const loadCcText = loadCc?.tokens ?? "";
+    pageLoadCc.value = /^\[\s*off\s*\]$/i.test(loadCcText) ? "" : loadCcText;
+    renderSwitch(page);
+  }
+
+  for (const input of globalControls) {
+    input.addEventListener("change", () => {
+      if (!input.reportValidity()) return;
+      const value = input.type === "checkbox" ? (input.checked ? "on" : "off") : input.value.trim();
+      setProperty("globalsetup", input.dataset.setting, "[" + value + "]");
+    });
+  }
+
+  pageLoadCc.addEventListener("change", () => {
+    setProperty("globalsetup", "page_load_cc", pageLoadCc.value.trim() || "[off]");
+  });
+
+  gesture.addEventListener("change", () => renderSwitch(readPage(source.value)));
+  cycleStep.addEventListener("change", () => renderSwitch(readPage(source.value)));
+  slot.addEventListener("change", () => {
+    const target = Number(slot.value);
+    if (!slot.reportValidity() || target === activeSlot) return;
+    if (pages.has(target)) {
+      slot.value = activeSlot;
+      setStatus(fileName(target) + " is already open. Choose a free slot.", true);
+      return;
+    }
+    pages.set(target, pages.get(activeSlot));
+    pages.get(target).placeholder = false;
+    pages.delete(activeSlot);
+    activeSlot = target;
+    clearNavigation();
+    renderPagePicker();
+    renderSummary(readPage(source.value));
+    setStatus("Moved to " + fileName(target) + ". Review page links to this slot.");
+  });
+  ledMode.addEventListener("change", () => setProperty(switchSection(), "ledmode", "[" + ledMode.value + "]"));
+  keyTimes.addEventListener("change", () => {
+    if (!keyTimes.reportValidity()) return;
+    setProperty(switchSection(), "keytimes", "[" + keyTimes.value + "]");
+    renderSwitch(readPage(source.value));
+  });
+  actionName.addEventListener("change", () => {
+    if (!actionName.reportValidity()) return;
+    const label = actionName.value.trim();
+    setProperty(switchSection(), actionSetting() + "_name", label ? "[" + label + "]" : "[]");
+  });
+
+  for (const field of ledFields) {
+    const { input, select } = field;
+    for (const [hex, label] of ledPresets) select.add(new Option(label, hex));
+    const commitColor = () => {
+      const colors = input.value.trim();
+      const valid = !colors || ringHex.test(colors);
+      input.setCustomValidity(valid ? "" : "Use one to three bracketed RGB values, such as [0x287BFF].");
+      if (!input.reportValidity()) return;
+      const index = input === ledIdle ? "0" : cycleStep.value;
+      if (!colors) input.value = "[0x000000]";
+      setProperty(switchSection(), "ledcolor" + index, input.value.trim());
+      syncColorPreset(field);
+    };
+    input.addEventListener("change", commitColor);
+    input.addEventListener("input", () => syncColorPreset(field));
+    select.addEventListener("change", () => {
+      if (!select.value) {
+        input.focus();
+        input.select();
+        return;
+      }
+      input.value = "[0x" + select.value + "]";
+      commitColor();
+    });
+  }
+
+  function commitCommands() {
+    const text = commands.value.replace(/\s*\n\s*/g, " ").trim();
+    commands.value = text;
+    setProperty(switchSection(), actionSetting(), text, true);
+  }
+  commands.addEventListener("change", commitCommands);
+  for (const button of root.querySelectorAll("[data-command]")) {
+    button.addEventListener("click", () => {
+      commands.value = [commands.value.trim(), button.dataset.command].filter(Boolean).join(" ");
+      commitCommands();
+      commands.focus();
+    });
+  }
+
+  source.addEventListener("input", () => {
+    saveDraft();
+    renderPage();
+  });
+
+  function isDirty(number, page) {
+    return page.text !== page.savedText || number !== page.savedSlot;
+  }
+
+  function saveDraft() {
+    const page = pages.get(activeSlot);
+    if (page.text === source.value) return;
+    page.text = source.value;
+    page.title = pageTitle(page.text);
+    page.placeholder = false;
+    clearNavigation();
+    clearValidation();
+    renderPagePicker();
+    setStatus("");
+  }
+
+  function pageNumbers() {
+    return [...pages.keys()].sort((a, b) => a - b);
+  }
+
+  function pageLabel(number) {
+    const { title } = pages.get(number);
+    return fileName(number) + (title ? " · " + title : "");
+  }
+
+  function pageTitle(text) {
+    return scalar(readPage(text), "globalsetup", "page_name").slice(0, 31);
+  }
+
+  function makePage(text, savedSlot, placeholder = false) {
+    return { text, title: pageTitle(text), savedText: text, savedSlot, placeholder };
+  }
+
+  function renderPagePicker() {
+    pagePicker.replaceChildren(...pageNumbers().map((number) => {
+      const edited = isDirty(number, pages.get(number));
+      return new Option(pageLabel(number) + (edited ? " (unsaved)" : ""), number);
+    }));
+    pagePicker.value = activeSlot;
+  }
+
+  function selectPage(pageNumber) {
+    activeSlot = pageNumber;
+    clearValidation();
+    source.value = pages.get(pageNumber).text;
+    slot.value = pageNumber;
+    selectedKey = "1";
+    gesture.value = "short_dw";
+    cycleStep.value = "";
+    renderPagePicker();
+    renderPage();
+  }
+
+  function freeSlot() {
+    for (let number = 0; number < pageLimit; number += 1) {
+      if (!pages.has(number)) return number;
+    }
     return null;
   }
-  const numbers = pageNumbers();
-  const results = new Map(numbers.map((number) => [number, validate(exportText(pages.get(number).text), number, numbers)]));
-  return { results, linkWarnings: showNavigation(results) };
-}
 
-byId("check-navigation").addEventListener("click", async () => {
-  const check = await checkOpenPages();
-  if (!check) return;
-  const invalid = [...check.results.keys()].filter((number) => !check.results.get(number).valid);
-  showValidation(check.results.get(activeSlot));
-  if (invalid.length) {
-    navigationSummary.textContent += " Check " + invalid.map(fileName).join(", ") + ".";
-  }
-});
-
-function focusValidationError(result) {
-  const firstError = result.diagnostics.find((diagnostic) => !diagnostic.warning);
-  if (firstError?.line) showSourceLine(firstError.line);
-  else byId("validate").focus();
-}
-
-function checkEditorFields() {
-  const invalid = [slot, actionName, keyTimes, ledIdle, ledStep, ...globalControls]
-    .find((input) => !input.validity.valid);
-  if (!invalid) return true;
-  const disclosure = invalid.closest("details");
-  if (disclosure) disclosure.open = true;
-  invalid.reportValidity();
-  return false;
-}
-
-function downloadFile(filename, blob) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
-
-function markSaved(number) {
-  const page = pages.get(number);
-  page.savedText = page.text;
-  page.savedSlot = number;
-  page.placeholder = false;
-}
-
-byId("download").addEventListener("click", async () => {
-  const result = await checkPage();
-  if (!result.valid) {
-    focusValidationError(result);
-    return;
-  }
-  if (!checkEditorFields()) return;
-  const filename = fileName(activeSlot);
-  downloadFile(filename, new Blob([exportText(source.value)], { type: "text/plain;charset=utf-8" }));
-  markSaved(activeSlot);
-  renderPagePicker();
-  setStatus("Downloaded " + filename + ". Copy it to OPENCP/supersetup and eject the drive.");
-});
-
-byId("download-all").addEventListener("click", async () => {
-  const check = await checkOpenPages();
-  if (!check) return;
-  const invalid = [...check.results].find(([, result]) => !result.valid);
-  if (invalid) {
-    const [number, result] = invalid;
+  function startPage(number, placeholder = false) {
+    pages.set(number, makePage(defaultPage, placeholder ? number : null, placeholder));
     selectPage(number);
-    showValidation(result);
-    setStatus("Fix firmware errors in " + fileName(number) + " before downloading.", true);
-    focusValidationError(result);
-    return;
   }
-  if (!checkEditorFields()) return;
-  showValidation(check.results.get(activeSlot));
-  const encoder = new TextEncoder();
-  const entries = pageNumbers().map((number) => ({
-    name: "supersetup/" + fileName(number), bytes: encoder.encode(exportText(pages.get(number).text)),
-  }));
-  const size = entries.reduce((total, entry) => total + entry.bytes.length, 0);
-  downloadFile("open-captain-pages.zip", makeZipArchive(entries));
-  for (const number of pages.keys()) markSaved(number);
-  renderPagePicker();
-  const warnings = [
-    check.linkWarnings ? "Review the page navigation warnings." : "",
-    size > driveCapacity ? "The pages exceed the 512 KiB setup drive. Copy a subset." : "",
-  ].filter(Boolean);
-  setStatus(["Downloaded " + entries.length + (entries.length === 1 ? " page." : " pages."),
-    "Extract the ZIP and copy the page files to OPENCP/supersetup.", ...warnings].join(" "), Boolean(warnings.length));
-});
 
-window.addEventListener("beforeunload", (event) => {
-  if (![...pages].some(([number, page]) => isDirty(number, page))) return;
-  event.preventDefault();
-  event.returnValue = true;
-});
+  pagePicker.addEventListener("change", () => {
+    selectPage(Number(pagePicker.value));
+    setStatus("");
+  });
 
-startPage(0, true);
+  byId("close-page").addEventListener("click", () => {
+    const page = pages.get(activeSlot);
+    if (isDirty(activeSlot, page) && !window.confirm("Discard changes to " + fileName(activeSlot) + "?")) return;
+    const closed = activeSlot;
+    pages.delete(closed);
+    clearNavigation();
+    if (pages.size) {
+      const next = pageNumbers().find((number) => number > closed) ?? pageNumbers().at(-1);
+      selectPage(next);
+    } else startPage(0, true);
+    setStatus("Closed " + fileName(closed) + ".");
+  });
+
+  byId("new-page").addEventListener("click", () => {
+    if (pages.get(activeSlot).placeholder && !isDirty(activeSlot, pages.get(activeSlot))) pages.delete(activeSlot);
+    const number = freeSlot();
+    if (number === null) {
+      setStatus("All 100 page slots are open. Close a page to add another.", true);
+      return;
+    }
+    clearNavigation();
+    startPage(number);
+    setStatus("Created " + fileName(number) + ".");
+  });
+
+  byId("open-page").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", async () => {
+    const files = Array.from(fileInput.files);
+    fileInput.value = "";
+    if (!files.length || openingFiles) return;
+    openingFiles = true;
+    for (const control of fileControls) control.disabled = true;
+    try {
+      const namedSlot = (file) => {
+        const match = /^page(\d+)\.txt$/i.exec(file.name);
+        return match ? Number(match[1]) : null;
+      };
+      // Allocate named slots before assigning filenames without a slot.
+      const ordered = [...files.filter((file) => namedSlot(file) !== null),
+        ...files.filter((file) => namedSlot(file) === null)];
+      const skipped = [];
+      const opened = [];
+      for (const file of ordered) {
+        const named = namedSlot(file);
+        if (named !== null && named >= pageLimit) {
+          skipped.push(file.name + " is outside slots 0–99.");
+          continue;
+        }
+        if (file.size > driveCapacity) {
+          skipped.push(file.name + " exceeds 512 KiB.");
+          continue;
+        }
+        let text;
+        try {
+          text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()).replace(/\r\n?/g, "\n");
+        } catch {
+          skipped.push(file.name + " could not be read as UTF-8.");
+          continue;
+        }
+        const placeholder = pages.get(activeSlot);
+        const replacePlaceholder = placeholder?.placeholder && !isDirty(activeSlot, placeholder);
+        if (replacePlaceholder) pages.delete(activeSlot);
+        const number = named ?? freeSlot();
+        if (number === null || pages.has(number)) {
+          skipped.push(file.name + (number === null ? " has no free slot." : " conflicts with open " + fileName(number) + "."));
+          continue;
+        }
+        pages.set(number, makePage(text, file.name === fileName(number) ? number : null));
+        if (replacePlaceholder) selectPage(number);
+        opened.push({ number, name: file.name });
+      }
+      if (opened.length) {
+        clearNavigation();
+        selectPage(opened[0].number);
+      }
+      const imported = opened.length === 1 ? "Opened " + opened[0].name + "." :
+        opened.length ? "Opened " + opened.length + " pages." : "";
+      const issues = skipped.length > 3 ? [...skipped.slice(0, 3), (skipped.length - 3) + " more skipped."] : skipped;
+      setStatus([imported, ...issues].filter(Boolean).join(" "), Boolean(skipped.length));
+    } finally {
+      openingFiles = false;
+      for (const control of fileControls) control.disabled = false;
+    }
+  });
+
+  function clearValidation() {
+    validationSummary.textContent = "";
+    diagnosticsList.replaceChildren();
+    diagnosticsList.hidden = true;
+    source.removeAttribute("aria-invalid");
+    source.removeAttribute("aria-describedby");
+  }
+
+  function showSourceLine(number) {
+    const lines = source.value.split("\n");
+    const start = lines.slice(0, number - 1).reduce((offset, line) => offset + line.length + 1, 0);
+    source.closest("details").open = true;
+    source.focus();
+    source.setSelectionRange(start, start + (lines[number - 1]?.length ?? 0));
+  }
+
+  function showValidation({ valid, diagnostics }) {
+    clearValidation();
+    const warnings = diagnostics.filter((diagnostic) => diagnostic.warning).length;
+    const errors = diagnostics.length - warnings;
+    const counts = [
+      errors ? errors + (errors === 1 ? " error" : " errors") : "",
+      warnings ? warnings + (warnings === 1 ? " warning" : " warnings") : "",
+    ].filter(Boolean);
+    validationSummary.textContent = counts.length ? counts.join(", ") + "." : "Page accepted by the firmware parser.";
+    if (!valid && diagnostics.some((diagnostic) => diagnostic.line && !diagnostic.warning)) {
+      source.setAttribute("aria-invalid", "true");
+      source.setAttribute("aria-describedby", "validation-summary");
+    }
+    for (const { line, setting, message, warning } of diagnostics.slice(0, 40)) {
+      const entry = document.createElement("li");
+      entry.toggleAttribute("data-warning", Boolean(warning));
+      if (line) {
+        const jump = document.createElement("button");
+        jump.type = "button";
+        jump.textContent = "Line " + line;
+        jump.addEventListener("click", () => showSourceLine(line));
+        entry.append(jump);
+      }
+      if (setting) {
+        const name = document.createElement("code");
+        name.textContent = setting;
+        entry.append(name, " ");
+      }
+      entry.append(message);
+      diagnosticsList.append(entry);
+    }
+    if (diagnostics.length > 40) {
+      const more = document.createElement("li");
+      more.textContent = (diagnostics.length - 40) + " more diagnostics. Fix the lines above and check again.";
+      diagnosticsList.append(more);
+    }
+    diagnosticsList.hidden = !diagnostics.length;
+  }
+
+  function exportText(text) {
+    return text.endsWith("\n") ? text : text + "\n";
+  }
+
+  function validatorUnavailable() {
+    return { valid: false, diagnostics: [{
+      message: "Firmware validator unavailable. Open the editor with all of its files in a WebAssembly-capable browser.",
+    }] };
+  }
+
+  async function checkPage() {
+    const validate = await captainValidator;
+    const result = validate ? validate(exportText(source.value)) : validatorUnavailable();
+    showValidation(result);
+    return result;
+  }
+
+  byId("validate").addEventListener("click", checkPage);
+
+  function clearNavigation() {
+    navigationSummary.textContent = "";
+    navigationResults.replaceChildren();
+    navigationResults.hidden = true;
+  }
+
+  function showGesture(number, link) {
+    selectPage(number);
+    const key = keyNames[link.key];
+    selectedKey = key;
+    gesture.value = ["short_dw", "long", "short_up", "long_up"][link.event];
+    renderSwitch(readPage(source.value), link.step);
+    switchButtons.get(key).focus();
+  }
+
+  function showNavigation(results) {
+    clearNavigation();
+    const broken = [];
+    const resolved = [];
+    const invalid = [...results].filter(([, result]) => !result.valid).map(([number]) => number);
+    const eventLabels = ["Press", "Hold", "Short release", "Long release"];
+    for (const [number, { links = [] }] of results) {
+      for (const link of links) {
+        const { key, step, event, target, missing } = link;
+        const origin = fileName(number) + " · " + keyNames[key] + " · " + eventLabels[event] + " · Step " + step;
+        const open = () => showGesture(number, link);
+        if (target === null) {
+          const message = missing === null ? "No other open page to navigate to." : fileName(missing) + " is missing.";
+          broken.push({ origin, message, open, warning: true });
+        } else if (invalid.includes(target)) {
+          broken.push({ origin, message: fileName(target) + " has firmware errors.", open, warning: true });
+        } else {
+          const label = pageLabel(target);
+          resolved.push({ origin, message: target === number ? "Stays on " + label : "→ " + label, open });
+        }
+      }
+    }
+    const count = resolved.length + broken.length;
+    const summary = count ? count + (count === 1 ? " link checked." : " links checked.") : "No page links found.";
+    const issues = broken.length ? " " + broken.length + (broken.length === 1 ? " needs attention." : " need attention.") : "";
+    const skipped = invalid.length ? " Skipped pages with firmware errors." : "";
+    navigationSummary.textContent = summary + issues + skipped;
+    const items = [...broken, ...resolved].slice(0, 80);
+    for (const { origin, message, open, warning } of items) {
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = origin;
+      button.addEventListener("click", open);
+      const detail = document.createElement("span");
+      detail.toggleAttribute("data-warning", Boolean(warning));
+      detail.textContent = message;
+      row.append(button, detail);
+      navigationResults.append(row);
+    }
+    if (count > items.length) {
+      const more = document.createElement("li");
+      more.textContent = (count - items.length) + " additional results.";
+      navigationResults.append(more);
+    }
+    navigationResults.hidden = !count;
+    return broken.length;
+  }
+
+  async function checkOpenPages() {
+    const validate = await captainValidator;
+    if (!validate) {
+      const result = validatorUnavailable();
+      showValidation(result);
+      navigationSummary.textContent = result.diagnostics[0].message;
+      return null;
+    }
+    const numbers = pageNumbers();
+    const results = new Map(numbers.map((number) => [number, validate(exportText(pages.get(number).text), number, numbers)]));
+    return { results, linkWarnings: showNavigation(results) };
+  }
+
+  byId("check-navigation").addEventListener("click", async () => {
+    const check = await checkOpenPages();
+    if (!check) return;
+    const invalid = [...check.results.keys()].filter((number) => !check.results.get(number).valid);
+    showValidation(check.results.get(activeSlot));
+    if (invalid.length) {
+      navigationSummary.textContent += " Check " + invalid.map(fileName).join(", ") + ".";
+    }
+  });
+
+  function focusValidationError(result) {
+    const firstError = result.diagnostics.find((diagnostic) => !diagnostic.warning);
+    if (firstError?.line) showSourceLine(firstError.line);
+    else byId("validate").focus();
+  }
+
+  function checkEditorFields() {
+    const invalid = [slot, actionName, keyTimes, ledIdle, ledStep, ...globalControls]
+      .find((input) => !input.validity.valid);
+    if (!invalid) return true;
+    const disclosure = invalid.closest("details");
+    if (disclosure) disclosure.open = true;
+    invalid.reportValidity();
+    return false;
+  }
+
+  function downloadFile(filename, blob) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function markSaved(number) {
+    const page = pages.get(number);
+    page.savedText = page.text;
+    page.savedSlot = number;
+    page.placeholder = false;
+  }
+
+  byId("download").addEventListener("click", async () => {
+    const result = await checkPage();
+    if (!result.valid) {
+      focusValidationError(result);
+      return;
+    }
+    if (!checkEditorFields()) return;
+    const filename = fileName(activeSlot);
+    downloadFile(filename, new Blob([exportText(source.value)], { type: "text/plain;charset=utf-8" }));
+    markSaved(activeSlot);
+    renderPagePicker();
+    setStatus("Downloaded " + filename + ". Copy it to OPENCP/supersetup and eject the drive.");
+  });
+
+  byId("download-all").addEventListener("click", async () => {
+    const check = await checkOpenPages();
+    if (!check) return;
+    const invalid = [...check.results].find(([, result]) => !result.valid);
+    if (invalid) {
+      const [number, result] = invalid;
+      selectPage(number);
+      showValidation(result);
+      setStatus("Fix firmware errors in " + fileName(number) + " before downloading.", true);
+      focusValidationError(result);
+      return;
+    }
+    if (!checkEditorFields()) return;
+    showValidation(check.results.get(activeSlot));
+    const encoder = new TextEncoder();
+    const entries = pageNumbers().map((number) => ({
+      name: "supersetup/" + fileName(number), bytes: encoder.encode(exportText(pages.get(number).text)),
+    }));
+    const size = entries.reduce((total, entry) => total + entry.bytes.length, 0);
+    downloadFile("open-captain-pages.zip", makeZipArchive(entries));
+    for (const number of pages.keys()) markSaved(number);
+    renderPagePicker();
+    const warnings = [
+      check.linkWarnings ? "Review the page navigation warnings." : "",
+      size > driveCapacity ? "The pages exceed the 512 KiB setup drive. Copy a subset." : "",
+    ].filter(Boolean);
+    setStatus(["Downloaded " + entries.length + (entries.length === 1 ? " page." : " pages."),
+      "Extract the ZIP and copy the page files to OPENCP/supersetup.", ...warnings].join(" "), Boolean(warnings.length));
+  });
+
+  window.addEventListener("beforeunload", (event) => {
+    if (![...pages].some(([number, page]) => isDirty(number, page))) return;
+    event.preventDefault();
+    event.returnValue = true;
+  });
+
+  startPage(0, true);
+  const editor = {
+    byId, source, gesture, cycleStep, commands, pages, driveCapacity, readPage, propertyText,
+    switchSection, actionSetting, commitCommands, setStatus, fileName, makePage, clearNavigation,
+    isDirty, selectPage, startPage, pageNumbers, pageLabel, exportText, validatorUnavailable,
+    downloadFile, markSaved, renderPagePicker,
+    get activeSlot() { return activeSlot; },
+    get selectedKey() { return selectedKey; },
+  };
+  mountMidiLearn(editor);
+  mountSetup(editor);
+}

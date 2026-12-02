@@ -12,20 +12,13 @@
   <script defer src="editor.js"></script>
   <script defer src="midi-learn.js"></script>
   <script defer src="setup.js"></script>
+  <script defer src="standalone.js"></script>
 </head>
-<body>
-  <header class="toolbar">
+<body class="captain-tool captain-editor">
+  <header class="toolbar" data-standalone>
     <div class="toolbar-inner">
       <span class="brand">Open Captain</span>
-      <div class="file-actions">
-        <a href="midi-monitor.html" target="_blank" rel="noopener">MIDI monitor</a>
-        <button id="new-page" type="button">New page</button>
-        <button id="open-page" type="button">Open pages</button>
-        <input id="page-file" type="file" accept=".txt,text/plain" multiple hidden>
-        <button id="open-setup" type="button">Open setup</button>
-        <button id="download" class="primary" type="button">Download page</button>
-        <button id="download-all" type="button">Download all (.zip)</button>
-      </div>
+      <a href="midi-monitor.html" target="_blank" rel="noopener">MIDI monitor</a>
     </div>
   </header>
   <dialog class="editor-dialog" id="setup-dialog" aria-labelledby="setup-title">
@@ -91,6 +84,14 @@
     <div class="intro">
       <h1>Preset editor</h1>
       <p>Edit SuperMode pages and copy them to <code>OPENCP/supersetup</code>.</p>
+    </div>
+    <div class="file-actions editor-actions">
+      <button id="new-page" type="button">New page</button>
+      <button id="open-page" type="button">Open pages</button>
+      <input id="page-file" type="file" accept=".txt,text/plain" multiple hidden>
+      <button id="open-setup" type="button">Open setup</button>
+      <button id="download" class="primary" type="button">Download page</button>
+      <button id="download-all" type="button">Download all (.zip)</button>
     </div>
     <div class="page-nav">
       <label for="page-picker">Current page</label>
@@ -259,6 +260,7 @@
         <a href="../examples/tap-tempo/page0.txt" download="page0.txt">Tap tempo</a>
         <a href="../examples/midi-feedback/page0.txt" download="page0.txt">MIDI feedback</a>
       </div>
+      <a href="validator-notices.txt">Validator notices</a>
     </footer>
   </main>
 </body>
