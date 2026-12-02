@@ -1,6 +1,6 @@
 # FW5.17.1 compatibility
 
-Open Captain 0.2.13 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
+Open Captain 0.2.14 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
 
 ## What has been checked
 
@@ -42,6 +42,17 @@ picotool info -a build-rp2040/firmware/open_captain.uf2
 ```
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+
+## Verified 0.2.14 images
+
+Both images passed the Pico SDK 2.2.0 cross-build. Picotool identified version 0.2.14. The UF2 block check confirmed that the RAM image loads into SRAM and the persistent image ends before the setup volume.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x2001afff`, 432 blocks | `daea34d805823fb279aaf9ecde8925a2d6b382042081f7eabdd8e272ae4d1e9b` |
+| `open_captain.uf2` | `0x10000000–0x1001b7ff`, 440 blocks | `f2fafe01de232189c417e600c94f86a82f0185b28f449c2c94103d9e021f92f8` |
+
+Host tests passed with and without AddressSanitizer and UndefinedBehaviorSanitizer. The clock tests cover pulse deadlines across timer wrap, a stalled loop, tap tempo changes, page changes, filtering competing input, batched USB clocks, loss of signal, and settings recovery. A simulated setup session retained the clock mode after reload. Panel simulation checked the clock menu and external tempo status. Physical USB and DIN timing remain bench checks.
 
 ## Verified 0.2.13 images
 

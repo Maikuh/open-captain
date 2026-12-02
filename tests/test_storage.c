@@ -56,6 +56,24 @@ static void test_calibration(void) {
     assert(!loaded[0].heel && !loaded[0].toe && loaded[1].heel == 3890 && loaded[1].toe == 640);
 }
 
+static void test_clock_settings(void) {
+    assert(mc_storage_load_clock() == MC_CLOCK_OFF);
+    assert(mc_storage_save_clock(NULL, MC_CLOCK_SEND_BOTH));
+    mc_storage_unmount();
+    assert(mc_storage_load_clock() == MC_CLOCK_OFF);
+    assert(!mc_storage_save_clock(NULL, MC_CLOCK_FOLLOW_USB));
+    assert(mc_storage_mount());
+    assert(mc_storage_load_clock() == MC_CLOCK_SEND_BOTH);
+
+    assert(f_rename("MCLOCK.BIN", "MCLOCK.BAK") == FR_OK);
+    upload("MCLOCK.BIN", "\x01\x06\xa2");
+    assert(mc_storage_load_clock() == MC_CLOCK_SEND_BOTH);
+    assert(mc_storage_save_clock(NULL, MC_CLOCK_FOLLOW_USB));
+    assert(mc_storage_load_clock() == MC_CLOCK_FOLLOW_USB);
+    assert(mc_storage_save_clock(NULL, MC_CLOCK_OFF));
+    assert(mc_storage_load_clock() == MC_CLOCK_OFF);
+}
+
 int main(void) {
     assert(!mc_storage_mount());
     assert(mc_disk_blocks() == 128);
@@ -86,6 +104,7 @@ int main(void) {
     mc_storage_init_pages();
     assert(mc_storage_recall_page() == 0);
     test_calibration();
+    test_clock_settings();
     mc_storage_init_pages();
     assert(mc_storage_recall_page() == 0 && mc_storage_page_exists(NULL, 8));
 

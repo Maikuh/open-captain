@@ -167,7 +167,25 @@ void mc_display_view(const McView *view) {
     frame.theme = page->display_theme;
     const Palette *palette = &palettes[frame.theme];
     char data[40];
-    if (view->picker_open) {
+    if (view->clock_open) {
+        static const char *const modes[MC_CLOCK_MODE_COUNT] = {
+            [MC_CLOCK_OFF] = "Off", [MC_CLOCK_SEND_USB] = "Send USB",
+            [MC_CLOCK_SEND_DIN] = "Send DIN", [MC_CLOCK_SEND_BOTH] = "Send USB + DIN",
+            [MC_CLOCK_FOLLOW_USB] = "Follow USB", [MC_CLOCK_FOLLOW_DIN] = "Follow DIN"
+        };
+        fitted_line(&frame, 30, 3, palette->accent, "MIDI Clock");
+        fitted_line(&frame, 99, 4, palette->text, modes[view->clock_choice]);
+        snprintf(data, sizeof(data), "Current: %s", modes[view->clock_mode]);
+        fitted_line(&frame, 136, 2, palette->secondary, data);
+        if (view->clock_save_failed) {
+            fitted_line(&frame, 179, 2, palette->warning, "Could not save clock mode");
+        } else if (view->setup_missing) {
+            fitted_line(&frame, 179, 2, palette->warning, "Session only");
+        } else {
+            fitted_line(&frame, 179, 2, palette->accent, "Turn knob to choose");
+        }
+        fitted_line(&frame, 209, 2, palette->secondary, "Push to apply  E back");
+    } else if (view->picker_open) {
         fitted_line(&frame, 30, 3, palette->accent, "Page Picker");
         snprintf(data, sizeof(data), "Page %02u%s", view->picker_slot,
                  view->picker_slot == view->page_index ? " Current" : "");
@@ -181,13 +199,14 @@ void mc_display_view(const McView *view) {
         static const char *const items[MC_MENU_COUNT] = {
             [MC_MENU_PAGE_PICKER] = "Page Picker",
             [MC_MENU_EXP_CALIBRATION] = "Exp Calibration",
-            [MC_MENU_USB_SETUP] = "USB Setup"
+            [MC_MENU_USB_SETUP] = "USB Setup",
+            [MC_MENU_MIDI_CLOCK] = "MIDI Clock"
         };
         fitted_line(&frame, 30, 3, palette->accent, "Menu");
         for (unsigned i = 0; i < MC_MENU_COUNT; ++i) {
             const bool selected = i == view->menu_item;
             snprintf(data, sizeof(data), "%s%s", selected ? "> " : "", items[i]);
-            fitted_line(&frame, 75 + 36 * i, 2, selected ? palette->accent : palette->text, data);
+            fitted_line(&frame, 73 + 27 * i, 2, selected ? palette->accent : palette->text, data);
         }
         if (view->menu_item == MC_MENU_USB_SETUP && view->setup_missing) {
             fitted_line(&frame, 187, 2, palette->warning, "Setup drive unavailable");
@@ -242,8 +261,13 @@ void mc_display_view(const McView *view) {
             snprintf(data, sizeof(data), "%s TRACK %u", track_verb, view->track);
             fitted_line(&frame, 183, 2, palette->accent, data);
         } else if (view->bpm) {
-            snprintf(data, sizeof(data), "%u BPM", view->bpm);
+            const McPort input = mc_clock_input(view->clock_mode);
+            const char *source = input == MC_USB ? " / USB IN" : input == MC_DIN ? " / DIN IN" : "";
+            snprintf(data, sizeof(data), "%u BPM%s", view->bpm, source);
             fitted_line(&frame, 183, 2, palette->accent, data);
+        } else if (mc_clock_input(view->clock_mode) != MC_PORTS) {
+            fitted_line(&frame, 183, 2, palette->secondary,
+                        view->clock_mode == MC_CLOCK_FOLLOW_USB ? "Waiting for USB clock" : "Waiting for DIN clock");
         }
         if (page->display_expression && view->expression_input) {
             frame.expression_bar = true;

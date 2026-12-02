@@ -48,6 +48,36 @@ static void cc_out(McController *mc, unsigned channel, unsigned number, unsigned
     out(mc, bytes, sizeof(bytes));
 }
 
+static void show_clock_tempo(McController *mc, unsigned bpm) {
+    if (mc->view.bpm != bpm) {
+        mc->view.bpm = bpm;
+        mc->dirty = true;
+    }
+}
+
+void mc_controller_set_clock(McController *mc, McClockMode mode) {
+    mc_clock_set_mode(&mc->clock, mode);
+    mc->view.clock_mode = mode;
+    show_clock_tempo(mc, mc_clock_bpm(&mc->clock));
+    mc->dirty = true;
+}
+
+void mc_controller_clock_poll(McController *mc, uint32_t now_us) {
+    if (mc_clock_poll(&mc->clock, now_us) && mc->platform.midi) {
+        const uint8_t tick = 0xf8;
+        const unsigned ports = mc_clock_outputs(mc->clock.mode);
+        for (unsigned port = MC_USB; port <= MC_DIN; ++port) {
+            if (ports & (1u << port)) mc->platform.midi(mc->platform.context, (McPort)port, &tick, 1);
+        }
+    }
+    if (mc->clock.mode != MC_CLOCK_OFF) show_clock_tempo(mc, mc_clock_bpm(&mc->clock));
+}
+
+static void local_tap(McController *mc, uint32_t elapsed_ms) {
+    mc->clock.local_beat_us = elapsed_ms * 1000u;
+    if (mc->clock.mode == MC_CLOCK_OFF) show_clock_tempo(mc, 60000u / elapsed_ms);
+}
+
 static bool page_load_message(const McController *mc, uint8_t bytes[3]) {
     if (!mc->view.page || !mc->platform.midi) return false;
     const McPageLoadCc cc = mc->view.page->page_load_cc;
@@ -100,7 +130,7 @@ static void action(McController *mc, unsigned index, McEvent event) {
                               ? MC_DOWN : MC_UP;
     if (config->light_mode == MC_TAP && event == tap_event) {
         const uint32_t elapsed = mc->now - state->tap_at;
-        if (state->tap_at && elapsed >= 120 && elapsed <= TAP_TIMEOUT_MS) mc->view.bpm = 60000u / elapsed;
+        if (state->tap_at && elapsed >= 120 && elapsed <= TAP_TIMEOUT_MS) local_tap(mc, elapsed);
         state->tap_at = mc->now ? mc->now : 1;
     }
     if (list->name) {
@@ -144,13 +174,14 @@ static bool choose_page(McController *mc, unsigned page) {
     mc->view.program = candidate->pc_open;
     mc->view.has_program = has_program(candidate);
     mc->view.bank = candidate->pc_open / candidate->group_size;
-    mc->view.bpm = 0;
+    if (mc->clock.mode == MC_CLOCK_OFF) mc->view.bpm = 0;
     mc->view.action[0] = 0;
     mc->view.remote_name[0] = 0;
     mc->view.tuner_active = false;
     mc->view.page_error = false;
     mc->view.picker_open = false;
     mc->view.menu_open = false;
+    mc->view.clock_open = false;
     mc->tap_valid = false;
     mc_kemper_init(&mc->kemper, mc->now);
     mc->expressions[0] = candidate->expression[0];
@@ -199,7 +230,7 @@ static void disarm_keys(McController *mc) {
 }
 
 static void picker_open(McController *mc) {
-    if (mc->view.picker_open || mc->view.calibration_open) return;
+    if (mc->view.picker_open || mc->view.calibration_open || mc->view.clock_open) return;
     mc->view.picker_open = true;
     disarm_keys(mc);
     picker_preview(mc, mc->view.page_index);
@@ -338,12 +369,11 @@ static void control_change(McController *mc, const McCommand *command) {
         mc->tap_at = mc->now;
         mc->tap_valid = true;
         if (!valid || elapsed < 120 || elapsed > TAP_TIMEOUT_MS) return;
-        mc->view.bpm = 60000u / elapsed;
-        mc->dirty = true;
+        local_tap(mc, elapsed);
         const int low = page->tap_min, high = page->tap_max;
         if (high <= low) return;
         const int range = high - low;
-        value = ((clamp((int)mc->view.bpm, low, high) - low) * 127 + range / 2) / range;
+        value = ((clamp((int)(60000u / elapsed), low, high) - low) * 127 + range / 2) / range;
     } else {
         const unsigned width = mc->view.page->cc_group[number];
         value = moved(command->op, mc->cc[channel][number], width ? (int)width : 1, command->value);
@@ -449,6 +479,7 @@ static void scan(McController *mc, uint16_t keys) {
                 if (state->eligible) action(mc, i, MC_DOWN);
                 else if (i == MC_KEYS - 1u) {
                     if (mc->view.picker_open) picker_close(mc);
+                    else if (mc->view.clock_open) mc->view.clock_open = false;
                     else mc->view.menu_open = false;
                 }
             } else if (state->eligible) {
@@ -516,8 +547,12 @@ static void display(McController *mc) {
                 step = 1;
             } else light = 0;
         }
-        if (key->light_mode == MC_TAP && mc->view.bpm && state->tap_at) {
-            if ((mc->now - state->tap_at) % (60000u / mc->view.bpm) >= 65) light /= 8u;
+        if (key->light_mode == MC_TAP && mc->view.bpm) {
+            if (mc->clock.mode != MC_CLOCK_OFF) {
+                if (!mc_clock_beat_lit(&mc->clock)) light /= 8u;
+            } else if (state->tap_at && (mc->now - state->tap_at) % (60000u / mc->view.bpm) >= 65) {
+                light /= 8u;
+            }
         }
         if (mc->view.page->kemper_player && mc->kemper.effect_known) {
             int effect = key_effect(page, i);
@@ -670,6 +705,11 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
     const Receive *rx = context;
     McController *mc = rx->mc;
     const McPage *page = mc->view.page;
+    if (length == 1 && mc->clock.mode != MC_CLOCK_OFF) {
+        const McPort input = mc_clock_input(mc->clock.mode);
+        if (rx->port == input) mc_clock_receive(&mc->clock, bytes[0]);
+        else if (bytes[0] == 0xf8) return;
+    }
     if (page->external &&
         ((length == 3 && bytes[0] == (0xb0u | (page->external_ch - 1u)) &&
           remote_cc(mc, bytes[1], bytes[2])) || remote_rgb(mc, bytes, length))) return;
@@ -693,6 +733,7 @@ void mc_controller_midi(McController *mc, McPort port, uint8_t byte) {
 
 void mc_controller_midi_reset(McController *mc, McPort port) {
     if ((unsigned)port < MC_PORTS) mc->midi_rx[port] = (McMidiParser){0};
+    if (port == mc_clock_input(mc->clock.mode)) mc_clock_input_lost(&mc->clock);
 }
 
 void mc_controller_expression_lost(McController *mc, unsigned index) {
@@ -727,6 +768,28 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
     const bool click = pressed && !mc->encoder_pressed;
     mc->encoder_pressed = pressed;
     if (mc->view.calibration_open) return;
+    if (mc->view.clock_open) {
+        if (delta) {
+            const unsigned step = delta > 0 ? 1u : MC_CLOCK_MODE_COUNT - 1u;
+            mc->view.clock_choice = (McClockMode)((mc->view.clock_choice + step) % MC_CLOCK_MODE_COUNT);
+            mc->view.clock_save_failed = false;
+            mc->dirty = true;
+        }
+        if (click) {
+            const McClockMode choice = mc->view.clock_choice;
+            if (choice != mc->clock.mode) {
+                if (!mc->view.setup_missing && mc->platform.save_clock &&
+                    !mc->platform.save_clock(mc->platform.context, choice)) {
+                    mc->view.clock_save_failed = mc->dirty = true;
+                    return;
+                }
+                mc_controller_set_clock(mc, choice);
+            }
+            mc->view.clock_open = mc->view.menu_open = false;
+            mc->dirty = true;
+        }
+        return;
+    }
     if (mc->view.picker_open) {
         if (delta) {
             const McValueOp direction = delta > 0 ? MC_INC : MC_DEC;
@@ -758,6 +821,11 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
         } else if (click && mc->view.menu_item == MC_MENU_USB_SETUP &&
                    !mc->view.setup_missing && mc->view.track_state == TRACK_IDLE) {
             mc->view.setup_requested = true;
+        } else if (click && mc->view.menu_item == MC_MENU_MIDI_CLOCK) {
+            mc->view.clock_open = true;
+            mc->view.clock_choice = mc->clock.mode;
+            mc->view.clock_save_failed = false;
+            mc->dirty = true;
         }
         return;
     }

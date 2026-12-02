@@ -17,7 +17,7 @@ The browser uses the included `validator-wasm.js`. After changing `src/config.c`
 
 ## Rotary menu
 
-**Press the rotary knob down** to open **Menu**. Turn to highlight **Page Picker**, **Exp Calibration**, or **USB Setup**, then press the knob to open that item. Press **E** to go back while browsing the menu.
+**Press the rotary knob down** to open **Menu**. Turn to highlight **Page Picker**, **Exp Calibration**, **USB Setup**, or **MIDI Clock**, then press the knob to open that item. Press **E** to go back while browsing the menu.
 
 If you use the knob press to send the configured MIDI toggle, set `encoder_press = [midi]` in `[GlobalSetup]`, or choose **MIDI toggle** under **MIDI settings → Knob press**. Choose **Menu** to restore menu access. The setting for **Menu** is `encoder_press = [page_picker]`, so existing presets keep working. Turning the knob during performance still sends the configured encoder CC.
 
@@ -44,6 +44,20 @@ The [Scene](../examples/page-picker/page0.txt) and [Stomp](../examples/page-pick
 3. When the pedal shows **Drive ejected**, hold **E** for about one second. If E was already pressed, release it first. Open Captain reloads the presets and USB reconnects in MIDI and HID mode.
 
 The previously active page is reloaded when possible. If that preset was removed or is invalid, the pedal shows **Check setup files** and loads another playable page. The RAM trial keeps changes and calibration in memory until a full power cycle. For the persistent firmware, holding **1** at power-on also opens USB Setup, including for presets with `encoder_press = [midi]`.
+
+### MIDI Clock
+
+Choose **Menu → MIDI Clock**, turn to pick a mode, then press the knob to apply it. Press **E** to cancel. The mode applies to every preset and is stored on the setup drive. The RAM trial retains it until power-off. Without a setup drive, the choice applies for the current session.
+
+| Mode | Behavior |
+| --- | --- |
+| **Off** | Default. Local tap tempo and each preset's existing MIDI thru behavior apply. |
+| **Send USB**, **Send DIN**, **Send USB + DIN** | Send MIDI Timing Clock at 24 pulses per quarter note on the selected outputs. Starts at 120 BPM until you tap a tempo, or uses the tempo already tapped in this session. Valid taps update tempo, and page changes keep the clock running. |
+| **Follow USB**, **Follow DIN** | Display the tempo from the selected input and pulse any tap LEDs with it. The display shows the input and waits for clock again if pulses stop. Start aligns the beat indicator. The selected input can also forward clock through the page's existing MIDI thru setting. |
+
+Local tap CC assignments still work in every mode. In Follow mode, the incoming clock sets the displayed tempo. Automatic clock output sends timing pulses only. Start, Continue, and Stop can still be assigned as separate MIDI commands. Time Engine runs on its own timeline. [MIDI Association real-time messages](https://midi.org/summary-of-midi-1-0-messages)
+
+While sending clock, Open Captain defers routine last-page writes to avoid a flash erase during page changes. Enter USB Setup or leave Send mode to save the latest page before powering off. USB Setup pauses clock until you return to play.
 
 ## Outgoing MIDI on the display
 

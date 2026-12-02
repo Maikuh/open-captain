@@ -54,6 +54,8 @@ void mc_storage_poll(uint32_t now);
 bool mc_storage_flush(void);
 void mc_storage_load_calibration(McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]);
 bool mc_storage_save_calibration(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]);
+McClockMode mc_storage_load_clock(void);
+bool mc_storage_save_clock(void *context, McClockMode mode);
 bool mc_storage_track_exists(void *context, unsigned track);
 bool mc_storage_load_track(void *context, unsigned track, McTrackRow *rows, unsigned *length);
 bool mc_storage_save_track(void *context, unsigned track, const McTrackRow *rows,

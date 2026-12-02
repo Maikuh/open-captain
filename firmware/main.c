@@ -17,11 +17,13 @@ static bool calibration_requested(uint16_t keys, bool encoder_pressed) {
 
 static void poll_performance(void) {
     const uint32_t now = to_ms_since_boot(get_absolute_time());
+    mc_controller_clock_poll(&controller, time_us_32());
     mc_usb_poll(&controller);
     mc_board_poll(&controller, now);
     if (controller.view.setup_requested) return;
     mc_controller_poll(&controller, mc_board_keys(), now);
-    mc_storage_poll(now);
+    /* Routine page-history writes can stall the CPU for a flash erase. */
+    if (!mc_clock_outputs(controller.clock.mode)) mc_storage_poll(now);
     mc_display_poll();
 }
 
@@ -114,12 +116,16 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
     const McPlatform platform = {
         .has_page = mc_storage_page_exists, .load_page = mc_storage_load_page,
         .remember_page = mc_storage_remember_page,
+        .save_clock = mc_storage_save_clock,
         .midi = send, .hid = mc_usb_hid,
         .show = mc_board_show, .has_track = mc_storage_track_exists,
         .load_track = mc_storage_load_track, .save_track = mc_storage_save_track
     };
+    const uint32_t local_beat_us = controller.clock.local_beat_us;
     mc_controller_init(&controller, platform, page, mc_board_keys(),
                        to_ms_since_boot(get_absolute_time()));
+    controller.clock.local_beat_us = local_beat_us;
+    mc_controller_set_clock(&controller, mc_storage_load_clock());
     controller.encoder_pressed = mc_board_encoder_pressed();
     controller.view.setup_missing = !configured;
     if (configured && was_on_disk && !mc_storage_page_on_disk(page)) controller.view.page_error = true;

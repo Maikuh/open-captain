@@ -420,7 +420,10 @@ static void test_runtime_calibration_and_midi_feedback(void) {
     assert(controller.view.menu_open && !controller.view.picker_open && fixture.midi_count == 4);
     set_keys(0, 3430);
     mc_controller_encoder(&controller, -1, false);
+    assert(controller.view.menu_item == MC_MENU_MIDI_CLOCK);
+    mc_controller_encoder(&controller, -1, false);
     assert(controller.view.menu_item == MC_MENU_USB_SETUP);
+    mc_controller_encoder(&controller, 1, false);
     mc_controller_encoder(&controller, 1, false);
     assert(controller.view.menu_item == MC_MENU_PAGE_PICKER);
     mc_controller_encoder(&controller, 1, false);
@@ -453,6 +456,7 @@ static void test_usb_setup_menu(void) {
     set_keys(0, 40);
     assert(controller.view.track_state);
     mc_controller_encoder(&controller, 0, true);
+    mc_controller_encoder(&controller, -1, false);
     mc_controller_encoder(&controller, -1, false);
     assert(controller.view.menu_item == MC_MENU_USB_SETUP);
     mc_controller_encoder(&controller, 0, true);
@@ -671,6 +675,143 @@ static void test_midi_routes(void) {
     assert(capture.count == 7 && capture.port == MC_USB && capture.bytes[1] == 81);
 }
 
+static void test_clock_timing(void) {
+    McClock clock = {.mode = MC_CLOCK_SEND_DIN};
+    const uint32_t started = UINT32_MAX - 2000u;
+    assert(mc_clock_poll(&clock, started));
+    for (unsigned i = 1; i <= 240; ++i) {
+        const uint32_t due = started + i * 500000u / 24u;
+        assert(!mc_clock_poll(&clock, due - 1u));
+        assert(mc_clock_poll(&clock, due));
+        assert(!mc_clock_poll(&clock, due));
+    }
+    assert(mc_clock_bpm(&clock) == 120 && mc_clock_beat_lit(&clock));
+    const uint32_t stalled = started + 5300000u;
+    assert(mc_clock_poll(&clock, stalled));
+    assert(!mc_clock_poll(&clock, stalled));
+    assert(!mc_clock_poll(&clock, stalled + 20000u));
+    assert(mc_clock_poll(&clock, stalled + 20834u));
+
+    clock.local_beat_us = 400000;
+    assert(mc_clock_bpm(&clock) == 150);
+    mc_clock_set_mode(&clock, MC_CLOCK_FOLLOW_USB);
+    assert(mc_clock_bpm(&clock) == 0);
+    for (unsigned i = 0; i <= 12; ++i) {
+        assert(!mc_clock_poll(&clock, started + (i / 2u) * 41667u));
+        mc_clock_receive(&clock, 0xf8);
+    }
+    assert(mc_clock_bpm(&clock) == 120);
+    const uint32_t last = clock.now_us;
+    assert(!mc_clock_poll(&clock, last + 499999u) && mc_clock_bpm(&clock) == 120);
+    assert(!mc_clock_poll(&clock, last + 500000u) && mc_clock_bpm(&clock) == 0);
+    assert(!mc_clock_beat_lit(&clock) && clock.local_beat_us == 400000);
+    for (unsigned i = 0; i <= 12; ++i) {
+        mc_clock_poll(&clock, last + 510000u + i * 16667u);
+        mc_clock_receive(&clock, 0xf8);
+    }
+    assert(mc_clock_bpm(&clock) == 150);
+    mc_clock_receive(&clock, 0xfa);
+    mc_clock_receive(&clock, 0xf8);
+    assert(mc_clock_beat_lit(&clock));
+}
+
+typedef struct {
+    unsigned ticks[MC_PORTS], transports;
+    McClockMode saved;
+    bool writable;
+} ClockFixture;
+
+static void capture_clock(void *context, McPort port, const uint8_t *bytes, unsigned length) {
+    ClockFixture *capture = context;
+    if (length != 1) return;
+    if (bytes[0] == 0xf8) ++capture->ticks[port];
+    if (bytes[0] >= 0xfa && bytes[0] <= 0xfc) ++capture->transports;
+}
+
+static bool save_clock(void *context, McClockMode mode) {
+    ClockFixture *capture = context;
+    if (!capture->writable) return false;
+    capture->saved = mode;
+    return true;
+}
+
+static bool clock_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    return page < 2 && load_text(target,
+        "[GlobalSetup]\nmidithrough=[on]\nexternalmidicontrol=[on]\nexternalmidicontrolch=[16]\n"
+        "[keyE]\nledmode=[tap]\nshort_dw1=[1][CC][80][127]\n");
+}
+
+static void test_global_clock(void) {
+    ClockFixture capture = {0};
+    const McPlatform platform = {.context = &capture, .load_page = clock_page,
+        .has_page = page_exists, .midi = capture_clock, .save_clock = save_clock};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    mc_controller_midi(&controller, MC_USB, 0xf8);
+    assert(capture.ticks[MC_DIN] == 1 && !controller.view.bpm);
+
+    mc_controller_encoder(&controller, 0, true);
+    mc_controller_encoder(&controller, -1, false);
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.clock_open && controller.view.clock_choice == MC_CLOCK_OFF);
+    mc_controller_encoder(&controller, 1, false);
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.clock_open && controller.view.clock_save_failed && capture.saved == MC_CLOCK_OFF);
+    set_keys(1u << 9, 20);
+    set_keys(0, 40);
+    assert(controller.view.menu_open && !controller.view.clock_open);
+    capture.writable = true;
+    mc_controller_encoder(&controller, 0, false);
+    mc_controller_encoder(&controller, 0, true);
+    mc_controller_encoder(&controller, 1, false);
+    mc_controller_encoder(&controller, 0, true);
+    assert(!controller.view.menu_open && capture.saved == MC_CLOCK_SEND_USB);
+
+    mc_controller_clock_poll(&controller, 100000u);
+    mc_controller_midi(&controller, MC_USB, 0xf8);
+    mc_controller_midi(&controller, MC_DIN, 0xf8);
+    assert(capture.ticks[MC_USB] == 1 && capture.ticks[MC_DIN] == 1 && controller.view.bpm == 120);
+    const uint8_t page[] = {0xbf, 20, 1};
+    input(page, sizeof(page));
+    poll(0, 108);
+    assert(controller.view.page_index == 1 && controller.view.clock_mode == MC_CLOCK_SEND_USB);
+    mc_controller_clock_poll(&controller, 120832u);
+    assert(capture.ticks[MC_USB] == 1);
+    mc_controller_clock_poll(&controller, 120833u);
+    assert(capture.ticks[MC_USB] == 2);
+
+    set_keys(1u << 9, 200);
+    set_keys(0, 240);
+    set_keys(1u << 9, 600);
+    mc_controller_clock_poll(&controller, 620000u);
+    assert(controller.view.bpm == 150 && !capture.transports);
+    mc_controller_set_clock(&controller, MC_CLOCK_SEND_BOTH);
+    mc_controller_clock_poll(&controller, 620001u);
+    assert(capture.ticks[MC_USB] == 4 && capture.ticks[MC_DIN] == 2);
+
+    mc_controller_set_clock(&controller, MC_CLOCK_FOLLOW_USB);
+    for (unsigned i = 0; i <= 12; ++i) {
+        mc_controller_clock_poll(&controller, 700000u + i * 20833u);
+        mc_controller_midi(&controller, MC_DIN, 0xf8);
+        mc_controller_midi(&controller, MC_USB, 0xf8);
+    }
+    mc_controller_clock_poll(&controller, 950000u);
+    assert(controller.view.bpm == 120 && capture.ticks[MC_USB] == 4 && capture.ticks[MC_DIN] == 15);
+    mc_controller_midi_reset(&controller, MC_USB);
+    mc_controller_clock_poll(&controller, 950001u);
+    assert(controller.view.bpm == 0);
+
+    mc_controller_set_clock(&controller, MC_CLOCK_FOLLOW_DIN);
+    for (unsigned i = 0; i <= 12; ++i) {
+        mc_controller_clock_poll(&controller, 1000000u + i * 16667u);
+        mc_controller_midi(&controller, MC_DIN, 0xf8);
+    }
+    mc_controller_clock_poll(&controller, 1200010u);
+    assert(controller.view.bpm == 150 && capture.ticks[MC_USB] == 17 && !capture.transports);
+    mc_controller_clock_poll(&controller, 1700010u);
+    assert(controller.view.bpm == 0);
+}
+
 int main(void) {
     test_gestures();
     test_remote_and_page();
@@ -688,6 +829,8 @@ int main(void) {
     test_boot_fallback_expression_and_tempo();
     test_remote_tempo();
     test_midi_routes();
+    test_clock_timing();
+    test_global_clock();
     puts("Controller checks passed");
     return 0;
 }

@@ -2,6 +2,7 @@
 #define CAPTAIN_CONTROLLER_H
 
 #include "captain/config.h"
+#include "captain/clock.h"
 #include "captain/midi.h"
 #include "captain/kemper.h"
 
@@ -13,7 +14,7 @@
 #define MC_TRACK_ROWS CAPTAIN_TRACK_ROWS
 
 typedef enum { MC_MENU_PAGE_PICKER, MC_MENU_EXP_CALIBRATION, MC_MENU_USB_SETUP,
-               MC_MENU_COUNT } McMenuItem;
+               MC_MENU_MIDI_CLOCK, MC_MENU_COUNT } McMenuItem;
 
 typedef struct {
     const McPage *page;
@@ -26,8 +27,10 @@ typedef struct {
     uint8_t expression_input, expression_value, picker_slot;
     int8_t cents;
     McMenuItem menu_item;
+    McClockMode clock_mode, clock_choice;
     bool has_program, tuner_active, page_error, setup_missing, picker_open, picker_valid;
     bool menu_open, calibration_open, setup_requested, setup_sync_failed;
+    bool clock_open, clock_save_failed;
 } McView;
 
 typedef struct {
@@ -40,6 +43,7 @@ typedef struct {
     bool (*has_page)(void *context, unsigned page);
     bool (*load_page)(void *context, unsigned page, McPage *target);
     void (*remember_page)(void *context, unsigned page);
+    bool (*save_clock)(void *context, McClockMode mode);
     void (*midi)(void *context, McPort port, const uint8_t *bytes, unsigned length);
     bool (*hid)(void *context, McHidOp op, const uint8_t *data, unsigned length);
     void (*show)(void *context, const McView *view);
@@ -62,6 +66,7 @@ typedef struct {
     McView view;
     McKeyState keys[MC_KEYS];
     McMidiParser midi_rx[MC_PORTS];
+    McClock clock;
     McKemper kemper;
     McExpression expressions[2];
     uint8_t expression_position[2], last_exp[2], encoder_value, encoder_pressed;
@@ -84,6 +89,8 @@ typedef struct {
 void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
                         uint16_t held_keys, uint32_t now);
 void mc_controller_poll(McController *mc, uint16_t keys, uint32_t now);
+void mc_controller_clock_poll(McController *mc, uint32_t now_us);
+void mc_controller_set_clock(McController *mc, McClockMode mode);
 void mc_controller_midi(McController *mc, McPort port, uint8_t byte);
 void mc_controller_midi_reset(McController *mc, McPort port);
 void mc_controller_notify_page(const McController *mc, McPort port);

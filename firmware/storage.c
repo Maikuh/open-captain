@@ -469,6 +469,33 @@ static bool replace(const char *temp, const char *path, const char *backup) {
     return mc_disk_sync();
 }
 
+static bool read_clock(const char *path, McClockMode *mode) {
+    FIL file;
+    uint8_t record[4];
+    UINT size;
+    if (f_open(&file, path, FA_READ) != FR_OK) return false;
+    const FRESULT read = f_read(&file, record, sizeof(record), &size);
+    f_close(&file);
+    if (read != FR_OK || size != 3 || record[0] != 1 || record[1] >= MC_CLOCK_MODE_COUNT ||
+        record[2] != (uint8_t)(0xa5u ^ record[0] ^ record[1])) return false;
+    *mode = (McClockMode)record[1];
+    return true;
+}
+
+McClockMode mc_storage_load_clock(void) {
+    McClockMode mode = MC_CLOCK_OFF;
+    if (valid && !read_clock("MCLOCK.BIN", &mode)) read_clock("MCLOCK.BAK", &mode);
+    return mode;
+}
+
+bool mc_storage_save_clock(void *context, McClockMode mode) {
+    (void)context;
+    if (!valid || (unsigned)mode >= MC_CLOCK_MODE_COUNT) return false;
+    const uint8_t record[] = {1, (uint8_t)mode, (uint8_t)(0xa5u ^ 1u ^ (unsigned)mode)};
+    return write_file("MCLOCK.TMP", record, sizeof(record)) &&
+           replace("MCLOCK.TMP", "MCLOCK.BIN", "MCLOCK.BAK");
+}
+
 bool mc_storage_save_track(void *context, unsigned track, const McTrackRow *rows,
                            unsigned length, uint32_t duration) {
     (void)context;
