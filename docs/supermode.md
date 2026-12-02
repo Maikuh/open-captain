@@ -7,7 +7,9 @@
 3. Use **Configuration text** for advanced or imported settings. Structured edits preserve other settings and comments. Export uses UTF-8 with LF line endings. The display preview illustrates the selected layout and palette.
 4. Download the page and copy it to `OPENCP/supersetup`. Use `page0.txt` through `page99.txt`, picking a free slot or replacing the intended page. Eject the drive before restarting. On the RAM trial, hold **E** after ejecting instead.
 
-The editor checks the text structure. For full syntax and capacity validation with the firmware parser, run `./build-host/captain_check /path/to/pageN.txt` after [building the host tools](../README.md#build).
+**Check page** runs the firmware's C parser in the browser. Select a diagnostic's line number to edit it. Errors block downloads. Unknown settings are warnings and stay in the exported text. For a terminal check, run `./build-host/captain_check /path/to/pageN.txt` after [building the host tools](../README.md#build).
+
+The browser uses the included `validator-wasm.js`. After changing `src/config.c`, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
 
 ## Display and expression
 

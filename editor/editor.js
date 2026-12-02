@@ -18,7 +18,8 @@ const globalControls = [...document.querySelectorAll("[data-setting]")];
 const keyNames = [..."12345ABCDE"];
 const gestures = [...gesture.options].map((option) => option.value);
 const defaultPage = "[GlobalSetup]\npage_name = [MIDI]\n";
-const encoder = new TextEncoder();
+const validationSummary = byId("validation-summary");
+const diagnosticsList = byId("diagnostics");
 let selectedKey = "1";
 let savedText = defaultPage;
 
@@ -78,7 +79,9 @@ function setProperty(section, name, value, list = false) {
       page.lines.push("[key" + section.at(-1).toUpperCase() + "]", setting, "");
     }
   }
-  source.value = page.lines.join("\n");
+  const updated = page.lines.join("\n");
+  if (source.value !== updated) clearValidation();
+  source.value = updated;
   setStatus(source.value === savedText ? "" : "Changes ready to download.");
   renderSummary(readPage(source.value));
 }
@@ -260,6 +263,7 @@ for (const button of document.querySelectorAll("[data-command]")) {
 }
 
 source.addEventListener("input", () => {
+  clearValidation();
   renderPage();
   setStatus(source.value === savedText ? "" : "Changes ready to download.");
 });
@@ -269,6 +273,7 @@ function mayReplacePage() {
 }
 
 function loadText(text, pageNumber) {
+  clearValidation();
   source.value = text;
   savedText = source.value;
   slot.value = pageNumber;
@@ -303,27 +308,85 @@ fileInput.addEventListener("change", async () => {
   }
 });
 
-function checkSource() {
-  const text = source.value;
-  for (const [index, line] of text.split("\n").entries()) {
-    const content = line.trim();
-    if (encoder.encode(line).length >= 2048 || line.includes("\0")) {
-      return "Line " + (index + 1) + " exceeds the firmware's line limit or contains a null byte.";
-    }
-    if (!content || /^(?:#|;|\/\/)/.test(content)) continue;
-    const valid = content.startsWith("[") ? /^\[[^\]]+\]/.test(content) : /^[^=]+?=/.test(content);
-    if (!valid) return "Check the section or setting on line " + (index + 1) + ".";
-  }
-  const page = readPage(text);
-  for (const [property, entries] of page.properties) {
-    if (!/^key[1-5a-e]\/(?:short_dw|short_up|long|long_up)\d+$/.test(property)) continue;
-    const invalid = entries.find((entry) => entry.tail && !/^(?:#|;|\/\/)/.test(entry.tail));
-    if (invalid) return "Use bracketed command values on line " + (invalid.index + 1) + ".";
-  }
-  return "";
+function clearValidation() {
+  validationSummary.textContent = "";
+  diagnosticsList.replaceChildren();
+  diagnosticsList.hidden = true;
+  source.removeAttribute("aria-invalid");
+  source.removeAttribute("aria-describedby");
 }
 
-byId("download").addEventListener("click", () => {
+function showSourceLine(number) {
+  const lines = source.value.split("\n");
+  const start = lines.slice(0, number - 1).reduce((offset, line) => offset + line.length + 1, 0);
+  source.closest("details").open = true;
+  source.focus();
+  source.setSelectionRange(start, start + (lines[number - 1]?.length ?? 0));
+}
+
+function showValidation({ valid, diagnostics }) {
+  clearValidation();
+  const warnings = diagnostics.filter((diagnostic) => diagnostic.warning).length;
+  const errors = diagnostics.length - warnings;
+  const counts = [
+    errors ? errors + (errors === 1 ? " error" : " errors") : "",
+    warnings ? warnings + (warnings === 1 ? " warning" : " warnings") : "",
+  ].filter(Boolean);
+  validationSummary.textContent = counts.length ? counts.join(", ") + "." : "Page accepted by the firmware parser.";
+  if (!valid && diagnostics.some((diagnostic) => diagnostic.line && !diagnostic.warning)) {
+    source.setAttribute("aria-invalid", "true");
+    source.setAttribute("aria-describedby", "validation-summary");
+  }
+  for (const { line, setting, message, warning } of diagnostics.slice(0, 40)) {
+    const entry = document.createElement("li");
+    entry.toggleAttribute("data-warning", Boolean(warning));
+    if (line) {
+      const jump = document.createElement("button");
+      jump.type = "button";
+      jump.textContent = "Line " + line;
+      jump.addEventListener("click", () => showSourceLine(line));
+      entry.append(jump);
+    }
+    if (setting) {
+      const name = document.createElement("code");
+      name.textContent = setting;
+      entry.append(name, " ");
+    }
+    entry.append(message);
+    diagnosticsList.append(entry);
+  }
+  if (diagnostics.length > 40) {
+    const more = document.createElement("li");
+    more.textContent = (diagnostics.length - 40) + " more diagnostics. Fix the lines above and check again.";
+    diagnosticsList.append(more);
+  }
+  diagnosticsList.hidden = !diagnostics.length;
+}
+
+function exportText(text) {
+  return text.endsWith("\n") ? text : text + "\n";
+}
+
+async function checkPage() {
+  const validate = await captainValidator;
+  const result = validate ? validate(exportText(source.value)) : {
+    valid: false,
+    diagnostics: [{ message: "Firmware validator unavailable. Open the editor with all of its files in a WebAssembly-capable browser." }],
+  };
+  showValidation(result);
+  return result;
+}
+
+byId("validate").addEventListener("click", checkPage);
+
+byId("download").addEventListener("click", async () => {
+  const result = await checkPage();
+  if (!result.valid) {
+    const firstError = result.diagnostics.find((diagnostic) => !diagnostic.warning);
+    if (firstError?.line) showSourceLine(firstError.line);
+    else byId("validate").focus();
+    return;
+  }
   if (!slot.reportValidity() || !actionName.reportValidity() || !keyTimes.reportValidity()) return;
   const invalidColor = [ledIdle, ledStep].find((input) => !input.checkValidity());
   if (invalidColor) {
@@ -338,13 +401,8 @@ byId("download").addEventListener("click", () => {
     invalid.reportValidity();
     return;
   }
-  const error = checkSource();
-  if (error) {
-    setStatus(error, true);
-    return;
-  }
   const filename = fileName();
-  const content = source.value.endsWith("\n") ? source.value : source.value + "\n";
+  const content = exportText(source.value);
   const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;

@@ -6,7 +6,7 @@
 #include <string.h>
 #include <strings.h>
 
-typedef struct { char *rest; bool bad; } Tokens;
+typedef struct { char *rest; bool bad; bool capacity; } Tokens;
 
 static char *trim(char *text) {
     while (isspace((unsigned char)*text)) ++text;
@@ -119,10 +119,12 @@ static bool value_op(const char *text, unsigned max, McCommand *command) {
     return true;
 }
 
-static bool put_midi(McPage *page, McCommand *command, const uint8_t *bytes, unsigned size) {
+static bool put_midi(McPage *page, Tokens *tokens, McCommand *command,
+                     const uint8_t *bytes, unsigned size) {
     command->opcode = MC_CMD_MIDI;
     command->size = (uint8_t)size;
     command->data = save(page, bytes, size);
+    if (!command->data) tokens->capacity = true;
     return command->data != 0;
 }
 
@@ -146,7 +148,7 @@ static bool channel_command(McPage *page, Tokens *tokens, unsigned channel, McCo
     }
     if (!same(type, "nt") || !number(second, 127, &number_b)) return false;
     const uint8_t note[] = {(uint8_t)(0x90u | (channel - 1u)), (uint8_t)number_a, (uint8_t)number_b};
-    return put_midi(page, command, note, sizeof(note));
+    return put_midi(page, tokens, command, note, sizeof(note));
 }
 
 typedef struct { const char *name; uint8_t value; } NamedByte;
@@ -236,6 +238,7 @@ static bool hid_command(McPage *page, Tokens *tokens, McCommand *command) {
         command->data = save(page, packet, 9);
         command->size = 9;
     }
+    if (!command->data) tokens->capacity = true;
     return command->data != 0;
 }
 
@@ -273,7 +276,7 @@ static bool parse_command(McPage *page, Tokens *tokens, const char *type, McComm
         }
         if (!arg) return false;
         bytes[count++] = 0xf7;
-        return put_midi(page, command, bytes, count);
+        return put_midi(page, tokens, command, bytes, count);
     }
     const char *arg = next_token(tokens);
     if (!arg) return false;
@@ -290,7 +293,7 @@ static bool parse_command(McPage *page, Tokens *tokens, const char *type, McComm
     if (same(type, "syscmn")) return system_command(command, arg, next_token(tokens));
     if (same(type, "realtime")) {
         const uint8_t byte = (uint8_t)named_byte(realtime, COUNT_OF(realtime), arg);
-        return byte && put_midi(page, command, &byte, 1);
+        return byte && put_midi(page, tokens, command, &byte, 1);
     }
     if (same(type, "expccchange")) {
         uint8_t data[4];
@@ -303,22 +306,26 @@ static bool parse_command(McPage *page, Tokens *tokens, const char *type, McComm
             data[i] = (uint8_t)value;
         }
         command->data = save(page, data, sizeof(data));
+        if (!command->data) tokens->capacity = true;
         return command->data != 0;
     }
     return false;
 }
 
-static bool commands(McPage *page, McList *list, char *text) {
-    Tokens tokens = {text, false};
+typedef enum { UNKNOWN, VALID, INVALID, INVALID_COMMAND, CAPACITY } Field;
+
+static Field commands(McPage *page, McList *list, char *text) {
+    Tokens tokens = {.rest = text};
     const char *type;
     while ((type = next_token(&tokens))) {
         McCommand command = {0};
-        if (!parse_command(page, &tokens, type, &command) || !append(page, list, command)) return false;
+        if (!parse_command(page, &tokens, type, &command))
+            return tokens.capacity ? CAPACITY : INVALID_COMMAND;
+        if (!append(page, list, command)) return CAPACITY;
     }
-    return !tokens.bad;
+    return tokens.bad ? INVALID_COMMAND : VALID;
 }
 
-typedef enum { UNKNOWN, VALID, INVALID } Field;
 typedef struct { const char *name; size_t offset; unsigned max; } Setting;
 #define PAGE_FIELD(field, max) {#field, offsetof(McPage, field), max}
 
@@ -345,8 +352,8 @@ static Field global_settings(McPage *page, const char *key, char *value) {
     };
     unsigned n;
     if (!strncmp(key, "pc_group_", 9) && number(key + 9, 9, &n))
-        return commands(page, &page->pc_groups[n], value) ? VALID : INVALID;
-    Tokens tokens = {value, false};
+        return commands(page, &page->pc_groups[n], value);
+    Tokens tokens = {.rest = value};
     const char *first = next_token(&tokens);
     if (same(key, "cc_value_gropnumber") || same(key, "cc_value_groupnumber")) {
         while (first) {
@@ -434,7 +441,7 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
     static const char *const modes[] = {
         "normal", "tap", "select", "select1", "select2", "select3", "select4", "select5"
     };
-    Tokens tokens = {value, false};
+    Tokens tokens = {.rest = value};
     unsigned n;
     for (unsigned i = 0; i < MC_EVENTS; ++i) {
         const size_t len = strlen(prefixes[i]);
@@ -443,12 +450,12 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
         const long step = strtol(name + len, &tail, 10);
         if (step < 1 || step > (long)MC_STEPS) return INVALID;
         McList *list = &key->events[step - 1][i];
-        if (!*tail) return commands(page, list, value) ? VALID : INVALID;
+        if (!*tail) return commands(page, list, value);
         if (strcmp(tail, "_name")) return UNKNOWN;
         const char *label = next_token(&tokens);
         if (!label) return tokens.bad ? INVALID : VALID;
         list->name = save(page, label, strlen(label) + 1);
-        return list->name ? VALID : INVALID;
+        return list->name ? VALID : CAPACITY;
     }
     const char *first = next_token(&tokens);
     if (!first) return tokens.bad ? INVALID : UNKNOWN;
@@ -482,13 +489,14 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
     return UNKNOWN;
 }
 
-static bool parse_line(McPage *page, char *line, int *section, McParseReport *report) {
-    if (report->line == 1 && !strncmp(line, "\xef\xbb\xbf", 3)) line += 3;
+static McParseIssue parse_line(McPage *page, char *line, int *section,
+                               unsigned line_number, const char **setting) {
+    if (line_number == 1 && !strncmp(line, "\xef\xbb\xbf", 3)) line += 3;
     line = trim(line);
-    if (!*line || *line == '#' || *line == ';' || !strncmp(line, "//", 2)) return true;
+    if (!*line || *line == '#' || *line == ';' || !strncmp(line, "//", 2)) return 0;
     if (*line == '[') {
         char *end = strchr(line + 1, ']');
-        if (!end) return false;
+        if (!end) return MC_PARSE_SECTION;
         *end = 0;
         *section = -2;
         if (same(line + 1, "globalsetup")) *section = -1;
@@ -496,52 +504,72 @@ static bool parse_line(McPage *page, char *line, int *section, McParseReport *re
             *section = mc_key_number(line[4]);
             if (*section < 0) *section = -2;
         }
-        return true;
+        return 0;
     }
     char *equal = strchr(line, '=');
-    if (!equal) return false;
+    if (!equal) return MC_PARSE_ASSIGNMENT;
     *equal = 0;
     char *key = trim(line);
     for (char *p = key; *p; ++p) *p = (char)tolower((unsigned char)*p);
     Field result = UNKNOWN;
     if (*section == -1) result = global_settings(page, key, equal + 1);
     else if (*section >= 0) result = key_settings(page, &page->keys[*section], key, equal + 1);
-    if (result == UNKNOWN) ++report->unknown;
-    return result != INVALID;
+    *setting = key;
+    switch (result) {
+        case UNKNOWN: return MC_PARSE_UNKNOWN_SETTING;
+        case INVALID: return MC_PARSE_INVALID_SETTING;
+        case INVALID_COMMAND: return MC_PARSE_INVALID_COMMAND;
+        case CAPACITY: return MC_PARSE_CAPACITY;
+        case VALID: return 0;
+    }
+    return 0;
 }
 
-bool mc_page_parse(McPage *page, McReadByte read, void *context, McParseReport *report) {
+bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
+                               McParseReport *report, McParseDiagnostic diagnostic) {
     char line[MC_LINE];
     size_t size = 0;
     int section = -1, c;
-    bool too_long = false;
+    McParseIssue line_issue = 0;
     memset(report, 0, sizeof(*report));
     do {
         c = read(context);
         if (c == -2) {
             ++report->errors;
             if (!report->message[0]) snprintf(report->message, sizeof(report->message), "Input read failed");
+            if (diagnostic) diagnostic(context, report->line + 1, MC_PARSE_READ_ERROR, NULL);
             break;
         }
         if (c >= 0 && c != '\n') {
-            if (!c || size + 1 >= sizeof(line)) too_long = true;
+            if (!c) line_issue = MC_PARSE_NULL_BYTE;
+            else if (size + 1 >= sizeof(line)) {
+                if (!line_issue) line_issue = MC_PARSE_LINE_LIMIT;
+            }
             else line[size++] = (char)c;
             continue;
         }
-        if (c == -1 && !size && !too_long) break;
+        if (c == -1 && !size && !line_issue) break;
         ++report->line;
         line[size] = 0;
-        if (too_long || !parse_line(page, line, &section, report)) {
+        const char *setting = NULL;
+        if (!line_issue) line_issue = parse_line(page, line, &section, report->line, &setting);
+        if (line_issue == MC_PARSE_UNKNOWN_SETTING) ++report->unknown;
+        else if (line_issue) {
             if (!report->errors) {
                 snprintf(report->message, sizeof(report->message), "Line %u: invalid setting or capacity exceeded",
                          report->line);
             }
             ++report->errors;
         }
+        if (line_issue && diagnostic) diagnostic(context, report->line, line_issue, setting);
         size = 0;
-        too_long = false;
+        line_issue = 0;
     } while (c >= 0);
     return !report->errors;
+}
+
+bool mc_page_parse(McPage *page, McReadByte read, void *context, McParseReport *report) {
+    return mc_page_parse_diagnostics(page, read, context, report, NULL);
 }
 
 void mc_page_demo(McPage *page, unsigned number) {

@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Preset Editor · Open Captain</title>
   <link rel="stylesheet" href="editor.css">
+  <script defer src="validator-wasm.js"></script>
+  <script defer src="validator.js"></script>
   <script defer src="editor.js"></script>
 </head>
 <body>
@@ -134,6 +136,14 @@
       <p class="hint">Edit advanced settings or paste an existing page here.</p>
       <textarea id="source" rows="12" aria-label="Configuration text" spellcheck="false"></textarea>
     </details>
+    <section class="validation" aria-labelledby="validation-title">
+      <div class="section-heading">
+        <h2 id="validation-title">Firmware validation</h2>
+        <button id="validate" type="button">Check page</button>
+      </div>
+      <p id="validation-summary" role="status"></p>
+      <ul id="diagnostics" class="diagnostics" aria-label="Firmware diagnostics" hidden></ul>
+    </section>
     <footer>
       <p id="status" role="status"></p>
       <div class="examples">

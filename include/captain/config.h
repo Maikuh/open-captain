@@ -63,11 +63,21 @@ typedef struct {
 typedef struct { unsigned line, errors, unknown; char message[128]; } McParseReport;
 /* A reader returns 0..255 per byte, -1 at EOF, or -2 on I/O failure. */
 typedef int (*McReadByte)(void *context);
+typedef enum {
+    MC_PARSE_UNKNOWN_SETTING = 1, MC_PARSE_INVALID_SETTING, MC_PARSE_INVALID_COMMAND,
+    MC_PARSE_CAPACITY, MC_PARSE_SECTION, MC_PARSE_ASSIGNMENT, MC_PARSE_LINE_LIMIT,
+    MC_PARSE_NULL_BYTE, MC_PARSE_READ_ERROR
+} McParseIssue;
+/* Setting is optional and its storage is valid only during the callback. */
+typedef void (*McParseDiagnostic)(void *context, unsigned line, McParseIssue issue,
+                                  const char *setting);
 
 void mc_page_defaults(McPage *page);
 void mc_page_demo(McPage *page, unsigned number);
 bool mc_page_parse(McPage *page, McReadByte read, void *context,
                    McParseReport *report);
+bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
+                               McParseReport *report, McParseDiagnostic diagnostic);
 int mc_key_number(char label);
 
 #endif
