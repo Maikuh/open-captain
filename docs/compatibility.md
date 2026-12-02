@@ -32,6 +32,19 @@ The reference was `MIDICaptain10S_FW5.17.1.uf2` from the PaintAudio 10-switch bu
 
 The firmware was written from the observed interfaces and public protocol references. The source tree contains original code, an original example page, and the attributed FatFs dependency.
 
+## Charging investigation
+
+The ten-switch FW5 manual lists two AA cells and a nominal 250 mA charging current. Use matched rechargeable NiMH cells for any charging trial. Alkaline cells are for powering the pedal with charging off. Voltage alone cannot identify the cells. All 29 factory SuperMode pages in FW5.17.1 have `BATTERY_CHARGE = [off]`. [PaintAudio FW5 manual](https://device.report/manual/21025409)
+
+Static analysis of the stock image found two battery routines at `0x10009468` and `0x10009684`. Both read GP26 for supply sense, GP29 for battery sense, and GP6 for charge enable. They convert each Arduino ADC reading using `3.3 × 3 / 1024`. The boot routine writes GP6 low at `0x1004305a`.
+
+| GP6 state | Behavior observed in stock FW5.17.1 |
+| --- | --- |
+| Low | Can go high when the page enables charging, supply sense is at least 4.0 V, and battery sense is at least 1.90 V and below 2.80 V. A drop greater than 0.20 V from the prior sample skips that check. |
+| High | The active branch writes GP6 low above 3.05 V battery sense. This branch reads only battery sense for the cutoff. |
+
+These are software comparisons on estimated voltages. Confirm the readings, enable polarity, actual charge current, and hardware termination on the target revision before testing charging in Open Captain. The default images initialize GP6 low. The experimental CMake option is a prototype and has no hardware validation.
+
 ## Verify locally
 
 Run the host tests from the README. To check the factory pages, set `factory` to the `MIDICAPTAIN 10S FS文件` folder in the extracted bundle.

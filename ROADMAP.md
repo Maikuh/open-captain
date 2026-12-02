@@ -27,7 +27,14 @@ For 0.2.17, compare and restore a backup on the physical `OPENCP` drive, then ve
 
 The owner reported the 0.2.18 wireless trial working on Gold with a MIDI Mate running FW 2.0. Version 0.2.19 includes the same routing in the standard flash build. Repeat the [wireless MIDI checks](docs/gold-radio.md) on the new Gold build and on Blue when available. On STD, verify cold boot and both DIN directions with the default **Off** setting.
 
+## Battery charging
+
+The [stock charging trace](docs/compatibility.md#charging-investigation) identifies the GP26 and GP29 sense inputs, the GP6 enable output, and the stock thresholds. Open Captain's default builds keep the output low.
+
+1. On Gold, verify the sense readings with the battery bay empty on USB and on DC. Compare battery sense with a multimeter and a known pair of NiMH cells while charging is off. Confirm whether the empty bay can resemble a fitted pack.
+2. Identify the on-board charger and confirm its current limit and termination. On an instrumented bench, verify what happens when external power is removed, a cell is removed, or the operating mode changes.
+3. Once the hardware behavior is known, add explicit charging opt-in and test cutoff, loss of supply, invalid readings, and return to the off state. Verify charging separately on each applicable PCB revision.
+
 ## Later
 
-- **Battery charging** is disabled in the trial and default flash build. Confirm power and battery sensing, the GP6 charge-enable line, and cutoff behavior on each applicable board revision before enabling it by default. The battery voltage indicator can be checked separately.
 - **GeekMode and LPSW** are outside the SuperMode scope. The stock archive's LPSW folder contains an `LP6` page with a vendor-specific `LPSWSystemExCH` setting. Its purpose has not been confirmed against a device or public protocol spec.
