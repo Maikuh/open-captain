@@ -9,6 +9,7 @@
   <script defer src="validator.js"></script>
   <script defer src="zip.js"></script>
   <script defer src="editor.js"></script>
+  <script defer src="setup.js"></script>
 </head>
 <body>
   <header class="toolbar">
@@ -19,11 +20,47 @@
         <button id="new-page" type="button">New page</button>
         <button id="open-page" type="button">Open pages</button>
         <input id="page-file" type="file" accept=".txt,text/plain" multiple hidden>
+        <button id="open-setup" type="button">Open setup</button>
         <button id="download" class="primary" type="button">Download page</button>
         <button id="download-all" type="button">Download all (.zip)</button>
       </div>
     </div>
   </header>
+  <dialog id="setup-dialog" aria-labelledby="setup-title">
+    <h1 id="setup-title">Open setup</h1>
+    <p>Choose the <code>OPENCP</code> drive, a copy of its setup folder, or a setup backup ZIP.</p>
+    <div class="file-actions setup-actions">
+      <button id="setup-open-folder" type="button">Choose setup folder</button>
+      <button id="setup-open-zip" type="button">Choose backup ZIP</button>
+      <input id="setup-folder" type="file" webkitdirectory multiple hidden>
+      <input id="setup-zip" type="file" accept=".zip,application/zip" hidden>
+      <input id="restore-folder" type="file" webkitdirectory multiple hidden>
+    </div>
+    <p id="setup-status" role="status"></p>
+    <section id="setup-loaded" aria-labelledby="setup-loaded-title" hidden>
+      <h2 id="setup-loaded-title">Current setup</h2>
+      <p id="setup-source"></p>
+      <div class="file-actions setup-actions">
+        <button id="setup-backup" type="button">Download original backup</button>
+        <button id="setup-edited-backup" type="button">Download edited backup</button>
+        <button id="setup-compare" type="button">Compare restore destination</button>
+      </div>
+      <p class="hint">Restoring includes edits to open pages. Select the destination's <code>OPENCP</code> drive to preview changes.</p>
+    </section>
+    <section id="setup-preview" aria-labelledby="setup-preview-title" hidden>
+      <h2 id="setup-preview-title">Restore preview</h2>
+      <p id="setup-destination"></p>
+      <ul id="setup-changes" class="setup-changes"></ul>
+      <p id="setup-restore-instructions"></p>
+      <div class="file-actions setup-actions">
+        <button id="destination-backup" type="button">Back up destination</button>
+        <button id="setup-restore" class="primary" type="button">Download restore files</button>
+      </div>
+    </section>
+    <form method="dialog" class="setup-close">
+      <button autofocus>Close</button>
+    </form>
+  </dialog>
   <main>
     <div class="intro">
       <h1>Preset editor</h1>

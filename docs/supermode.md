@@ -15,6 +15,15 @@ Under **LED colors**, pick an idle or cycle step preset to set the whole ring. C
 
 The browser uses the included `validator-wasm.js`. After changing `src/config.c`, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
 
+### Back up or restore a setup
+
+1. With the pedal in [USB Setup](#usb-setup), choose **Open setup → Choose setup folder** in the editor and select `OPENCP`. You can also open a copy of that folder or choose a complete setup ZIP. The `OPENCP.ID` marker identifies an Open Captain setup.
+2. Choose **Download original backup** to save the selected setup byte for byte. The ZIP includes preset pages, Time Engine recordings, expression calibration, global settings, and saved page history. Choose **Download edited backup** to include changes from the editor. Closing a page leaves its original file in the backup. Moving a page to a new slot moves its file in the edited backup.
+3. To restore, open the backup and choose **Compare restore destination**. Select the destination's `OPENCP` drive. The preview lists each file to add, replace, or remove and counts files that already match. **Back up destination** saves the destination before you apply the changes.
+4. Review the preview and remove only the listed files if you want the destination to match the backup. This includes any older calibration slot or global setting that is absent from the backup. Extract **Download restore files**, then copy the individual files into their matching locations on `OPENCP`. Leave the `supersetup` and `timeengine` folders in place. Eject the drive and hold **E** to apply the setup. Resuming from USB Setup tries the previously active page first.
+
+All file handling runs locally in the browser. Restore ZIPs contain only additions and replacements. The browser reads the source and destination and leaves file copying and removal to you. If your browser cannot open a compressed ZIP, extract it and choose its setup folder. Leave enough free space on the destination for the files and filesystem overhead. The RAM trial drive is smaller than the installed firmware's drive.
+
 ## Rotary menu
 
 **Press the rotary knob down** to open **Menu**. Turn one notch per step to highlight **Page Picker**, **Exp Calibration**, **USB Setup**, **MIDI Clock**, or **Tap LED**, then press the knob to open that item. Press **E** to go back while browsing the menu.

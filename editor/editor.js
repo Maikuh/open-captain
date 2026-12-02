@@ -6,7 +6,7 @@ const slot = byId("page-slot");
 const status = byId("status");
 const fileInput = byId("page-file");
 const pagePicker = byId("page-picker");
-const fileControls = [byId("new-page"), byId("open-page"), byId("download"), byId("download-all"),
+const fileControls = [byId("new-page"), byId("open-page"), byId("open-setup"), byId("download"), byId("download-all"),
   byId("close-page"), pagePicker, slot];
 const gesture = byId("gesture");
 const cycleStep = byId("cycle-step");
@@ -740,7 +740,7 @@ byId("download-all").addEventListener("click", async () => {
     name: "supersetup/" + fileName(number), bytes: encoder.encode(exportText(pages.get(number).text)),
   }));
   const size = entries.reduce((total, entry) => total + entry.bytes.length, 0);
-  downloadFile("open-captain-pages.zip", makePageArchive(entries));
+  downloadFile("open-captain-pages.zip", makeZipArchive(entries));
   for (const number of pages.keys()) markSaved(number);
   renderPagePicker();
   const warnings = [

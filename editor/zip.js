@@ -1,32 +1,33 @@
 "use strict";
 
-function makePageArchive(entries) {
-  // Stored ZIP entries. The editor uses ASCII paths and archives at most 100 pages.
+const zipCrcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+  for (let bit = 0; bit < 8; bit += 1) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0);
+  return value;
+});
+
+function zipCrc(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = (crc >>> 8) ^ zipCrcTable[(crc ^ byte) & 0xff];
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makeZipArchive(entries) {
+  // Stored ZIP entries with ASCII paths.
   const encoder = new TextEncoder();
   const localRecords = [];
   const directory = [];
   let localSize = 0;
   let directorySize = 0;
 
-  const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
-    for (let bit = 0; bit < 8; bit += 1) {
-      value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0);
-    }
-    return value;
-  });
-
   for (const { name, bytes } of entries) {
     const path = encoder.encode(name);
-    let crc = 0xffffffff;
-    for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 0xff];
-    crc ^= 0xffffffff;
 
     const local = new Uint8Array(30 + path.length);
     const localFields = new DataView(local.buffer);
     localFields.setUint32(0, 0x04034b50, true);
     localFields.setUint16(4, 20, true);
     localFields.setUint16(12, 0x21, true); // DOS date, January 1, 1980.
-    localFields.setUint32(14, crc, true);
+    localFields.setUint32(14, zipCrc(bytes), true);
     localFields.setUint32(18, bytes.length, true);
     localFields.setUint32(22, bytes.length, true);
     localFields.setUint16(26, path.length, true);
@@ -53,4 +54,82 @@ function makePageArchive(entries) {
   end.setUint32(12, directorySize, true);
   end.setUint32(16, localSize, true);
   return new Blob([...localRecords, ...directory, end.buffer], { type: "application/zip" });
+}
+
+function readZipDirectory(buffer) {
+  const data = new DataView(buffer);
+  const u16 = (offset) => data.getUint16(offset, true);
+  const u32 = (offset) => data.getUint32(offset, true);
+  const decoder = new TextDecoder();
+  let end = data.byteLength - 22;
+  const earliest = Math.max(0, end - 65535);
+  while (end >= earliest && (u32(end) !== 0x06054b50 || end + 22 + u16(end + 20) !== data.byteLength)) end -= 1;
+  if (end < earliest || u32(end + 4) || u16(end + 8) !== u16(end + 10)) {
+    throw new Error("Choose a standard, single-file ZIP archive.");
+  }
+  const directory = u32(end + 16);
+  const count = u16(end + 10);
+  let cursor = directory;
+  const entries = [];
+  if (directory + u32(end + 12) !== end || count === 65535) throw new Error("Invalid ZIP directory.");
+  for (let index = 0; index < count; index += 1) {
+    if (cursor + 46 > end || u32(cursor) !== 0x02014b50) throw new Error("Invalid ZIP entry.");
+    const nameSize = u16(cursor + 28);
+    const next = cursor + 46 + nameSize + u16(cursor + 30) + u16(cursor + 32);
+    if (next > end || u16(cursor + 34)) throw new Error("Invalid ZIP entry.");
+    const nameBytes = new Uint8Array(buffer, cursor + 46, nameSize);
+    const name = decoder.decode(nameBytes);
+    const flags = u16(cursor + 8);
+    const method = u16(cursor + 10);
+    const crc = u32(cursor + 16);
+    const packedSize = u32(cursor + 20);
+    const size = u32(cursor + 24);
+    const local = u32(cursor + 42);
+    entries.push({ name, size, async read() {
+      if (flags & ~0x080e || (method !== 0 && method !== 8)) {
+        throw new Error("Use a ZIP with stored or Deflate entries and no password.");
+      }
+      if (method === 0 && packedSize !== size) throw new Error("ZIP entry size does not match its header.");
+      if (local + 30 + nameSize > directory || u32(local) !== 0x04034b50 ||
+          u16(local + 6) !== flags || u16(local + 8) !== method || u16(local + 26) !== nameSize) {
+        throw new Error("Invalid ZIP file header.");
+      }
+      const localName = new Uint8Array(buffer, local + 30, nameSize);
+      const start = local + 30 + nameSize + u16(local + 28);
+      if (start + packedSize > directory || !nameBytes.every((byte, i) => byte === localName[i])) {
+        throw new Error("Invalid ZIP file data.");
+      }
+      const packed = new Uint8Array(buffer, start, packedSize);
+      const bytes = method === 0 ? packed.slice() : await inflateZipEntry(packed, size);
+      if (bytes.length !== size || zipCrc(bytes) !== crc) throw new Error("ZIP checksum failed for " + name + ".");
+      return bytes;
+    } });
+    cursor = next;
+  }
+  if (cursor !== end) throw new Error("Invalid ZIP directory size.");
+  return entries;
+}
+
+async function inflateZipEntry(packed, size) {
+  let decompressor;
+  try {
+    decompressor = new DecompressionStream("deflate-raw");
+  } catch {
+    throw new Error("Unzip this backup first, then open its setup folder.");
+  }
+  const reader = new Blob([packed]).stream().pipeThrough(decompressor).getReader();
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (offset + value.length > size) {
+      await reader.cancel();
+      throw new Error("ZIP entry exceeds its declared size.");
+    }
+    bytes.set(value, offset);
+    offset += value.length;
+  }
+  if (offset !== size) throw new Error("ZIP entry size does not match its header.");
+  return bytes;
 }
