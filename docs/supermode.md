@@ -1,13 +1,15 @@
 # SuperMode setup
 
-## Edit a page in your browser
+## Edit pages in your browser
 
 1. Open [`editor/index.html`](../editor/index.html) in your browser. It works offline with its adjacent JavaScript and CSS files.
-2. Open an existing `pageN.txt` or start a new page. Set the page slot, choose a footswitch, then choose its gesture and cycle step. Add an action name and one or more commands. The command buttons insert editable examples.
+2. **Open pages** accepts multiple `pageN.txt` files. Use **Current page** to switch between drafts. **New page** uses the first free slot. Set the page slot, choose a footswitch, then choose its gesture and cycle step. Add an action name and one or more commands. The command buttons insert editable examples.
 3. Use **Configuration text** for advanced or imported settings. Structured edits preserve other settings and comments. Export uses UTF-8 with LF line endings. The display preview illustrates the selected layout and palette.
-4. Download the page and copy it to `OPENCP/supersetup`. Use `page0.txt` through `page99.txt`, picking a free slot or replacing the intended page. Eject the drive before restarting. On the RAM trial, hold **E** after ejecting instead.
+4. **Download page** saves the selected page. **Download all (.zip)** saves every open page. Extract the ZIP and copy its `supersetup/pageN.txt` files to `OPENCP/supersetup`. Use `page0.txt` through `page99.txt`, picking a free slot or replacing the intended page. Eject the drive before restarting. On the RAM trial, hold **E** after ejecting instead.
 
 **Check page** runs the firmware's C parser in the browser. Select a diagnostic's line number to edit it. Errors block downloads. Unknown settings are warnings and stay in the exported text. For a terminal check, run `./build-host/captain_check /path/to/pageN.txt` after [building the host tools](../README.md#build).
+
+**Check navigation** previews `[preset][N]`, `[preset][value_inc]`, and `[preset][value_dec]` for every open page. It follows each gesture's command list, skips empty slots, and wraps from 99 to 0 or from 0 to 99. Open all pages you intend to keep on the pedal for a matching preview. Missing destinations are warnings, and you can select a result to jump to its switch and gesture. When you move a page to a new slot, update any direct links to its old number and remove the old file from the setup drive if you no longer use it. Drafts are held in the open browser tab. Download them before closing it.
 
 The browser uses the included `validator-wasm.js`. After changing `src/config.c`, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
 

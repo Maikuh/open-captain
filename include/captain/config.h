@@ -78,6 +78,8 @@ bool mc_page_parse(McPage *page, McReadByte read, void *context,
                    McParseReport *report);
 bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
                                McParseReport *report, McParseDiagnostic diagnostic);
+unsigned mc_page_target(unsigned current, McValueOp op, unsigned value,
+                        bool (*has_page)(void *context, unsigned page), void *context);
 int mc_key_number(char label);
 
 #endif

@@ -48,6 +48,24 @@ async function main() {
   const unknown = validate("future_value = [1]");
   assert.equal(unknown.valid, true);
   assert.equal(unknown.diagnostics[0].warning, true);
+  const navigationPage = [
+    "[key5]", "keytimes = [2]", "short_dw1 = [preset][value_inc]",
+    "short_up1 = [preset][value_dec]", "long2 = [preset][0x0C]",
+    "long_up2 = [preset][40] [preset][value_inc]",
+    "short_dw3 = [preset][44]",
+    "[keyE]", "short_dw1 = [preset][7] [preset][value_dec]",
+  ].join("\n");
+  const link = (key, step, event, target, missing = null) => ({ key, step, event, target, missing });
+  assert.deepEqual(validate(navigationPage, 99, [0, 7, 12, 99]).links, [
+    link(4, 1, 0, 0), link(4, 1, 2, 12), link(4, 2, 1, 12),
+    link(4, 2, 3, null, 40), link(4, 2, 3, 0), link(9, 1, 0, 0),
+  ]);
+  assert.deepEqual(validate("[keyE]\nshort_up1 = [preset][value_dec]", 0, [0, 99]).links,
+    [link(9, 1, 2, 99)]);
+  assert.deepEqual(validate("[keyE]\nshort_up1 = [preset][value_inc]", 0, [0]).links,
+    [link(9, 1, 2, null)]);
+  assert.deepEqual(validate("[keyE]\nshort_up1 = [preset][99] [preset][0]", 0, [0, 99]).links,
+    [link(9, 1, 2, 0)]);
   console.log("Firmware validator checked " + fixtures.length + " presets and edge cases.");
 }
 

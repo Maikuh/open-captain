@@ -16,6 +16,7 @@ const captainValidator = (async () => {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let diagnostics;
+  let links;
   const noFileAccess = () => { throw new Error("The validator has no file access."); };
   const bytes = Uint8Array.from(atob(captainValidatorWasm), (char) => char.charCodeAt(0));
   const { instance } = await WebAssembly.instantiate(bytes, {
@@ -24,12 +25,17 @@ const captainValidator = (async () => {
         const setting = length ? decoder.decode(new Uint8Array(memory.buffer, address, length)) : "";
         diagnostics.push({ line, setting, message: messages[code], warning: code === 1 });
       },
+      page_link(key, step, event, target, missing) {
+        // MC_NO_PAGE is 255. Targets and missing direct slots are mutually exclusive.
+        links.push({ key, step, event, target: target === 255 ? null : target,
+          missing: missing === 255 ? null : missing });
+      },
     },
     // libc snprintf uses an in-memory stream. The unused OS file paths are disabled.
     wasi_snapshot_preview1: { fd_write: noFileAccess, fd_seek: noFileAccess, fd_close: noFileAccess },
   });
-  const { memory, input_address, input_capacity, validate_page } = instance.exports;
-  return function validate(text) {
+  const { memory, input_address, input_capacity, slots_address, validate_page, check_page_links } = instance.exports;
+  return function validate(text, current, inventory) {
     const content = encoder.encode(text);
     if (content.length > input_capacity()) {
       return {
@@ -40,6 +46,15 @@ const captainValidator = (async () => {
     new Uint8Array(memory.buffer, input_address(), content.length).set(content);
     diagnostics = [];
     const valid = Boolean(validate_page(content.length));
-    return { valid, diagnostics };
+    const result = { valid, diagnostics };
+    if (valid && inventory) {
+      const slots = new Uint8Array(memory.buffer, slots_address(), 100);
+      slots.fill(0);
+      for (const number of inventory) slots[number] = 1;
+      links = [];
+      check_page_links(current);
+      result.links = links;
+    }
+    return result;
   };
 })().catch(() => null);

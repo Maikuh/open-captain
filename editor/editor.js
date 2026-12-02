@@ -5,7 +5,9 @@ const source = byId("source");
 const slot = byId("page-slot");
 const status = byId("status");
 const fileInput = byId("page-file");
-const fileControls = [byId("new-page"), byId("open-page"), byId("download")];
+const pagePicker = byId("page-picker");
+const fileControls = [byId("new-page"), byId("open-page"), byId("download"), byId("download-all"),
+  byId("close-page"), pagePicker, slot];
 const gesture = byId("gesture");
 const cycleStep = byId("cycle-step");
 const keyTimes = byId("key-times");
@@ -20,8 +22,14 @@ const gestures = [...gesture.options].map((option) => option.value);
 const defaultPage = "[GlobalSetup]\npage_name = [MIDI]\n";
 const validationSummary = byId("validation-summary");
 const diagnosticsList = byId("diagnostics");
+const navigationSummary = byId("navigation-summary");
+const navigationResults = byId("navigation-results");
+const pageLimit = 100;
+const driveCapacity = 512 * 1024;
+const pages = new Map();
+let activeSlot = 0;
 let selectedKey = "1";
-let savedText = defaultPage;
+let openingFiles = false;
 
 function readPage(text) {
   const lines = text.split("\n");
@@ -80,9 +88,8 @@ function setProperty(section, name, value, list = false) {
     }
   }
   const updated = page.lines.join("\n");
-  if (source.value !== updated) clearValidation();
   source.value = updated;
-  setStatus(source.value === savedText ? "" : "Changes ready to download.");
+  saveDraft();
   renderSummary(readPage(source.value));
 }
 
@@ -91,8 +98,8 @@ function setStatus(message, error = false) {
   status.toggleAttribute("data-error", error);
 }
 
-function fileName() {
-  return "page" + Number(slot.value) + ".txt";
+function fileName(number) {
+  return "page" + number + ".txt";
 }
 
 function switchSection() {
@@ -224,7 +231,23 @@ for (const input of globalControls) {
 
 gesture.addEventListener("change", () => renderSwitch(readPage(source.value)));
 cycleStep.addEventListener("change", () => renderSwitch(readPage(source.value)));
-slot.addEventListener("change", () => renderSummary(readPage(source.value)));
+slot.addEventListener("change", () => {
+  const target = Number(slot.value);
+  if (!slot.reportValidity() || target === activeSlot) return;
+  if (pages.has(target)) {
+    slot.value = activeSlot;
+    setStatus(fileName(target) + " is already open. Choose a free slot.", true);
+    return;
+  }
+  pages.set(target, pages.get(activeSlot));
+  pages.get(target).placeholder = false;
+  pages.delete(activeSlot);
+  activeSlot = target;
+  clearNavigation();
+  renderPagePicker();
+  renderSummary(readPage(source.value));
+  setStatus("Moved to " + fileName(target) + ". Review page links to this slot.");
+});
 ledMode.addEventListener("change", () => setProperty(switchSection(), "ledmode", "[" + ledMode.value + "]"));
 keyTimes.addEventListener("change", () => {
   if (!keyTimes.reportValidity()) return;
@@ -263,47 +286,161 @@ for (const button of document.querySelectorAll("[data-command]")) {
 }
 
 source.addEventListener("input", () => {
-  clearValidation();
+  saveDraft();
   renderPage();
-  setStatus(source.value === savedText ? "" : "Changes ready to download.");
 });
 
-function mayReplacePage() {
-  return source.value === savedText || window.confirm("Discard the changes to this page?");
+function isDirty(number, page) {
+  return page.text !== page.savedText || number !== page.savedSlot;
 }
 
-function loadText(text, pageNumber) {
+function saveDraft() {
+  const page = pages.get(activeSlot);
+  if (page.text === source.value) return;
+  page.text = source.value;
+  page.title = pageTitle(page.text);
+  page.placeholder = false;
+  clearNavigation();
   clearValidation();
-  source.value = text;
-  savedText = source.value;
+  renderPagePicker();
+  setStatus("");
+}
+
+function pageNumbers() {
+  return [...pages.keys()].sort((a, b) => a - b);
+}
+
+function pageLabel(number) {
+  const { title } = pages.get(number);
+  return fileName(number) + (title ? " · " + title : "");
+}
+
+function pageTitle(text) {
+  return scalar(readPage(text), "globalsetup", "page_name").slice(0, 31);
+}
+
+function makePage(text, savedSlot, placeholder = false) {
+  return { text, title: pageTitle(text), savedText: text, savedSlot, placeholder };
+}
+
+function renderPagePicker() {
+  pagePicker.replaceChildren(...pageNumbers().map((number) => {
+    const edited = isDirty(number, pages.get(number));
+    return new Option(pageLabel(number) + (edited ? " (unsaved)" : ""), number);
+  }));
+  pagePicker.value = activeSlot;
+}
+
+function selectPage(pageNumber) {
+  activeSlot = pageNumber;
+  clearValidation();
+  source.value = pages.get(pageNumber).text;
   slot.value = pageNumber;
   selectedKey = "1";
   gesture.value = "short_dw";
   cycleStep.value = "";
+  renderPagePicker();
   renderPage();
 }
 
+function freeSlot() {
+  for (let number = 0; number < pageLimit; number += 1) {
+    if (!pages.has(number)) return number;
+  }
+  return null;
+}
+
+function startPage(number, placeholder = false) {
+  pages.set(number, makePage(defaultPage, placeholder ? number : null, placeholder));
+  selectPage(number);
+}
+
+pagePicker.addEventListener("change", () => {
+  selectPage(Number(pagePicker.value));
+  setStatus("");
+});
+
+byId("close-page").addEventListener("click", () => {
+  const page = pages.get(activeSlot);
+  if (isDirty(activeSlot, page) && !window.confirm("Discard changes to " + fileName(activeSlot) + "?")) return;
+  const closed = activeSlot;
+  pages.delete(closed);
+  clearNavigation();
+  if (pages.size) {
+    const next = pageNumbers().find((number) => number > closed) ?? pageNumbers().at(-1);
+    selectPage(next);
+  } else startPage(0, true);
+  setStatus("Closed " + fileName(closed) + ".");
+});
+
 byId("new-page").addEventListener("click", () => {
-  if (!mayReplacePage()) return;
-  loadText(defaultPage, 0);
-  setStatus("New page.");
+  if (pages.get(activeSlot).placeholder && !isDirty(activeSlot, pages.get(activeSlot))) pages.delete(activeSlot);
+  const number = freeSlot();
+  if (number === null) {
+    setStatus("All 100 page slots are open. Close a page to add another.", true);
+    return;
+  }
+  clearNavigation();
+  startPage(number);
+  setStatus("Created " + fileName(number) + ".");
 });
 
 byId("open-page").addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", async () => {
-  const [file] = fileInput.files;
+  const files = Array.from(fileInput.files);
   fileInput.value = "";
-  if (!file || !mayReplacePage()) return;
+  if (!files.length || openingFiles) return;
+  openingFiles = true;
   for (const control of fileControls) control.disabled = true;
   try {
-    if (file.size > 512 * 1024) throw new Error("A page must fit on the 512 KiB setup drive.");
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-    const number = /^page(\d{1,2})\.txt$/i.exec(file.name)?.[1] ?? 0;
-    loadText(text, Number(number));
-    setStatus("Opened " + file.name + ".");
-  } catch (error) {
-    setStatus(error instanceof TypeError ? "Open a UTF-8 page text file." : error.message, true);
+    const namedSlot = (file) => {
+      const match = /^page(\d+)\.txt$/i.exec(file.name);
+      return match ? Number(match[1]) : null;
+    };
+    // Allocate named slots before assigning filenames without a slot.
+    const ordered = [...files.filter((file) => namedSlot(file) !== null),
+      ...files.filter((file) => namedSlot(file) === null)];
+    const skipped = [];
+    const opened = [];
+    for (const file of ordered) {
+      const named = namedSlot(file);
+      if (named !== null && named >= pageLimit) {
+        skipped.push(file.name + " is outside slots 0–99.");
+        continue;
+      }
+      if (file.size > driveCapacity) {
+        skipped.push(file.name + " exceeds 512 KiB.");
+        continue;
+      }
+      let text;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()).replace(/\r\n?/g, "\n");
+      } catch {
+        skipped.push(file.name + " could not be read as UTF-8.");
+        continue;
+      }
+      const placeholder = pages.get(activeSlot);
+      const replacePlaceholder = placeholder?.placeholder && !isDirty(activeSlot, placeholder);
+      if (replacePlaceholder) pages.delete(activeSlot);
+      const number = named ?? freeSlot();
+      if (number === null || pages.has(number)) {
+        skipped.push(file.name + (number === null ? " has no free slot." : " conflicts with open " + fileName(number) + "."));
+        continue;
+      }
+      pages.set(number, makePage(text, file.name === fileName(number) ? number : null));
+      if (replacePlaceholder) selectPage(number);
+      opened.push({ number, name: file.name });
+    }
+    if (opened.length) {
+      clearNavigation();
+      selectPage(opened[0].number);
+    }
+    const imported = opened.length === 1 ? "Opened " + opened[0].name + "." :
+      opened.length ? "Opened " + opened.length + " pages." : "";
+    const issues = skipped.length > 3 ? [...skipped.slice(0, 3), (skipped.length - 3) + " more skipped."] : skipped;
+    setStatus([imported, ...issues].filter(Boolean).join(" "), Boolean(skipped.length));
   } finally {
+    openingFiles = false;
     for (const control of fileControls) control.disabled = false;
   }
 });
@@ -367,43 +504,126 @@ function exportText(text) {
   return text.endsWith("\n") ? text : text + "\n";
 }
 
+function validatorUnavailable() {
+  return { valid: false, diagnostics: [{
+    message: "Firmware validator unavailable. Open the editor with all of its files in a WebAssembly-capable browser.",
+  }] };
+}
+
 async function checkPage() {
   const validate = await captainValidator;
-  const result = validate ? validate(exportText(source.value)) : {
-    valid: false,
-    diagnostics: [{ message: "Firmware validator unavailable. Open the editor with all of its files in a WebAssembly-capable browser." }],
-  };
+  const result = validate ? validate(exportText(source.value)) : validatorUnavailable();
   showValidation(result);
   return result;
 }
 
 byId("validate").addEventListener("click", checkPage);
 
-byId("download").addEventListener("click", async () => {
-  const result = await checkPage();
-  if (!result.valid) {
-    const firstError = result.diagnostics.find((diagnostic) => !diagnostic.warning);
-    if (firstError?.line) showSourceLine(firstError.line);
-    else byId("validate").focus();
-    return;
+function clearNavigation() {
+  navigationSummary.textContent = "";
+  navigationResults.replaceChildren();
+  navigationResults.hidden = true;
+}
+
+function showGesture(number, link) {
+  selectPage(number);
+  const key = keyNames[link.key];
+  selectedKey = key;
+  gesture.value = ["short_dw", "long", "short_up", "long_up"][link.event];
+  renderSwitch(readPage(source.value), link.step);
+  switchButtons.get(key).focus();
+}
+
+function showNavigation(results) {
+  clearNavigation();
+  const broken = [];
+  const resolved = [];
+  const invalid = [...results].filter(([, result]) => !result.valid).map(([number]) => number);
+  const eventLabels = ["Press", "Hold", "Short release", "Long release"];
+  for (const [number, { links = [] }] of results) {
+    for (const link of links) {
+      const { key, step, event, target, missing } = link;
+      const origin = fileName(number) + " · " + keyNames[key] + " · " + eventLabels[event] + " · Step " + step;
+      const open = () => showGesture(number, link);
+      if (target === null) {
+        const message = missing === null ? "No other open page to navigate to." : fileName(missing) + " is missing.";
+        broken.push({ origin, message, open, warning: true });
+      } else if (invalid.includes(target)) {
+        broken.push({ origin, message: fileName(target) + " has firmware errors.", open, warning: true });
+      } else {
+        const label = pageLabel(target);
+        resolved.push({ origin, message: target === number ? "Stays on " + label : "→ " + label, open });
+      }
+    }
   }
-  if (!slot.reportValidity() || !actionName.reportValidity() || !keyTimes.reportValidity()) return;
-  const invalidColor = [ledIdle, ledStep].find((input) => !input.checkValidity());
-  if (invalidColor) {
-    invalidColor.closest("details").open = true;
-    invalidColor.reportValidity();
-    return;
+  const count = resolved.length + broken.length;
+  const summary = count ? count + (count === 1 ? " link checked." : " links checked.") : "No page links found.";
+  const issues = broken.length ? " " + broken.length + (broken.length === 1 ? " needs attention." : " need attention.") : "";
+  const skipped = invalid.length ? " Skipped pages with firmware errors." : "";
+  navigationSummary.textContent = summary + issues + skipped;
+  const items = [...broken, ...resolved].slice(0, 80);
+  for (const { origin, message, open, warning } of items) {
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = origin;
+    button.addEventListener("click", open);
+    const detail = document.createElement("span");
+    detail.toggleAttribute("data-warning", Boolean(warning));
+    detail.textContent = message;
+    row.append(button, detail);
+    navigationResults.append(row);
   }
-  const invalid = globalControls.find((input) => !input.checkValidity());
-  if (invalid) {
-    const disclosure = invalid.closest("details");
-    if (disclosure) disclosure.open = true;
-    invalid.reportValidity();
-    return;
+  if (count > items.length) {
+    const more = document.createElement("li");
+    more.textContent = (count - items.length) + " additional results.";
+    navigationResults.append(more);
   }
-  const filename = fileName();
-  const content = exportText(source.value);
-  const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
+  navigationResults.hidden = !count;
+  return broken.length;
+}
+
+async function checkOpenPages() {
+  const validate = await captainValidator;
+  if (!validate) {
+    const result = validatorUnavailable();
+    showValidation(result);
+    navigationSummary.textContent = result.diagnostics[0].message;
+    return null;
+  }
+  const numbers = pageNumbers();
+  const results = new Map(numbers.map((number) => [number, validate(exportText(pages.get(number).text), number, numbers)]));
+  return { results, linkWarnings: showNavigation(results) };
+}
+
+byId("check-navigation").addEventListener("click", async () => {
+  const check = await checkOpenPages();
+  if (!check) return;
+  const invalid = [...check.results.keys()].filter((number) => !check.results.get(number).valid);
+  showValidation(check.results.get(activeSlot));
+  if (invalid.length) {
+    navigationSummary.textContent += " Check " + invalid.map(fileName).join(", ") + ".";
+  }
+});
+
+function focusValidationError(result) {
+  const firstError = result.diagnostics.find((diagnostic) => !diagnostic.warning);
+  if (firstError?.line) showSourceLine(firstError.line);
+  else byId("validate").focus();
+}
+
+function checkEditorFields() {
+  const invalid = [slot, actionName, keyTimes, ledIdle, ledStep, ...globalControls]
+    .find((input) => !input.validity.valid);
+  if (!invalid) return true;
+  const disclosure = invalid.closest("details");
+  if (disclosure) disclosure.open = true;
+  invalid.reportValidity();
+  return false;
+}
+
+function downloadFile(filename, blob) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
@@ -411,14 +631,63 @@ byId("download").addEventListener("click", async () => {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
-  savedText = source.value;
+}
+
+function markSaved(number) {
+  const page = pages.get(number);
+  page.savedText = page.text;
+  page.savedSlot = number;
+  page.placeholder = false;
+}
+
+byId("download").addEventListener("click", async () => {
+  const result = await checkPage();
+  if (!result.valid) {
+    focusValidationError(result);
+    return;
+  }
+  if (!checkEditorFields()) return;
+  const filename = fileName(activeSlot);
+  downloadFile(filename, new Blob([exportText(source.value)], { type: "text/plain;charset=utf-8" }));
+  markSaved(activeSlot);
+  renderPagePicker();
   setStatus("Downloaded " + filename + ". Copy it to OPENCP/supersetup and eject the drive.");
 });
 
+byId("download-all").addEventListener("click", async () => {
+  const check = await checkOpenPages();
+  if (!check) return;
+  const invalid = [...check.results].find(([, result]) => !result.valid);
+  if (invalid) {
+    const [number, result] = invalid;
+    selectPage(number);
+    showValidation(result);
+    setStatus("Fix firmware errors in " + fileName(number) + " before downloading.", true);
+    focusValidationError(result);
+    return;
+  }
+  if (!checkEditorFields()) return;
+  showValidation(check.results.get(activeSlot));
+  const encoder = new TextEncoder();
+  const entries = pageNumbers().map((number) => ({
+    name: "supersetup/" + fileName(number), bytes: encoder.encode(exportText(pages.get(number).text)),
+  }));
+  const size = entries.reduce((total, entry) => total + entry.bytes.length, 0);
+  downloadFile("open-captain-pages.zip", makePageArchive(entries));
+  for (const number of pages.keys()) markSaved(number);
+  renderPagePicker();
+  const warnings = [
+    check.linkWarnings ? "Review the page navigation warnings." : "",
+    size > driveCapacity ? "The pages exceed the 512 KiB setup drive. Copy a subset." : "",
+  ].filter(Boolean);
+  setStatus(["Downloaded " + entries.length + (entries.length === 1 ? " page." : " pages."),
+    "Extract the ZIP and copy the page files to OPENCP/supersetup.", ...warnings].join(" "), Boolean(warnings.length));
+});
+
 window.addEventListener("beforeunload", (event) => {
-  if (source.value === savedText) return;
+  if (![...pages].some(([number, page]) => isDirty(number, page))) return;
   event.preventDefault();
   event.returnValue = true;
 });
 
-loadText(defaultPage, 0);
+startPage(0, true);

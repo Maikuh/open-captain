@@ -144,21 +144,10 @@ static bool choose_page(McController *mc, unsigned page) {
     return true;
 }
 
-static unsigned page_target(McController *mc, McValueOp op, unsigned value) {
-    if (op == MC_SET) {
-        return mc->platform.has_page(mc->platform.context, value) ? value : MC_NO_PAGE;
-    }
-    unsigned page = mc->pending_page == MC_NO_PAGE ? mc->view.page_index : mc->pending_page;
-    for (unsigned i = 0; i < MC_PAGES - 1; ++i) {
-        page = (page + (op == MC_INC ? 1 : MC_PAGES - 1)) % MC_PAGES;
-        if (mc->platform.has_page(mc->platform.context, page)) return page;
-    }
-    return MC_NO_PAGE;
-}
-
 static void request_page(McController *mc, McValueOp op, unsigned value) {
-    if (!mc->platform.has_page || value >= MC_PAGES) return;
-    const unsigned page = page_target(mc, op, value);
+    const unsigned current = mc->pending_page == MC_NO_PAGE ? mc->view.page_index : mc->pending_page;
+    const unsigned page = mc_page_target(current, op, value, mc->platform.has_page,
+                                         mc->platform.context);
     if (page != MC_NO_PAGE) {
         mc->pending_page = page == mc->view.page_index ? MC_NO_PAGE : (uint8_t)page;
     }

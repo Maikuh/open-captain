@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="editor.css">
   <script defer src="validator-wasm.js"></script>
   <script defer src="validator.js"></script>
+  <script defer src="zip.js"></script>
   <script defer src="editor.js"></script>
 </head>
 <body>
@@ -15,16 +16,23 @@
       <span class="brand">Open Captain</span>
       <div class="file-actions">
         <button id="new-page" type="button">New page</button>
-        <button id="open-page" type="button">Open .txt</button>
-        <input id="page-file" type="file" accept=".txt,text/plain" hidden>
+        <button id="open-page" type="button">Open pages</button>
+        <input id="page-file" type="file" accept=".txt,text/plain" multiple hidden>
         <button id="download" class="primary" type="button">Download page</button>
+        <button id="download-all" type="button">Download all (.zip)</button>
       </div>
     </div>
   </header>
   <main>
     <div class="intro">
       <h1>Preset editor</h1>
-      <p>Build a SuperMode page, then copy it to <code>OPENCP/supersetup</code>.</p>
+      <p>Edit SuperMode pages and copy them to <code>OPENCP/supersetup</code>.</p>
+    </div>
+    <div class="page-nav">
+      <label for="page-picker">Current page</label>
+      <select id="page-picker"></select>
+      <button id="close-page" type="button">Close page</button>
+      <p id="status" role="status"></p>
     </div>
     <div class="workspace">
       <section class="page-panel" aria-labelledby="page-title">
@@ -115,6 +123,7 @@
           <button type="button" data-command="[1][CC][30][autotap]">+ Tap tempo</button>
           <button type="button" data-command="[SysEx][0x7E][0x7F][0x06][0x01][END]">+ SysEx</button>
           <button type="button" data-command="[preset][value_inc]">+ Next page</button>
+          <button type="button" data-command="[preset][value_dec]">+ Previous page</button>
         </div>
         <p id="command-help" class="hint">Commands run left to right. The SysEx example sends an Identity Request.</p>
         <details class="led-settings">
@@ -144,8 +153,16 @@
       <p id="validation-summary" role="status"></p>
       <ul id="diagnostics" class="diagnostics" aria-label="Firmware diagnostics" hidden></ul>
     </section>
+    <section class="validation" aria-labelledby="navigation-title">
+      <div class="section-heading">
+        <h2 id="navigation-title">Page navigation</h2>
+        <button id="check-navigation" type="button">Check navigation</button>
+      </div>
+      <p class="hint">Open all the pages you plan to use together for an accurate preview.</p>
+      <p id="navigation-summary" role="status"></p>
+      <ul id="navigation-results" class="navigation-results" aria-label="Page links" hidden></ul>
+    </section>
     <footer>
-      <p id="status" role="status"></p>
       <div class="examples">
         <span>Examples</span>
         <a href="../examples/supersetup/page0.txt" download="page0.txt">Stage</a>

@@ -59,6 +59,19 @@ int mc_key_number(char label) {
     return label >= 'A' && label <= 'E' ? 5 + label - 'A' : -1;
 }
 
+unsigned mc_page_target(unsigned current, McValueOp op, unsigned value,
+                        bool (*has_page)(void *context, unsigned page), void *context) {
+    if (!has_page || current >= MC_PAGES || value >= MC_PAGES) return MC_NO_PAGE;
+    if (op == MC_SET) return has_page(context, value) ? value : MC_NO_PAGE;
+    const unsigned offset = op == MC_INC ? 1 : MC_PAGES - 1;
+    unsigned page = current;
+    for (unsigned i = 0; i < MC_PAGES - 1; ++i) {
+        page = (page + offset) % MC_PAGES;
+        if (has_page(context, page)) return page;
+    }
+    return MC_NO_PAGE;
+}
+
 void mc_page_defaults(McPage *page) {
     memset(page, 0, sizeof(*page));
     snprintf(page->name, sizeof(page->name), "MIDI");
