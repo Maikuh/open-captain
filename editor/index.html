@@ -70,20 +70,21 @@
       <select id="learn-input" disabled></select>
     </label>
     <div class="file-actions learn-actions">
-      <button id="learn-listen" type="button" disabled>Listen</button>
+      <button id="learn-listen" type="button" disabled>Start capture</button>
+      <label class="learn-sysex" for="learn-sysex"><input id="learn-sysex" type="checkbox" disabled> Include SysEx</label>
       <button id="learn-connect" type="button" hidden>Retry MIDI access</button>
     </div>
     <p id="learn-status" role="status"></p>
+    <p id="learn-count" class="hint" hidden></p>
     <section id="learn-preview" aria-labelledby="learn-preview-title" hidden>
-      <h2 id="learn-preview-title">Captured message</h2>
-      <p id="learn-message"></p>
-      <p><code id="learn-command"></code></p>
+      <h2 id="learn-preview-title">Captured messages</h2>
+      <ol id="learn-messages" class="learn-messages"></ol>
       <p id="learn-current" hidden>Current commands <code id="learn-existing"></code></p>
     </section>
     <form method="dialog" class="file-actions learn-footer">
-      <button type="submit" autofocus>Cancel</button>
+      <button id="learn-cancel" type="submit" autofocus>Cancel</button>
       <button id="learn-replace" type="button" hidden>Replace commands</button>
-      <button id="learn-append" class="primary" type="button" disabled>Append command</button>
+      <button id="learn-append" class="primary" type="button" disabled>Append sequence</button>
     </form>
   </dialog>
   <main>

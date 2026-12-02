@@ -109,8 +109,8 @@ function updateSwitchTest(page) {
   byId("test-switch").href = "midi-monitor.html#" + params.toString();
 }
 
-function setProperty(section, name, value, list = false) {
-  const page = readPage(source.value);
+function propertyText(text, section, name, value, list) {
+  const page = readPage(text);
   const entries = page.properties.get(section + "/" + name) || [];
   const last = entries.at(-1);
   if (last) {
@@ -130,8 +130,11 @@ function setProperty(section, name, value, list = false) {
       page.lines.push("[key" + section.at(-1).toUpperCase() + "]", setting, "");
     }
   }
-  const updated = page.lines.join("\n");
-  source.value = updated;
+  return page.lines.join("\n");
+}
+
+function setProperty(section, name, value, list = false) {
+  source.value = propertyText(source.value, section, name, value, list);
   saveDraft();
   renderSummary(readPage(source.value));
 }

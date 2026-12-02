@@ -15,13 +15,13 @@ Under **LED colors**, pick an idle or cycle step preset to set the whole ring. C
 
 The browser uses the included `validator-wasm.js`. After changing `src/config.c`, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
 
-### Learn a MIDI command
+### Learn a MIDI sequence
 
 1. In the editor, select the page, footswitch, gesture, and cycle step you want to assign. Choose **Learn MIDI** and grant the browser MIDI access.
-2. Select the MIDI input from your controller or DAW and choose **Listen**. Send a Control Change, Program Change, Note On, or Note Off. The editor captures one supported message per listen and previews the command it will add. Clock and other unsupported messages are skipped.
-3. Choose **Append command** to keep the existing commands in order, or **Replace commands** to use only the learned command for that gesture and step. Choose **Listen again** to capture a different message. Download the page as usual to install the change on the pedal.
+2. Select the MIDI input from your controller or DAW. Choose **Include SysEx** and grant the additional browser permission if you want to learn SysEx. Choose **Start capture**, send the messages, then choose **Stop capture**. The editor captures Control Change, Program Change, Note On, Note Off, and opted-in SysEx. It skips clock and other unsupported messages.
+3. Review the messages and their hex bytes in order. Use **Remove** to drop stray messages or **Capture more** to add to the sequence. Choose **Append sequence** to keep existing commands, or **Replace commands** to use the captured sequence for that gesture and step. Download the page as usual to install the change on the pedal.
 
-Learn preserves the MIDI channel and wire number, including Program Change numbers 0–127. The preset format represents Note Off as Note On with velocity 0. MIDI Learn uses regular Web MIDI access and leaves the command field available for manual edits and SysEx. [Web MIDI specification](https://www.w3.org/TR/webmidi/#obtaining-access-to-midi-devices)
+MIDI Learn preserves message order, channel, and wire numbers. It sends the sequence without the gaps between the original messages. Note Off plays as Note On with velocity 0. A capture can hold up to 32 messages and each SysEx may contain up to 64 bytes, including `F0` and `F7`. A long sequence must fit the firmware’s 2,047-byte command line. [Web MIDI specification](https://www.w3.org/TR/webmidi/#obtaining-access-to-midi-devices)
 
 ### Back up or restore a setup
 

@@ -1,6 +1,7 @@
 "use strict";
 
 const midiSwitches = "12345ABCDE";
+const maxSysExBytes = 64;
 
 function portName(port) {
   return port.name || port.manufacturer || "Unnamed MIDI port";
@@ -20,14 +21,18 @@ function readSysEx(text) {
     throw new Error("Use two hex digits per byte, separated by spaces.");
   }
   const bytes = tokens.map((token) => Number.parseInt(token, 16));
+  checkSysExBytes(bytes);
+  return bytes;
+}
+
+function checkSysExBytes(bytes) {
   if (bytes.length < 3 || bytes[0] !== 0xf0 || bytes.at(-1) !== 0xf7) {
     throw new Error("Enter one SysEx message beginning with F0 and ending with F7.");
   }
-  if (bytes.length > 64) throw new Error("Open Captain accepts up to 64 bytes per SysEx message.");
+  if (bytes.length > maxSysExBytes) throw new Error("Open Captain accepts up to 64 bytes per SysEx message.");
   if (bytes.slice(1, -1).some((byte) => byte > 0x7f)) {
     throw new Error("Use data bytes 00–7F between F0 and F7.");
   }
-  return bytes;
 }
 
 function channelMessage(kind, channel, number, value) {
@@ -40,8 +45,14 @@ function channelMessage(kind, channel, number, value) {
   throw new Error("Enter a CC value from 0 to 127.");
 }
 
-function presetCommandForMidi(bytes) {
+function presetCommandForMidi(bytes, includeSysEx) {
   if (!bytes?.length) return null;
+  if (bytes[0] === 0xf0) {
+    if (!includeSysEx) return null;
+    checkSysExBytes(bytes);
+    const payload = hexBytes(bytes.subarray(1, -1)).split(" ");
+    return "[SysEx]" + payload.map((byte) => "[0x" + byte + "]").join("") + "[END]";
+  }
   const [status, number, value] = bytes;
   const kind = status & 0xf0;
   if (number > 127 || bytes.length !== (kind === 0xc0 ? 2 : 3) || value > 127) return null;

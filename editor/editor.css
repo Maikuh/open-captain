@@ -160,6 +160,12 @@ footer { align-items: baseline; padding-top: .6rem; font-size: .82rem; color: va
 .setup-changes { display: grid; gap: .25rem; padding-inline-start: 1.3rem; margin-block: .65rem; }
 #setup-status[data-error], #learn-status[data-error], .setup-changes [data-removal] { color: var(--danger); }
 #learn-midi, .learn-port, .learn-actions { margin-top: .7rem; }
+.learn-sysex { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.6rem; }
+.learn-messages { padding-inline-start: 1.6rem; margin: .5rem 0; }
+.learn-messages li { padding: .35rem 0; }
+.learn-message-row { display: flex; align-items: center; gap: .6rem; }
+.learn-message-row div { flex: 1; min-width: 0; }
+.learn-message-row code { display: block; color: var(--muted); font-size: .8rem; }
 .learn-footer { justify-content: flex-end; }
 
 @media (max-width: 53rem) {
