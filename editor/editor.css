@@ -102,6 +102,7 @@ summary { cursor: pointer; color: var(--text); font-weight: 600; font-size: .9re
 .section-heading { gap: .5rem; margin-bottom: .9rem; }
 .section-heading h2 { margin: 0; }
 #switch-focus { color: var(--muted); font-size: .85rem; }
+.switch-tools { display: flex; align-items: baseline; gap: .75rem; font-size: .85rem; }
 .switches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; margin-bottom: 1rem; }
 .footswitch {
   display: grid;
@@ -121,6 +122,10 @@ summary { cursor: pointer; color: var(--text); font-weight: 600; font-size: .9re
 .hint { font-size: .8rem; }
 .led-settings { margin-top: 1rem; }
 .led-settings .form-grid { margin: .55rem 0 0; }
+.led-ring { min-inline-size: 0; border: 0; padding: 0; margin: 0; }
+.led-ring legend { font-size: .85rem; font-weight: 650; padding: 0 0 .35rem; }
+.led-ring select + label { margin-top: .55rem; }
+.led-swatch { display: inline-block; inline-size: .85rem; block-size: .85rem; margin-inline-start: .15rem; vertical-align: -.12rem; border: 1px solid var(--border); border-radius: 50%; }
 .source-panel { border-top: 0; border-bottom: 1px solid var(--border); padding: .8rem 0; }
 .validation { padding-block: .8rem; border-bottom: 1px solid var(--border); }
 .validation .section-heading { margin: 0; }

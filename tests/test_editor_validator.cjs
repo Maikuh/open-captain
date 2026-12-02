@@ -54,6 +54,9 @@ async function main() {
   assert.equal(validate("page_load_cc = [0][102][1]").valid, false);
   assert.equal(validate("page_load_cc = [1][102][128]").valid, false);
   assert.equal(validate("page_load_cc = [1][102][1][2]").valid, false);
+  assert.equal(validate("encoder_press = [midi]").valid, true);
+  assert.equal(validate("encoder_press = [page_picker]").valid, true);
+  assert.equal(validate("encoder_press = [toggle]").valid, false);
   const navigationPage = [
     "[key5]", "keytimes = [2]", "short_dw1 = [preset][value_inc]",
     "short_up1 = [preset][value_dec]", "long2 = [preset][0x0C]",

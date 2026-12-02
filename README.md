@@ -42,7 +42,7 @@ Configuration labels follow the footswitch positions, with `1` through `5` acros
 
 Open the [offline preset editor](editor/index.html) in a browser to manage multiple pages, edit switch assignments, check firmware syntax and page navigation, and export a setup ZIP. See the [SuperMode guide](docs/supermode.md) for the editor workflow, tap tempo, expression mapping, and bidirectional MIDI and SysEx.
 
-The [MIDI monitor](editor/midi-monitor.html) shows USB MIDI traffic and port changes. It can send CC, Program Change, raw SysEx, and an RGB feedback test.
+The [MIDI monitor](editor/midi-monitor.html) shows USB MIDI traffic and port changes. It can send CC, Program Change, raw SysEx, switch gestures, timed taps, and RGB feedback. Use **Test switch** in the editor to prefill a target.
 
 Press the rotary knob to browse presets by name. Set `page_load_cc` on a destination page to notify your MIDI host when it loads. See the [Page picker setup](docs/supermode.md#page-picker).
 

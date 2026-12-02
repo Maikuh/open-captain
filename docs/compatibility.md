@@ -1,6 +1,6 @@
 # FW5.17.1 compatibility
 
-Open Captain 0.2.7 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
+Open Captain 0.2.8 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
 
 ## What has been checked
 
@@ -42,6 +42,17 @@ picotool info -a build-rp2040/firmware/open_captain.uf2
 ```
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+
+## Verified 0.2.8 images
+
+Both images passed the Pico SDK 2.2.0 cross-build and picotool identified them as 0.2.8. REA found zero missing or invalid blocks. An independent check confirmed that the persistent image ends before the setup volume and the RAM image loads only into SRAM, with no linked flash erase or program functions.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x200196ff`, 407 blocks | `c0cc5fd24e1a9bd39ee1b7843517d2ffc9b22696e43ca2242df8e45f28157060` |
+| `open_captain.uf2` | `0x10000000–0x10019cff`, 413 blocks | `889c82a1dd14ec019dc2bdb21350cf55ae0c3fa158508256de10e94bce1aa428` |
+
+Host tests cover the rotary button opening and confirming the picker, the optional MIDI toggle, and two incoming switch gestures producing 120 BPM and outgoing CCs. Offline Chrome loopback checks verified the LED color and off packets, switch gestures, timed taps, and the selected-switch link. The behavior on the pedal remains a bench check.
 
 ## Verified 0.2.7 images
 

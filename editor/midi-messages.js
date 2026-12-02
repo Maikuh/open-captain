@@ -32,11 +32,26 @@ function channelMessage(kind, channel, number, value) {
   throw new Error("Enter a CC value from 0 to 127.");
 }
 
+function switchNumber(name) {
+  if (name.length !== 1 || !midiSwitches.includes(name)) throw new Error("Choose a footswitch.");
+  return midiSwitches.indexOf(name) + 1;
+}
+
 function ledTestMessage(switchName, color) {
-  const switchNumber = switchName.length === 1 ? midiSwitches.indexOf(switchName) + 1 : 0;
-  if (!switchNumber || !/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Choose a switch and a valid RGB color.");
+  const number = switchNumber(switchName);
+  if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Choose a valid RGB color.");
   const rgb = color.slice(1).match(/../g).map((part) => Number.parseInt(part, 16) >> 1);
-  return [0xf0, 0x00, 0x04, 0x10, switchNumber, ...rgb, ...rgb, ...rgb, 0xf7];
+  return [0xf0, 0x00, 0x04, 0x10, number, ...rgb, ...rgb, ...rgb, 0xf7];
+}
+
+function switchEventMessage(channel, switchName, event) {
+  if (!Number.isInteger(event) || event < 1 || event > 4) throw new Error("Choose a switch gesture.");
+  return channelMessage("cc", channel, switchNumber(switchName), event);
+}
+
+function tapInterval(bpm) {
+  if (!Number.isInteger(bpm) || bpm < 20 || bpm > 500) throw new Error("Enter a target BPM from 20 to 500.");
+  return Math.round(60000 / bpm);
 }
 
 function describeMidi(bytes) {

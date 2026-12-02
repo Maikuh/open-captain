@@ -374,6 +374,30 @@ static bool tempo_page(void *context, unsigned page, McPage *target) {
         "[keyD]\nledmode=[tap]\nshort_up1=[1][CC][80][127]\nlong1=[1][CC][81][127]\n");
 }
 
+static bool remote_tempo_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    return page == 0 && load_text(target,
+        "[GlobalSetup]\nexternalmidicontrol=[on]\nexternalmidicontrolch=[16]\n"
+        "[keyE]\nledmode=[tap]\nshort_up1=[1][CC][80][127]\n");
+}
+
+static void test_remote_tempo(void) {
+    memset(&fixture, 0, sizeof(fixture));
+    const McPlatform platform = {.context = &fixture, .load_page = remote_tempo_page,
+        .midi = midi, .show = show};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    const uint8_t short_release[] = {0xbf, 10, 3};
+    poll(0, 1000);
+    input(short_release, sizeof(short_release));
+    poll(0, 1010);
+    assert(!fixture.view.bpm && fixture.midi_count == 1);
+    poll(0, 1500);
+    input(short_release, sizeof(short_release));
+    poll(0, 1510);
+    assert(fixture.view.bpm == 120 && fixture.midi_count == 2);
+    assert(!memcmp(fixture.midi[1], "\xb0\x50\x7f", 3));
+}
+
 static void test_expression_calibration(void) {
     const McExpressionCalibration uncalibrated = {0};
     const McExpressionCalibration increasing = {650, 3200};
@@ -546,6 +570,7 @@ int main(void) {
     test_expression_calibration();
     test_expression_presence();
     test_boot_fallback_expression_and_tempo();
+    test_remote_tempo();
     test_midi_routes();
     puts("Controller checks passed");
     return 0;

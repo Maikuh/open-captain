@@ -4,7 +4,8 @@ const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 
 const script = readFileSync(join(__dirname, "../editor/midi-messages.js"), "utf8");
-const messages = runInNewContext(script + "\n({ channelMessage, readSysEx, ledTestMessage, describeMidi, hexBytes });");
+const messages = runInNewContext(script +
+  "\n({ channelMessage, readSysEx, ledTestMessage, switchEventMessage, tapInterval, describeMidi, hexBytes });");
 const assertBytes = (actual, expected) => assert.deepEqual(Array.from(actual), expected);
 
 assertBytes(messages.channelMessage("cc", 1, 80, 127), [0xb0, 80, 127]);
@@ -26,6 +27,14 @@ assertBytes(amber, [0xf0, 0, 4, 16, 10, 127, 80, 0, 127, 80, 0, 127, 80, 0, 0xf7
 assert.equal(messages.ledTestMessage("A", "#000000")[4], 6);
 assert.throws(() => messages.ledTestMessage("0", "#ffffff"), /switch/);
 assert.throws(() => messages.ledTestMessage("E", "#ffff"), /color/);
+assertBytes(messages.ledTestMessage("E", "#000000"), [0xf0, 0, 4, 16, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xf7]);
+assertBytes(messages.switchEventMessage(16, "E", 3), [0xbf, 10, 3]);
+assertBytes(messages.switchEventMessage(1, "1", 2), [0xb0, 1, 2]);
+assert.throws(() => messages.switchEventMessage(16, "E", 5), /gesture/);
+assert.equal(messages.tapInterval(120), 500);
+assert.equal(messages.tapInterval(20), 3000);
+assert.equal(messages.tapInterval(500), 120);
+assert.throws(() => messages.tapInterval(501), /20 to 500/);
 
 const describe = (...bytes) => messages.describeMidi(Uint8Array.from(bytes));
 assert.equal(describe(0xb0, 80, 127), "CC 80 · value 127 · Ch 1");

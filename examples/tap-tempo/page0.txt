@@ -2,6 +2,8 @@
 page_name = [Tempo]
 display_theme = [amber]
 display_expression = [on]
+externalmidicontrol = [on]
+externalmidicontrolch = [16]
 tapcountMIN = [40]
 tapcountMAX = [240]
 exp1_CH = [1]

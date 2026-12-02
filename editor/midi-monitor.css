@@ -14,6 +14,8 @@
 .midi-activity, .midi-composer { min-width: 0; }
 .midi-composer { border: 1px solid var(--border); background: var(--panel); padding: 1rem; align-self: start; }
 .midi-composer fieldset .form-grid { margin-bottom: 0; }
+.midi-composer .midi-event-fields { margin-bottom: .65rem; }
+#midi-led-help { margin: 0 0 .8rem; }
 .midi-composer input[type="color"] { padding: .2rem; }
 .midi-composer #midi-send-status:empty { margin: 0; }
 .midi-scroll {

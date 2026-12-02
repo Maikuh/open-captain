@@ -70,6 +70,8 @@
             <option value="pc">Program Change</option>
             <option value="sysex">SysEx (hex)</option>
             <option value="led">Switch LED test</option>
+            <option value="switch">Switch gesture</option>
+            <option value="tempo">Tap tempo</option>
           </select>
           <fieldset id="midi-channel-fields" class="form-grid">
             <legend class="visually-hidden">Channel message</legend>
@@ -91,23 +93,45 @@
             </label>
             <p id="midi-hex-help" class="hint">Enter one complete message including F0 and F7, up to 64 bytes.</p>
           </fieldset>
-          <fieldset id="midi-led-fields" hidden disabled>
-            <legend class="visually-hidden">Switch LED settings</legend>
-            <div class="form-grid">
-              <div>
-                <label for="midi-switch">Footswitch</label>
-                <select id="midi-switch" name="switch">
-                  <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
-                  <option>A</option><option>B</option><option>C</option><option>D</option><option>E</option>
-                </select>
-              </div>
-              <label>Ring color
-                <input id="midi-color" name="color" type="color" value="#ffa000">
-              </label>
+          <fieldset id="midi-target-fields" class="form-grid" hidden disabled>
+            <legend class="visually-hidden">Switch to test</legend>
+            <div>
+              <label for="midi-switch">Footswitch</label>
+              <select id="midi-switch" name="switch">
+                <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+                <option>A</option><option>B</option><option>C</option><option>D</option><option>E</option>
+              </select>
             </div>
-            <p class="hint">Enable external control on the pedal’s active page. The color applies to all three LEDs under the selected switch.</p>
+            <label id="midi-control-channel-field">External control channel
+              <input id="midi-control-channel" name="control-channel" type="number" min="1" max="16" value="16" required>
+            </label>
+            <label id="midi-color-field" hidden>Ring color
+              <input id="midi-color" name="color" type="color" value="#ffa000" disabled>
+            </label>
           </fieldset>
-          <button id="midi-send-button" type="submit" class="primary" disabled>Send</button>
+          <p id="midi-led-help" class="hint" hidden>Use external control on the pedal’s active page. Color and off apply to all three LEDs under this switch.</p>
+          <fieldset id="midi-event-fields" class="midi-event-fields" hidden disabled>
+            <legend class="visually-hidden">Switch gesture settings</legend>
+            <label for="midi-event">Gesture</label>
+            <select id="midi-event" name="event">
+              <option value="1">Press</option>
+              <option value="2">Hold</option>
+              <option value="3">Short release</option>
+              <option value="4">Long release</option>
+            </select>
+            <p class="hint">Use external control on the pedal’s active page. Watch Activity for any MIDI assigned to this gesture.</p>
+          </fieldset>
+          <fieldset id="midi-tempo-fields" hidden disabled>
+            <legend class="visually-hidden">Tap tempo settings</legend>
+            <label>Target BPM
+              <input id="midi-bpm" name="bpm" type="number" min="20" max="500" value="120" required>
+            </label>
+            <p class="hint">Sends two taps to the loaded preset. Choose the gesture that tracks tempo for this switch.</p>
+          </fieldset>
+          <div class="midi-actions">
+            <button id="midi-send-button" type="submit" class="primary" disabled>Send</button>
+            <button id="midi-led-off" type="submit" hidden disabled>Turn off</button>
+          </div>
           <p id="midi-send-help" class="hint">Select a MIDI output to send.</p>
           <p id="midi-send-status" role="status"></p>
         </form>

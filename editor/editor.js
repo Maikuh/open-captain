@@ -14,6 +14,16 @@ const keyTimes = byId("key-times");
 const ledMode = byId("led-mode");
 const ledIdle = byId("led-idle");
 const ledStep = byId("led-step");
+const ledFields = [
+  { input: ledIdle, select: byId("led-idle-preset"), swatch: byId("led-idle-swatch") },
+  { input: ledStep, select: byId("led-step-preset"), swatch: byId("led-step-swatch") },
+];
+const ledPresets = new Map([
+  ["000000", "Off"], ["FFFFFF", "White"], ["FF3030", "Red"], ["FF6600", "Orange"],
+  ["FFA000", "Amber"], ["FFE033", "Yellow"], ["38DD72", "Green"], ["36E4FF", "Cyan"],
+  ["287BFF", "Blue"], ["A76DFF", "Purple"], ["FF5DAD", "Pink"],
+]);
+const ringHex = /^(?:\[\s*0x[0-9a-f]{1,6}\s*\]\s*){1,3}$/i;
 const actionName = byId("action-name");
 const commands = byId("commands");
 const pageLoadCc = byId("page-load-cc");
@@ -65,6 +75,38 @@ function scalar(page, section, name, fallback = "") {
 function commandList(page, section, name) {
   return (page.properties.get(section + "/" + name) || [])
     .map((entry) => entry.tokens).filter(Boolean).join(" ");
+}
+
+function uniformRingColor(tokens) {
+  if (!ringHex.test(tokens)) return "";
+  const colors = Array.from(tokens.matchAll(/\[\s*0x([0-9a-f]+)\s*\]/gi),
+    ([, hex]) => hex.toUpperCase().padStart(6, "0"));
+  return colors.every((color) => color === colors[0]) ? colors[0] : "";
+}
+
+function syncColorPreset({ input, select, swatch }) {
+  const color = uniformRingColor(input.value.trim());
+  select.value = ledPresets.has(color) ? color : "";
+  swatch.style.backgroundColor = color ? "#" + color : "";
+}
+
+function updateSwitchTest(page) {
+  const section = switchSection();
+  const step = cycleStep.value;
+  const tapMode = scalar(page, section, "ledmode", "normal").toLowerCase() === "tap";
+  const assigned = (name) => commandList(page, section, name) || scalar(page, section, name + "_name");
+  const tapRelease = !assigned("short_dw" + step) && assigned("short_up" + step);
+  const event = tapMode ? (tapRelease ? "3" : "1") :
+    ({ short_dw: "1", long: "2", short_up: "3", long_up: "4" })[gesture.value];
+  const params = new URLSearchParams({
+    switch: selectedKey, mode: tapMode ? "tempo" : "led", event,
+    channel: scalar(page, "globalsetup", "externalmidicontrolch", "16"),
+  });
+  const colors = page.properties.get(section + "/ledcolor" + step)?.at(-1)?.tokens ??
+    page.properties.get(section + "/ledcolor0")?.at(-1)?.tokens ?? "";
+  const color = uniformRingColor(colors);
+  if (color) params.set("color", color);
+  byId("test-switch").href = "midi-monitor.html#" + params.toString();
 }
 
 function setProperty(section, name, value, list = false) {
@@ -170,6 +212,7 @@ byId("switches").append(...switchButtons.values());
 
 function renderSummary(page) {
   byId("switch-focus").textContent = "Switch " + selectedKey;
+  updateSwitchTest(page);
   for (const [key, button] of switchButtons) {
     const label = assignmentSummary(page, key);
     button.lastElementChild.textContent = label;
@@ -203,6 +246,7 @@ function renderSwitch(page, step = Number(cycleStep.value) || 1) {
   ledStep.value = page.properties.get(section + "/ledcolor" + cycleStep.value)?.at(-1)?.tokens ?? "";
   ledIdle.setCustomValidity("");
   ledStep.setCustomValidity("");
+  for (const field of ledFields) syncColorPreset(field);
   renderSummary(page);
 }
 
@@ -268,14 +312,29 @@ actionName.addEventListener("change", () => {
   setProperty(switchSection(), actionSetting() + "_name", label ? "[" + label + "]" : "[]");
 });
 
-for (const input of [ledIdle, ledStep]) {
-  input.addEventListener("change", () => {
+for (const field of ledFields) {
+  const { input, select } = field;
+  for (const [hex, label] of ledPresets) select.add(new Option(label, hex));
+  const commitColor = () => {
     const colors = input.value.trim();
-    const valid = !colors || /^(?:\[\s*0x[0-9a-f]{1,6}\s*\]\s*){1,3}$/i.test(colors);
+    const valid = !colors || ringHex.test(colors);
     input.setCustomValidity(valid ? "" : "Use one to three bracketed RGB values, such as [0x287BFF].");
     if (!input.reportValidity()) return;
     const index = input === ledIdle ? "0" : cycleStep.value;
-    setProperty(switchSection(), "ledcolor" + index, colors || "[0x000000]");
+    if (!colors) input.value = "[0x000000]";
+    setProperty(switchSection(), "ledcolor" + index, input.value.trim());
+    syncColorPreset(field);
+  };
+  input.addEventListener("change", commitColor);
+  input.addEventListener("input", () => syncColorPreset(field));
+  select.addEventListener("change", () => {
+    if (!select.value) {
+      input.focus();
+      input.select();
+      return;
+    }
+    input.value = "[0x" + select.value + "]";
+    commitColor();
   });
 }
 

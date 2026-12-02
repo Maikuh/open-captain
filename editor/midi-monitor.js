@@ -12,9 +12,14 @@ const status = byId("midi-status");
 const sendStatus = byId("midi-send-status");
 const sendHelp = byId("midi-send-help");
 const sendButton = byId("midi-send-button");
+const ledOff = byId("midi-led-off");
 const form = byId("midi-send");
 const kind = byId("midi-kind");
 const hex = byId("midi-hex");
+const footswitch = byId("midi-switch");
+const eventSelect = byId("midi-event");
+const controlChannel = byId("midi-control-channel");
+const color = byId("midi-color");
 const log = byId("midi-log");
 const scroll = byId("midi-scroll");
 const logLimit = 250;
@@ -135,6 +140,7 @@ function refreshSendButton() {
   const needsSysEx = kind.value === "sysex" || kind.value === "led";
   const sysExBlocked = needsSysEx && !access?.sysexEnabled;
   sendButton.disabled = sending || !output || sysExBlocked;
+  ledOff.disabled = sendButton.disabled || kind.value !== "led";
   sendHelp.textContent = !output ? "Select a MIDI output to send." :
     sysExBlocked ? "Select Include SysEx and reconnect to unlock this message." : "";
   sendHelp.hidden = !sendHelp.textContent;
@@ -175,7 +181,10 @@ function releaseAccess() {
   if (access) access.onstatechange = null;
   access = null;
   stopListening();
-  for (const port of portsUsedForOutput) port.close().catch(() => {});
+  for (const port of portsUsedForOutput) {
+    port.clear?.();
+    port.close().catch(() => {});
+  }
   portsUsedForOutput.clear();
 }
 
@@ -258,10 +267,15 @@ byId("midi-clear").addEventListener("click", () => {
 function updateComposer() {
   const usesChannel = kind.value === "cc" || kind.value === "pc";
   const controlChange = kind.value === "cc";
+  const tempo = kind.value === "tempo";
+  const switchEvent = kind.value === "switch" || tempo;
+  const led = kind.value === "led";
   const visibility = [
     ["midi-channel-fields", usesChannel],
     ["midi-sysex-fields", kind.value === "sysex"],
-    ["midi-led-fields", kind.value === "led"],
+    ["midi-target-fields", led || switchEvent],
+    ["midi-event-fields", switchEvent],
+    ["midi-tempo-fields", tempo],
   ];
   for (const [id, visible] of visibility) {
     byId(id).hidden = !visible;
@@ -270,6 +284,15 @@ function updateComposer() {
   byId("midi-number-label").textContent = controlChange ? "CC number" : "Program number";
   byId("midi-value-field").hidden = !controlChange;
   byId("midi-value").disabled = !controlChange;
+  byId("midi-control-channel-field").hidden = !switchEvent;
+  controlChannel.disabled = !switchEvent;
+  byId("midi-color-field").hidden = !led;
+  color.disabled = !led;
+  byId("midi-led-help").hidden = !led;
+  for (const option of eventSelect.options) option.disabled = tempo && !["1", "3"].includes(option.value);
+  if (eventSelect.selectedOptions[0]?.disabled) eventSelect.value = "1";
+  ledOff.hidden = !led;
+  sendButton.textContent = tempo ? "Send two taps" : led ? "Send color" : "Send";
   clearHexError();
   updateStatus(sendStatus, "");
   refreshSendButton();
@@ -284,12 +307,15 @@ function clearHexError() {
   }
 }
 
-function composeMessage() {
+function composeMessage(turnOff) {
   switch (kind.value) {
     case "sysex":
       return readSysEx(hex.value);
     case "led":
-      return ledTestMessage(byId("midi-switch").value, byId("midi-color").value);
+      return ledTestMessage(footswitch.value, turnOff ? "#000000" : color.value);
+    case "switch":
+    case "tempo":
+      return switchEventMessage(controlChannel.valueAsNumber, footswitch.value, Number(eventSelect.value));
     default:
       return channelMessage(kind.value, byId("midi-channel").valueAsNumber,
         byId("midi-number").valueAsNumber, byId("midi-value").valueAsNumber);
@@ -301,9 +327,10 @@ kind.addEventListener("change", updateComposer);
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (sendButton.disabled) return;
-  let bytes;
+  let bytes, interval = 0;
   try {
-    bytes = new Uint8Array(composeMessage());
+    bytes = new Uint8Array(composeMessage(event.submitter === ledOff));
+    if (kind.value === "tempo") interval = tapInterval(byId("midi-bpm").valueAsNumber);
   } catch (error) {
     updateStatus(sendStatus, error.message, true);
     if (kind.value === "sysex") {
@@ -327,9 +354,14 @@ form.addEventListener("submit", async (event) => {
       updateStatus(sendStatus, "The selected output changed. Choose a port and try again.", true);
       return;
     }
-    output.send(bytes);
-    recordMidi("Sent", output, bytes, performance.now());
-    updateStatus(sendStatus, "Sent to " + portName(output) + ".");
+    const start = performance.now();
+    output.send(bytes, start);
+    recordMidi("Sent", output, bytes, start);
+    if (interval) {
+      output.send(bytes, start + interval);
+      recordMidi("Queued", output, bytes, start);
+      updateStatus(sendStatus, "Queued two taps " + interval + " ms apart. Check BPM on the pedal.");
+    } else updateStatus(sendStatus, "Sent to " + portName(output) + ".");
   } catch (error) {
     updateStatus(sendStatus, "Could not send to " + portName(output) + " (" + error.name + ").", true);
   } finally {
@@ -338,4 +370,13 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
+const test = new URLSearchParams(window.location.hash.slice(1));
+if (["led", "switch", "tempo"].includes(test.get("mode"))) kind.value = test.get("mode");
+const testSwitch = test.get("switch");
+if (testSwitch?.length === 1 && midiSwitches.includes(testSwitch)) footswitch.value = testSwitch;
+const testChannel = Number(test.get("channel"));
+if (Number.isInteger(testChannel) && testChannel >= 1 && testChannel <= 16) controlChannel.value = testChannel;
+if (["1", "2", "3", "4"].includes(test.get("event"))) eventSelect.value = test.get("event");
+const testColor = test.get("color");
+if (/^[0-9a-f]{6}$/i.test(testColor)) color.value = "#" + testColor;
 updateComposer();

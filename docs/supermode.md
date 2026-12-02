@@ -11,13 +11,15 @@
 
 **Check navigation** previews `[preset][N]`, `[preset][value_inc]`, and `[preset][value_dec]` for every open page. It follows each gesture's command list, skips empty slots, and wraps from 99 to 0 or from 0 to 99. Open all pages you intend to keep on the pedal for a matching preview. Missing destinations are warnings, and you can select a result to jump to its switch and gesture. When you move a page to a new slot, update any direct links to its old number and remove the old file from the setup drive if you no longer use it. Drafts are held in the open browser tab. Download them before closing it.
 
+Under **LED colors**, pick an idle or cycle step preset to set the whole ring. Choose **Custom hex** to enter one RGB value for the ring or up to three bracketed values for individual LEDs.
+
 The browser uses the included `validator-wasm.js`. After changing `src/config.c`, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
 
 ## Page picker
 
 **Press the rotary knob down** to open the picker. Turn it to preview installed pages by name, press it again to load the selection, or press **E** to cancel. The picker skips empty slots and wraps at either end. A file that fails preset validation appears as **Invalid page** and cannot be selected.
 
-If you use the knob press to send the configured MIDI toggle, set `encoder_press = [midi]` in `[GlobalSetup]`. Use `[page_picker]` to switch back to the default picker behavior. Turning the knob during performance still sends the configured encoder CC.
+If you use the knob press to send the configured MIDI toggle, set `encoder_press = [midi]` in `[GlobalSetup]`, or choose **MIDI toggle** under **MIDI settings → Knob press**. Use `encoder_press = [page_picker]` to switch back. Turning the knob during performance still sends the configured encoder CC.
 
 You can also assign `[page_picker]` to a switch gesture. In the editor, select a switch and **Hold** under **Gesture**, then add **+ Page picker**. Put any short action for that switch on **Short release** to keep it separate from the hold.
 
@@ -102,7 +104,9 @@ That assignment sends the universal Identity Request `F0 7E 7F 06 01 F7`. The [M
 
 1. Boot the pedal into SuperMode and connect it over USB. Open [MIDI monitor](../editor/midi-monitor.html) from the preset editor or directly in desktop Chrome or Edge. The tool runs locally. [Web MIDI permissions in Chrome](https://developer.chrome.com/blog/web-midi-permission-prompt)
 2. Click **Connect MIDI** and grant browser permission. Select the pedal under **Listen from**, then press a switch. Activity shows the message, raw hex and a timestamp relative to when you opened the tab. If available, port changes appear as connected and disconnected events. USB Setup exposes the drive. Use SuperMode for USB MIDI.
-3. To test feedback, check **Include SysEx** before connecting or reconnect. Select the pedal under **Send to**, choose **Switch LED test**, select a switch and color, then click **Send**. The active preset needs `externalmidicontrol = [on]`. The message works independently of the preset's external-control channel.
+3. Select the pedal under **Send to**. Use **Switch LED test** with **Include SysEx** enabled to **Send color** or **Turn off**. **Switch gesture** sends a press, hold, or release and lets you see any MIDI assigned to it in Activity. These tests use the loaded preset with `externalmidicontrol = [on]`. Set the preset's external-control channel for gestures. The LED SysEx has no channel.
 4. For manual messages, choose **Control Change** or **Program Change** with a channel from 1–16 and wire values from 0–127. **SysEx (hex)** sends one complete message, including `F0` and `F7`, up to 64 bytes. For example, use `F0 7E 7F 06 01 F7` to send an Identity Request to a device that supports it.
 
 **Pause input** keeps the current log while you inspect it. Clock and active sensing are hidden by default. Incoming messages longer than 256 bytes show the first 256 bytes and the length of the remainder.
+
+Use **Test switch** in the preset editor to open the monitor with the selected switch, external-control channel, and a uniform ring color filled in when available. **Tap tempo** sends two switch gestures separated by the interval for the target BPM. Select a switch with `ledmode = [tap]` and use the gesture it tracks, typically **Press** or **Short release**. The pedal shows the measured BPM. The [Tempo example](../examples/tap-tempo/page0.txt) is ready to test on **E**, using **Press** and external-control channel 16.
