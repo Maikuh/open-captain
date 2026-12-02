@@ -15,11 +15,10 @@ The owner confirmed scene selection, stomp toggling, page switching, host-driven
 
 For 0.2.5, check the first performance boot after UF2 upload, the expression meter across both pedal inputs, and tap tempo alongside the existing tuner hold. Verify DIN and USB MIDI/SysEx forwarding on hardware.
 
-The owner confirmed that 0.2.6 expression calibration works on their unit. On 0.2.9, plug and unplug detection improved, and the connected pedal at heel sent repeating bursts of CC7 values 0–2. On 0.2.10, check that a resting pedal stays silent at heel, mid-travel, and toe after a sweep. Also check both empty jacks during switch presses, plug and unplug behavior, page picker navigation, cancellation, and host LED feedback from the page-load CC.
+The owner confirmed expression calibration on 0.2.6 and confirmed the 0.2.10 heel jitter fix. On 0.2.11, verify calibration from the rotary picker, including a canceled capture and pressing E to return to the same preset. Compare the short on-screen MIDI feedback with the USB MIDI monitor for CC, Program Change, and SysEx.
 
 ## Later
 
-- **Expression calibration menu.** Add a calibration entry to the rotary page picker for setup during normal use. Keep the boot shortcut for direct access.
 - **Battery charging** is disabled in the trial and default flash build. Confirm power and battery sensing, the GP6 charge-enable line, and cutoff behavior on each applicable board revision before enabling it by default. The battery voltage indicator can be checked separately.
 - **Gold 2.4 GHz MIDI** is a link to the separate PaintAudio MIDI Mate. Keep the default on wired MIDI until a Gold unit and MIDI Mate can be tested together.
 - **GeekMode and LPSW** are outside the SuperMode scope. The stock archive's LPSW folder contains an `LP6` page with a vendor-specific `LPSWSystemExCH` setting. Its purpose has not been confirmed against a device or public protocol spec.

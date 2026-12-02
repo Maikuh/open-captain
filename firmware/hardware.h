@@ -11,12 +11,16 @@ void mc_board_init(void);
 uint16_t mc_board_keys(void);
 bool mc_board_encoder_pressed(void);
 void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]);
+void mc_board_sync_encoder(void);
 void mc_board_poll(McController *mc, uint32_t now);
 void mc_board_midi(const uint8_t *data, unsigned length);
 void mc_board_show(void *context, const McView *view);
 
 void mc_expression_inputs_init(void);
 void mc_expression_inputs_prepare(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]);
+void mc_expression_inputs_suspend(void);
+void mc_expression_inputs_resume(McController *mc,
+                                 const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]);
 void mc_expression_inputs_poll(McController *mc, uint32_t now);
 uint16_t mc_board_expression_raw(unsigned input);
 
@@ -25,7 +29,8 @@ void mc_display_view(const McView *view);
 void mc_display_setup(const char *title, const char *detail);
 void mc_display_calibration(const char *title, const char *prompt, const char *controls);
 void mc_display_poll(void);
-void mc_calibration_run(McExpressionCalibration calibration[MC_EXPRESSION_INPUTS], bool writable);
+void mc_calibration_run(McExpressionCalibration calibration[MC_EXPRESSION_INPUTS], bool writable,
+                        void (*service)(void));
 
 void mc_usb_init(bool setup);
 void mc_usb_stop(void);

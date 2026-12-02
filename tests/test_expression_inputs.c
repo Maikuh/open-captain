@@ -164,6 +164,30 @@ int main(void) {
     jacks[1].pedal = 800;
     expect_idle(1, 127, 127);
 
+    /* Opening the wizard releases any active pull. An unplug during the wizard
+       must be detected before performance sampling resumes. */
+    mc_expression_inputs_suspend();
+    assert(jacks[0].pull == UNBIASED && jacks[1].pull == UNBIASED);
+    const unsigned before_resume = midi_count[1];
+    jacks[1].voltage = 2000;
+    jacks[1].connected = false;
+    mc_expression_inputs_resume(&controller, calibration);
+    advance(250);
+    assert(midi_count[1] == before_resume);
+    assert(controller.view.expression_input == 1 && controller.view.expression_value == 100);
+
+    /* Changing one input's calibration keeps the other input's displayed position. */
+    mc_expression_inputs_suspend();
+    const McExpressionCalibration recalibrated[] = {{650, 3200}, {2900, 800}};
+    mc_expression_inputs_resume(&controller, recalibrated);
+    assert(controller.view.expression_input == 1 && controller.view.expression_value == 100);
+    jacks[1].connected = true;
+    jacks[1].pedal = 2900;
+    advance(400);
+    jacks[1].pedal = 3000;
+    advance(400);
+    assert(last_value[1] == 0 && controller.view.expression_input == 2);
+
     jacks[1].connected = false;
     advance(400);
     assert(controller.view.expression_input == 1 && controller.view.expression_value == 100);

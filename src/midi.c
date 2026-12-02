@@ -1,11 +1,42 @@
 #include "captain/midi.h"
 
+#include <stdio.h>
+
 unsigned mc_midi_size(uint8_t status) {
     if (status < 0x80 || status == 0xf0) return 0;
     if (status < 0xf0) return (status & 0xe0u) == 0xc0u ? 2 : 3;
     if (status == 0xf1 || status == 0xf3) return 2;
     if (status == 0xf2) return 3;
     return 1;
+}
+
+void mc_midi_summary(char *text, size_t size, const uint8_t *bytes, unsigned length) {
+    if (!length || !size) return;
+    const unsigned status = bytes[0], channel = (status & 15u) + 1u;
+    if (status == 0xf0) {
+        if (length <= 5) {
+            int used = snprintf(text, size, "SysEx");
+            for (unsigned i = 0; i < length && used >= 0 && (size_t)used < size; ++i)
+                used += snprintf(text + used, size - (size_t)used, " %02X", (unsigned)bytes[i]);
+        } else {
+            snprintf(text, size, "SysEx %uB %02X %02X %02X...", length, status,
+                     (unsigned)bytes[1], (unsigned)bytes[2]);
+        }
+    } else if (length == 3 && (status & 0xf0u) == 0xb0) {
+        snprintf(text, size, "CC%u %u / Ch %u", (unsigned)bytes[1], (unsigned)bytes[2], channel);
+    } else if (length == 2 && (status & 0xf0u) == 0xc0) {
+        snprintf(text, size, "PC %u / Ch %u", (unsigned)bytes[1], channel);
+    } else if (length == 3 && ((status & 0xf0u) == 0x80 || (status & 0xf0u) == 0x90)) {
+        const bool on = (status & 0xf0u) == 0x90 && bytes[2] != 0;
+        snprintf(text, size, "%s %u %u / Ch %u", on ? "Note" : "Off", (unsigned)bytes[1],
+                 (unsigned)bytes[2], channel);
+    } else if (length == 3) {
+        snprintf(text, size, "MIDI %02X %02X %02X", status, (unsigned)bytes[1], (unsigned)bytes[2]);
+    } else if (length == 2) {
+        snprintf(text, size, "MIDI %02X %02X", status, (unsigned)bytes[1]);
+    } else {
+        snprintf(text, size, "MIDI %02X", status);
+    }
 }
 
 void mc_midi_byte(McMidiParser *p, uint8_t byte, McMidiMessage message, void *context) {

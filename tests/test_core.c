@@ -133,6 +133,7 @@ static void test_gestures(void) {
     assert(fixture.view.held_keys == 1);
     assert(fixture.midi_count == 2);
     assert(fixture.midi[0][0] == 0x90 && fixture.midi[1][1] == 64);
+    assert(!strcmp(fixture.view.midi_feedback, "Note 64 127 / Ch 1"));
     assert(!strcmp(fixture.view.action, "Test chord"));
     assert(fixture.view.leds[0][2] == 0xaabbcc);
     poll(1, 1046);
@@ -172,6 +173,7 @@ static void test_remote_and_page(void) {
     assert(fixture.hid_count == 1 && fixture.page == 1);
     assert(fixture.midi[1][0] == 0xf0 && fixture.length[1] == 4);
     assert(fixture.midi[2][0] == 0xc0 && fixture.midi[2][1] == 5);
+    assert(!strcmp(fixture.view.midi_feedback, "PC 5 / Ch 1"));
     assert(!fixture.view.has_program && fixture.view.page->display_theme == MC_THEME_AMBER);
     const uint8_t invalid_page[] = {0xbf, 20, 2};
     input(invalid_page, sizeof(invalid_page));
@@ -347,11 +349,14 @@ static void test_page_picker(void) {
     poll(1u << 4, 2170);
     assert(fixture.view.picker_open);
     mc_controller_encoder(&controller, -1, false);
+    assert(controller.view.picker_slot == MC_NO_PAGE);
+    mc_controller_encoder(&controller, -1, false);
     mc_controller_encoder(&controller, 0, true);
     poll(1u << 4, 2180);
     assert(!fixture.view.picker_open && fixture.view.page_index == 4 && fixture.page == 4);
     set_keys(0, 2200);
     assert(fixture.midi_count == 2 && !memcmp(fixture.midi[1], "\xb0\x66\x01", 3));
+    assert(!strcmp(fixture.view.midi_feedback, "CC102 1 / Ch 1"));
     mc_controller_encoder(&controller, 1, false);
     assert(fixture.midi_count == 3 && fixture.midi[2][1] == 43);
     mc_controller_encoder(&controller, 0, true);
@@ -363,6 +368,66 @@ static void test_page_picker(void) {
     poll(0, 2230);
     assert(fixture.view.page_index == 0 && fixture.page == 0);
     assert(fixture.midi_count == 5 && !memcmp(fixture.midi[4], "\xb0\x66\x00", 3));
+}
+
+static bool feedback_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    return page == 0 && load_text(target,
+        "[keyA]\nshort_dw1_name=[Scene A]\nshort_dw1=[1][CC][74][127]\n"
+        "[key1]\nshort_dw1=[HID][delay][100][END] [16][PC][12][-]\n"
+        "[key2]\nshort_dw1=[SysEX][01][02][END]\n"
+        "[keyE]\nshort_dw1=[1][CC][80][127]\nshort_up1=[1][CC][80][0]\n");
+}
+
+static void test_runtime_calibration_and_midi_feedback(void) {
+    memset(&fixture, 0, sizeof(fixture));
+    const McPlatform platform = {.context = &fixture, .load_page = feedback_page,
+                                 .midi = midi, .show = show};
+    char summary[32];
+    const uint8_t sysex[] = {0xf0, 0x00, 0x04, 0x10, 0x01, 0xf7};
+    mc_midi_summary(summary, sizeof(summary), sysex, sizeof(sysex));
+    assert(!strcmp(summary, "SysEx 6B F0 00 04..."));
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    set_keys(1u << 5, 10);
+    assert(!strcmp(fixture.view.action, "Scene A"));
+    assert(!strcmp(fixture.view.midi_feedback, "CC74 127 / Ch 1"));
+    set_keys(0, 50);
+    mc_controller_expression(&controller, 0, 127);
+    poll(0, 90);
+    assert(fixture.midi_count == 2 && !strcmp(fixture.view.midi_feedback, "CC74 127 / Ch 1"));
+
+    set_keys(1u << 0, 100);
+    assert(!fixture.view.midi_feedback[0]);
+    poll(1u << 0, 250);
+    assert(fixture.midi_count == 3 && !strcmp(fixture.view.midi_feedback, "PC 12 / Ch 16"));
+    set_keys(0, 270);
+    set_keys(1u << 1, 310);
+    assert(fixture.midi_count == 4 && !strcmp(fixture.view.midi_feedback, "SysEx F0 01 02 F7"));
+    set_keys(0, 350);
+    poll(0, 3400);
+    assert(!fixture.view.midi_feedback[0]);
+
+    mc_controller_encoder(&controller, 0, true);
+    mc_controller_encoder(&controller, -1, false);
+    assert(controller.view.picker_slot == MC_NO_PAGE && controller.view.picker_valid);
+    mc_controller_encoder(&controller, 1, false);
+    assert(controller.view.picker_slot == 0);
+    mc_controller_encoder(&controller, 1, false);
+    assert(controller.view.picker_slot == MC_NO_PAGE);
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.calibration_open && !controller.view.picker_open);
+    mc_controller_expression(&controller, 0, 0);
+    mc_controller_encoder(&controller, 1, false);
+    set_keys(1u << 5, 3450);
+    set_keys(1u << 9, 3490);
+    assert(fixture.midi_count == 4 && controller.view.expression_value == 100);
+    mc_controller_close_calibration(&controller, 1u << 9, false);
+    set_keys(0, 3530);
+    assert(!fixture.view.calibration_open && fixture.view.page_index == 0 && fixture.midi_count == 4);
+    set_keys(1u << 9, 3570);
+    assert(fixture.midi_count == 5 && !strcmp(fixture.view.midi_feedback, "CC80 127 / Ch 1"));
+    set_keys(0, 3610);
+    assert(fixture.midi_count == 6 && !strcmp(fixture.view.midi_feedback, "CC80 0 / Ch 1"));
 }
 
 static bool tempo_page(void *context, unsigned page, McPage *target) {
@@ -573,6 +638,7 @@ int main(void) {
     test_player_preset();
     test_display_settings();
     test_page_picker();
+    test_runtime_calibration_and_midi_feedback();
     test_expression_calibration();
     test_expression_presence();
     test_boot_fallback_expression_and_tempo();

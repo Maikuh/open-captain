@@ -27,7 +27,7 @@ static const Palette palettes[] = {
 };
 typedef struct { char text[38]; unsigned x, y, scale; uint16_t ink; } Text;
 typedef struct {
-    Text lines[6];
+    Text lines[7];
     unsigned count;
     int cents;
     uint16_t held_keys;
@@ -165,16 +165,20 @@ void mc_display_view(const McView *view) {
     const McPage *page = view->page;
     frame.theme = page->display_theme;
     const Palette *palette = &palettes[frame.theme];
-    char data[40];
+    char data[40] = {0};
     if (view->picker_open) {
+        const bool calibration = view->picker_slot == MC_NO_PAGE;
         fitted_line(&frame, 30, 3, palette->accent, "Page picker");
-        snprintf(data, sizeof(data), "Page %02u%s", view->picker_slot,
-                 view->picker_slot == view->page_index ? " Current" : "");
-        fitted_line(&frame, 73, 2, palette->secondary, data);
+        if (!calibration) {
+            snprintf(data, sizeof(data), "Page %02u%s", view->picker_slot,
+                     view->picker_slot == view->page_index ? " Current" : "");
+            fitted_line(&frame, 73, 2, palette->secondary, data);
+        }
         fitted_line(&frame, 119, 5, view->picker_valid ? palette->text : palette->warning,
                     *view->picker_name ? view->picker_name : data);
         fitted_line(&frame, 178, 2, palette->accent, "Turn knob to browse");
-        fitted_line(&frame, 208, 2, palette->secondary, "Push to load  E cancel");
+        fitted_line(&frame, 208, 2, palette->secondary,
+                    calibration ? "Push to open  E cancel" : "Push to load  E cancel");
     } else if (view->tuner_active) {
         frame.tuner = true;
         frame.cents = view->cents;
@@ -202,10 +206,11 @@ void mc_display_view(const McView *view) {
                 snprintf(data, sizeof(data), "%03u", view->program + page->bank_offset);
             }
             fitted_line(&frame, 109, 9, palette->text, data);
-            fitted_line(&frame, 162, 2, palette->secondary, label);
+            fitted_line(&frame, 151, 2, palette->secondary, label);
         } else {
             fitted_line(&frame, 119, 9, palette->text, label);
         }
+        fitted_line(&frame, 167, 2, palette->secondary, view->midi_feedback);
         const char *track_verb = view->track_state == 2 ? "REC" : "PLAY";
         if (view->track_state && view->bpm) {
             snprintf(data, sizeof(data), "%u BPM / %s %u", view->bpm, track_verb, view->track);

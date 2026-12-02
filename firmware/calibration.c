@@ -5,13 +5,13 @@
 #include <stdio.h>
 #include <string.h>
 
-static uint16_t wait_control(uint16_t allowed) {
+static uint16_t wait_control(uint16_t allowed, void (*service)(void)) {
     enum { ENCODER_HELD = 1u << MC_KEYS, DEBOUNCE_MS = 25 };
     uint16_t previous = UINT16_MAX;
     uint32_t changed = 0;
     bool released = false;
     for (;;) {
-        mc_display_poll();
+        service();
         const uint32_t now = to_ms_since_boot(get_absolute_time());
         const uint16_t keys = mc_board_keys() | (mc_board_encoder_pressed() ? ENCODER_HELD : 0);
         if (keys != previous) {
@@ -25,7 +25,7 @@ static uint16_t wait_control(uint16_t allowed) {
     }
 }
 
-static bool capture(unsigned input, uint16_t *value) {
+static bool capture(unsigned input, uint16_t *value, void (*service)(void)) {
     enum { SAMPLES = 16, MAX_ADC_SPREAD = 48 };
     unsigned sum = 0, minimum = MC_EXPRESSION_ADC_MAX, maximum = 0;
     for (unsigned i = 0; i < SAMPLES; ++i) {
@@ -33,7 +33,7 @@ static bool capture(unsigned input, uint16_t *value) {
         sum += sample;
         if (sample < minimum) minimum = sample;
         if (sample > maximum) maximum = sample;
-        mc_display_poll();
+        service();
         sleep_ms(2);
     }
     if (maximum - minimum > MAX_ADC_SPREAD) return false;
@@ -49,7 +49,7 @@ static void show(unsigned input, const char *stage, const char *prompt, const ch
 
 /* The current calibration is used until both endpoints have been captured and saved. */
 static bool save(unsigned input, McExpressionCalibration replacement,
-                 McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]) {
+                 McExpressionCalibration calibration[MC_EXPRESSION_INPUTS], void (*service)(void)) {
     McExpressionCalibration next[MC_EXPRESSION_INPUTS];
     memcpy(next, calibration, sizeof(next));
     next[input] = replacement;
@@ -61,10 +61,11 @@ static bool save(unsigned input, McExpressionCalibration replacement,
             show(input, "SAVED", "Heel 0%  Toe 100%", "A MENU  E PLAY");
         else show(input, "RESET", "Using default range", "A MENU  E PLAY");
     }
-    return wait_control(MC_KEY_A | MC_KEY_E) == MC_KEY_E;
+    return wait_control(MC_KEY_A | MC_KEY_E, service) == MC_KEY_E;
 }
 
-static bool calibrate(unsigned input, McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]) {
+static bool calibrate(unsigned input, McExpressionCalibration calibration[MC_EXPRESSION_INPUTS],
+                      void (*service)(void)) {
     McExpressionCalibration next = {0};
     const bool can_reset = mc_expression_calibrated(calibration[input]);
     const uint16_t actions = MC_KEY_A | MC_KEY_E | (can_reset ? MC_KEY_B : 0);
@@ -72,38 +73,40 @@ static bool calibrate(unsigned input, McExpressionCalibration calibration[MC_EXP
     const char *prompt = "Set pedal to heel";
     for (;;) {
         show(input, "HEEL", prompt, heel_keys);
-        const uint16_t key = wait_control(actions);
+        const uint16_t key = wait_control(actions, service);
         if (key == MC_KEY_E) return false;
         if (key == MC_KEY_B) {
             show(input, "RESET", "Clear saved range", "A CONFIRM  E BACK");
-            if (wait_control(MC_KEY_A | MC_KEY_E) == MC_KEY_A) return save(input, next, calibration);
+            if (wait_control(MC_KEY_A | MC_KEY_E, service) == MC_KEY_A)
+                return save(input, next, calibration, service);
             prompt = "Set pedal to heel";
-        } else if (capture(input, &next.heel)) break;
+        } else if (capture(input, &next.heel, service)) break;
         else prompt = "Hold pedal still";
     }
 
     prompt = "Set pedal to toe";
     for (;;) {
         show(input, "TOE", prompt, "A CAPTURE  E BACK");
-        if (wait_control(MC_KEY_A | MC_KEY_E) == MC_KEY_E) return false;
-        if (!capture(input, &next.toe)) {
+        if (wait_control(MC_KEY_A | MC_KEY_E, service) == MC_KEY_E) return false;
+        if (!capture(input, &next.toe, service)) {
             prompt = "Hold pedal still";
             continue;
         }
-        if (mc_expression_calibrated(next)) return save(input, next, calibration);
+        if (mc_expression_calibrated(next)) return save(input, next, calibration, service);
         prompt = "Range too small";
     }
 }
 
-void mc_calibration_run(McExpressionCalibration calibration[MC_EXPRESSION_INPUTS], bool writable) {
+void mc_calibration_run(McExpressionCalibration calibration[MC_EXPRESSION_INPUTS], bool writable,
+                        void (*service)(void)) {
     if (!writable) {
         mc_display_calibration("Setup drive needed", "Hold 1 and E at boot", "E PLAY");
-        (void)wait_control(MC_KEY_E);
+        (void)wait_control(MC_KEY_E, service);
         return;
     }
     for (;;) {
         mc_display_calibration("Calibrate pedal", "1 EXP 1   2 EXP 2", "E PLAY");
-        const uint16_t key = wait_control(MC_KEY_1 | MC_KEY_2 | MC_KEY_E);
-        if (key == MC_KEY_E || calibrate(key == MC_KEY_2 ? 1u : 0u, calibration)) return;
+        const uint16_t key = wait_control(MC_KEY_1 | MC_KEY_2 | MC_KEY_E, service);
+        if (key == MC_KEY_E || calibrate(key == MC_KEY_2 ? 1u : 0u, calibration, service)) return;
     }
 }

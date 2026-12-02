@@ -18,11 +18,12 @@ typedef struct {
     unsigned track, track_state, bpm, battery_mv;
     uint32_t leds[MC_KEYS][3];
     char action[32], remote_name[32], tuner[12];
-    char picker_name[32];
+    char picker_name[32], midi_feedback[32];
     uint16_t held_keys;
     uint8_t expression_input, expression_value, picker_slot;
     int8_t cents;
     bool has_program, tuner_active, page_error, setup_missing, picker_open, picker_valid;
+    bool calibration_open;
 } McView;
 
 typedef struct {
@@ -67,8 +68,8 @@ typedef struct {
     uint16_t song_position;
     uint8_t song;
     int8_t selected[6];
-    uint32_t now, resume_at, tap_at, track_started;
-    bool dirty, delay_pending, tap_valid;
+    uint32_t now, resume_at, tap_at, track_started, midi_feedback_at;
+    bool dirty, delay_pending, tap_valid, command_midi;
     uint16_t jobs[MC_QUEUE];
     uint8_t read_job, write_job;
     uint8_t pending_page, page_slot;
@@ -85,6 +86,7 @@ void mc_controller_notify_page(const McController *mc, McPort port);
 void mc_controller_expression(McController *mc, unsigned index, unsigned value);
 void mc_controller_expression_lost(McController *mc, unsigned index);
 void mc_controller_encoder(McController *mc, int delta, bool pressed);
+void mc_controller_close_calibration(McController *mc, uint16_t keys, bool encoder_pressed);
 void mc_controller_battery(McController *mc, unsigned millivolts);
 
 #endif

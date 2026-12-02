@@ -85,10 +85,14 @@ uint16_t mc_board_keys(void) {
 
 bool mc_board_encoder_pressed(void) { return !gpio_get(ENCODER_PUSH); }
 
-void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]) {
+void mc_board_sync_encoder(void) {
     encoder_state = encoder_position();
     encoder_accumulator = 0;
     encoder_raw = encoder_stable = mc_board_encoder_pressed();
+}
+
+void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]) {
+    mc_board_sync_encoder();
     mc_expression_inputs_prepare(calibration);
 }
 
@@ -194,8 +198,8 @@ void mc_board_poll(McController *mc, uint32_t now) {
             tx_read = (tx_read + 1u) % sizeof(tx_data);
         }
     }
-    poll_encoder(mc, now);
-    mc_expression_inputs_poll(mc, now);
+    if (!mc->view.calibration_open) poll_encoder(mc, now);
+    if (!mc->view.calibration_open) mc_expression_inputs_poll(mc, now);
     if (now - last_battery >= 1000) {
         last_battery = now;
         const unsigned battery = read_voltage(BATTERY_ADC);
@@ -221,5 +225,5 @@ void mc_board_show(void *context, const McView *view) {
             }
         }
     }
-    mc_display_view(view);
+    if (!view->calibration_open) mc_display_view(view);
 }

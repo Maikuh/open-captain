@@ -4,7 +4,7 @@
 #include <string.h>
 
 enum { TRACK_IDLE, TRACK_PLAYING, TRACK_RECORDING };
-enum { DEBOUNCE_MS = 15, TAP_TIMEOUT_MS = 3000 };
+enum { DEBOUNCE_MS = 15, TAP_TIMEOUT_MS = 3000, MIDI_FEEDBACK_MS = 3000 };
 
 static int clamp(int value, int low, int high) {
     if (value < low) return low;
@@ -28,11 +28,18 @@ static void remember_recording(McController *mc, const uint8_t *bytes, unsigned 
     memcpy(row->bytes, bytes, length);
 }
 
+static void show_midi(McController *mc, const uint8_t *bytes, unsigned length) {
+    mc_midi_summary(mc->view.midi_feedback, sizeof(mc->view.midi_feedback), bytes, length);
+    mc->midi_feedback_at = mc->now;
+    mc->dirty = true;
+}
+
 static void out(McController *mc, const uint8_t *bytes, unsigned length) {
     if (!mc->platform.midi) return;
     mc->platform.midi(mc->platform.context, MC_USB, bytes, length);
     mc->platform.midi(mc->platform.context, MC_DIN, bytes, length);
     if (mc->view.page->wireless) mc->platform.midi(mc->platform.context, MC_RADIO, bytes, length);
+    if (mc->command_midi) show_midi(mc, bytes, length);
     remember_recording(mc, bytes, length);
 }
 
@@ -41,12 +48,20 @@ static void cc_out(McController *mc, unsigned channel, unsigned number, unsigned
     out(mc, bytes, sizeof(bytes));
 }
 
-void mc_controller_notify_page(const McController *mc, McPort port) {
-    if (!mc->view.page || !mc->platform.midi || (unsigned)port >= MC_PORTS) return;
+static bool page_load_message(const McController *mc, uint8_t bytes[3]) {
+    if (!mc->view.page || !mc->platform.midi) return false;
     const McPageLoadCc cc = mc->view.page->page_load_cc;
-    if (!cc.channel) return;
-    const uint8_t bytes[] = {(uint8_t)(0xb0u | (cc.channel - 1u)), cc.cc, cc.value};
-    mc->platform.midi(mc->platform.context, port, bytes, sizeof(bytes));
+    if (!cc.channel) return false;
+    bytes[0] = (uint8_t)(0xb0u | (cc.channel - 1u));
+    bytes[1] = cc.cc;
+    bytes[2] = cc.value;
+    return true;
+}
+
+void mc_controller_notify_page(const McController *mc, McPort port) {
+    uint8_t bytes[3];
+    if ((unsigned)port < MC_PORTS && page_load_message(mc, bytes))
+        mc->platform.midi(mc->platform.context, port, bytes, sizeof(bytes));
 }
 
 static void queue(McController *mc, unsigned command) {
@@ -91,6 +106,7 @@ static void action(McController *mc, unsigned index, McEvent event) {
     if (list->name) {
         snprintf(mc->view.action, sizeof(mc->view.action), "%s", page->payload + list->name);
     }
+    if (list->first || list->name) mc->view.midi_feedback[0] = 0;
     queue(mc, list->first);
     if (event == MC_UP || event == MC_LONG_UP) {
         state->step = (uint8_t)((state->step + 1u) % config->steps);
@@ -166,6 +182,11 @@ static void picker_preview(McController *mc, unsigned slot) {
     const McPage *page = mc->view.page;
     mc->view.picker_slot = (uint8_t)slot;
     mc->view.picker_valid = true;
+    if (slot == MC_NO_PAGE) {
+        snprintf(mc->view.picker_name, sizeof(mc->view.picker_name), "Calibrate expression");
+        mc->dirty = true;
+        return;
+    }
     if (slot != mc->view.page_index) {
         McPage *candidate = &mc->pages[mc->page_slot ^ 1u];
         mc->view.picker_valid = mc->platform.load_page &&
@@ -178,7 +199,7 @@ static void picker_preview(McController *mc, unsigned slot) {
 }
 
 static void picker_open(McController *mc) {
-    if (mc->view.picker_open) return;
+    if (mc->view.picker_open || mc->view.calibration_open) return;
     mc->view.picker_open = true;
     for (unsigned i = 0; i < MC_KEYS; ++i) mc->keys[i].eligible = false;
     picker_preview(mc, mc->view.page_index);
@@ -188,6 +209,19 @@ static void picker_close(McController *mc) {
     mc->view.picker_open = false;
     for (unsigned i = 0; i < MC_KEYS; ++i) mc->keys[i].eligible = false;
     mc->dirty = true;
+}
+
+static unsigned picker_step(const McController *mc, int delta) {
+    const int direction = delta > 0 ? 1 : -1;
+    int slot = mc->view.picker_slot == MC_NO_PAGE ? (int)MC_PAGES : mc->view.picker_slot;
+    for (;;) {
+        slot += direction;
+        if (slot < 0) slot = (int)MC_PAGES;
+        if (slot > (int)MC_PAGES) slot = 0;
+        if (slot == (int)MC_PAGES) return MC_NO_PAGE;
+        if ((unsigned)slot == mc->view.page_index || (mc->platform.has_page &&
+            mc->platform.has_page(mc->platform.context, (unsigned)slot))) return (unsigned)slot;
+    }
 }
 
 static void track_action(McController *mc, McValueOp op, unsigned value) {
@@ -383,7 +417,10 @@ static void jobs(McController *mc) {
     while (mc->read_job != mc->write_job && budget-- && !mc->delay_pending) {
         uint16_t *job = &mc->jobs[mc->read_job];
         const McCommand *command = &mc->view.page->commands[*job];
-        if (!command_run(mc, command)) break;
+        mc->command_midi = true;
+        const bool done = command_run(mc, command);
+        mc->command_midi = false;
+        if (!done) break;
         *job = command->next;
         if (!*job) mc->read_job = (uint8_t)((mc->read_job + 1u) % MC_QUEUE);
     }
@@ -392,8 +429,13 @@ static void jobs(McController *mc) {
         mc->pending_page = MC_NO_PAGE;
         if (choose_page(mc, target)) {
             if (mc->platform.remember_page) mc->platform.remember_page(mc->platform.context, target);
-            mc_controller_notify_page(mc, MC_USB);
-            mc_controller_notify_page(mc, mc->view.page->wireless ? MC_RADIO : MC_DIN);
+            uint8_t bytes[3];
+            if (page_load_message(mc, bytes)) {
+                const McPort port = mc->view.page->wireless ? MC_RADIO : MC_DIN;
+                mc->platform.midi(mc->platform.context, MC_USB, bytes, sizeof(bytes));
+                mc->platform.midi(mc->platform.context, port, bytes, sizeof(bytes));
+                show_midi(mc, bytes, sizeof(bytes));
+            }
         } else {
             mc->view.page_error = true;
             mc->dirty = true;
@@ -506,6 +548,21 @@ static void display(McController *mc) {
     mc->dirty = false;
 }
 
+static void sync_keys(McController *mc, uint16_t held) {
+    mc->view.held_keys = held;
+    for (unsigned i = 0; i < MC_KEYS; ++i) {
+        mc->keys[i].raw = mc->keys[i].stable = (held & (1u << i)) != 0;
+        mc->keys[i].eligible = mc->keys[i].held = false;
+    }
+}
+
+void mc_controller_close_calibration(McController *mc, uint16_t keys, bool encoder_pressed) {
+    sync_keys(mc, keys);
+    mc->encoder_pressed = encoder_pressed;
+    mc->view.calibration_open = false;
+    mc->dirty = true;
+}
+
 void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
                         uint16_t held, uint32_t now) {
     memset(mc, 0, sizeof(*mc));
@@ -530,10 +587,7 @@ void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
         memset(mc->last_exp, 255, sizeof(mc->last_exp));
     }
     mc->view.page_error = !requested_page_loaded;
-    mc->view.held_keys = held;
-    for (unsigned i = 0; i < MC_KEYS; ++i) {
-        mc->keys[i].raw = mc->keys[i].stable = (held & (1u << i)) != 0;
-    }
+    sync_keys(mc, held);
     mc->dirty = true;
 }
 
@@ -561,7 +615,11 @@ static void play_track(McController *mc) {
 
 void mc_controller_poll(McController *mc, uint16_t keys, uint32_t now) {
     mc->now = now;
-    scan(mc, keys);
+    if (mc->view.midi_feedback[0] && now - mc->midi_feedback_at >= MIDI_FEEDBACK_MS) {
+        mc->view.midi_feedback[0] = 0;
+        mc->dirty = true;
+    }
+    if (!mc->view.calibration_open) scan(mc, keys);
     play_track(mc);
     jobs(mc);
     if (mc->view.page->kemper_player && mc->platform.midi) {
@@ -659,7 +717,7 @@ void mc_controller_expression_lost(McController *mc, unsigned index) {
 }
 
 void mc_controller_expression(McController *mc, unsigned index, unsigned value) {
-    if (index >= 2 || value > 127) return;
+    if (index >= 2 || value > 127 || mc->view.calibration_open) return;
     if (mc->expression_position[index] != value) {
         mc->expression_position[index] = (uint8_t)value;
         mc->view.expression_input = (uint8_t)(index + 1u);
@@ -678,16 +736,13 @@ void mc_controller_expression(McController *mc, unsigned index, unsigned value) 
 void mc_controller_encoder(McController *mc, int delta, bool pressed) {
     const bool click = pressed && !mc->encoder_pressed;
     mc->encoder_pressed = pressed;
+    if (mc->view.calibration_open) return;
     if (mc->view.picker_open) {
-        if (delta) {
-            const McValueOp direction = delta > 0 ? MC_INC : MC_DEC;
-            const unsigned slot = mc_page_target(mc->view.picker_slot, direction, 0,
-                                                 mc->platform.has_page, mc->platform.context);
-            if (slot != MC_NO_PAGE) picker_preview(mc, slot);
-        }
+        if (delta) picker_preview(mc, picker_step(mc, delta));
         if (click && mc->view.picker_valid) {
             picker_close(mc);
-            if (mc->view.picker_slot != mc->view.page_index)
+            if (mc->view.picker_slot == MC_NO_PAGE) mc->view.calibration_open = true;
+            else if (mc->view.picker_slot != mc->view.page_index)
                 request_page(mc, MC_SET, mc->view.picker_slot);
         }
         return;

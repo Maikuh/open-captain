@@ -15,6 +15,15 @@ static bool calibration_requested(uint16_t keys, bool encoder_pressed) {
     return keys == MC_KEY_2 && encoder_pressed;
 }
 
+static void poll_performance(void) {
+    const uint32_t now = to_ms_since_boot(get_absolute_time());
+    mc_usb_poll(&controller);
+    mc_board_poll(&controller, now);
+    mc_controller_poll(&controller, mc_board_keys(), now);
+    mc_storage_poll(now);
+    mc_display_poll();
+}
+
 #if !CAPTAIN_RAM_TRIAL
 static void setup(bool configured, uint16_t boot_keys) {
     if (!configured && (boot_keys & MC_KEY_E)) {
@@ -97,7 +106,7 @@ int main(void) {
 #endif
     McExpressionCalibration calibration[MC_EXPRESSION_INPUTS];
     mc_storage_load_calibration(calibration);
-    if (calibrate) mc_calibration_run(calibration, configured);
+    if (calibrate) mc_calibration_run(calibration, configured, mc_display_poll);
     mc_board_prepare_play(calibration);
     mc_storage_init_pages();
     const unsigned page = mc_storage_recall_page();
@@ -116,12 +125,14 @@ int main(void) {
     mc_controller_notify_page(&controller, controller.view.page->wireless ? MC_RADIO : MC_DIN);
     mc_usb_init(false);
     for (;;) {
-        const uint32_t now = to_ms_since_boot(get_absolute_time());
-        mc_usb_poll(&controller);
-        mc_board_poll(&controller, now);
-        mc_controller_poll(&controller, mc_board_keys(), now);
-        mc_storage_poll(now);
-        mc_display_poll();
+        poll_performance();
+        if (controller.view.calibration_open) {
+            mc_expression_inputs_suspend();
+            mc_calibration_run(calibration, configured, poll_performance);
+            mc_expression_inputs_resume(&controller, calibration);
+            mc_board_sync_encoder();
+            mc_controller_close_calibration(&controller, mc_board_keys(), mc_board_encoder_pressed());
+        }
         tight_loop_contents();
     }
 }

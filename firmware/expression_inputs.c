@@ -19,6 +19,7 @@ typedef struct {
     uint32_t phase_at, last_sample, recovery_at;
     uint16_t before_probe;
     ExpressionPhase phase;
+    bool recheck;
 } ExpressionInput;
 
 static const uint8_t expression_pins[MC_EXPRESSION_INPUTS] = {27, 28};
@@ -39,6 +40,25 @@ void mc_expression_inputs_prepare(const McExpressionCalibration calibration[MC_E
     for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
         inputs[i].calibration = calibration[i];
         gpio_disable_pulls(expression_pins[i]);
+    }
+}
+
+void mc_expression_inputs_suspend(void) {
+    for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
+        gpio_disable_pulls(expression_pins[i]);
+        inputs[i].phase = TRACK;
+        inputs[i].recheck = true;
+    }
+}
+
+void mc_expression_inputs_resume(McController *mc,
+                                 const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]) {
+    for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
+        ExpressionInput *input = &inputs[i];
+        if (input->calibration.heel == calibration[i].heel && input->calibration.toe == calibration[i].toe)
+            continue;
+        *input = (ExpressionInput){.calibration = calibration[i]};
+        mc_controller_expression_lost(mc, i);
     }
 }
 
@@ -68,8 +88,8 @@ static void poll_input(McController *mc, unsigned index, uint32_t now) {
     if (input->phase == TRACK) {
         const ExpressionPhase other_phase = inputs[index ^ 1u].phase;
         const bool other_biased = other_phase != TRACK && other_phase != UNBIASED;
-        if (other_biased || (input->presence.present && age < TRACK_MS)) {
-            if (input->presence.present) track(mc, index, now, input);
+        if (other_biased || (input->presence.present && !input->recheck && age < TRACK_MS)) {
+            if (input->presence.present && !input->recheck) track(mc, index, now, input);
             return;
         }
     }
@@ -108,6 +128,7 @@ static void poll_input(McController *mc, unsigned index, uint32_t now) {
                 input->filter = (McExpressionFilter){0};
                 mc_controller_expression_lost(mc, index);
             }
+            input->recheck = false;
             input->recovery_at = now;
             input->phase = UNBIASED;
             break;
