@@ -1,0 +1,72 @@
+"use strict";
+
+const midiSwitches = "12345ABCDE";
+
+function hexBytes(bytes) {
+  return Array.from(bytes, (byte) => byte.toString(16).toUpperCase().padStart(2, "0")).join(" ");
+}
+
+function readSysEx(text) {
+  const tokens = text.trim().split(/[\s,]+/);
+  if (tokens.some((token) => !/^(?:0x)?[0-9a-f]{2}$/i.test(token))) {
+    throw new Error("Use two hex digits per byte, separated by spaces.");
+  }
+  const bytes = tokens.map((token) => Number.parseInt(token, 16));
+  if (bytes.length < 3 || bytes[0] !== 0xf0 || bytes.at(-1) !== 0xf7) {
+    throw new Error("Enter one SysEx message beginning with F0 and ending with F7.");
+  }
+  if (bytes.length > 64) throw new Error("Open Captain accepts up to 64 bytes per SysEx message.");
+  if (bytes.slice(1, -1).some((byte) => byte > 0x7f)) {
+    throw new Error("Use data bytes 00–7F between F0 and F7.");
+  }
+  return bytes;
+}
+
+function channelMessage(kind, channel, number, value) {
+  const inRange = (number, min, max) => Number.isInteger(number) && number >= min && number <= max;
+  if (!inRange(channel, 1, 16)) throw new Error("Enter a MIDI channel from 1 to 16.");
+  if (!inRange(number, 0, 127)) throw new Error("Enter a CC or program number from 0 to 127.");
+  const index = channel - 1;
+  if (kind === "pc") return [0xc0 | index, number];
+  if (kind === "cc" && inRange(value, 0, 127)) return [0xb0 | index, number, value];
+  throw new Error("Enter a CC value from 0 to 127.");
+}
+
+function ledTestMessage(switchName, color) {
+  const switchNumber = switchName.length === 1 ? midiSwitches.indexOf(switchName) + 1 : 0;
+  if (!switchNumber || !/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Choose a switch and a valid RGB color.");
+  const rgb = color.slice(1).match(/../g).map((part) => Number.parseInt(part, 16) >> 1);
+  return [0xf0, 0x00, 0x04, 0x10, switchNumber, ...rgb, ...rgb, ...rgb, 0xf7];
+}
+
+function describeMidi(bytes) {
+  const [status, first, second, third] = bytes.subarray(0, 4);
+  if (status === 0xf0) {
+    const label = "SysEx · " + bytes.length + " bytes";
+    if (first === 0 && second === 0x04 && third === 0x10) {
+      const key = bytes.length === 15 ? midiSwitches[bytes[4] - 1] : "";
+      return label + (key ? " · LED feedback for switch " + key : " · PaintAudio");
+    }
+    const identification = bytes.subarray(1, Math.min(bytes.length - 1, first === 0 ? 4 : 2));
+    return label + (identification.length ? " · ID " + hexBytes(identification) : "");
+  }
+  if (status >= 0xf0) {
+    const system = {
+      0xf1: "MIDI time code quarter frame", 0xf2: "Song position " + (first | second << 7),
+      0xf3: "Song select " + first, 0xf6: "Tune request", 0xf8: "Timing clock",
+      0xfa: "Start", 0xfb: "Continue", 0xfc: "Stop", 0xfe: "Active sensing", 0xff: "System reset",
+    };
+    return system[status] ?? "System message";
+  }
+  const channel = " · Ch " + ((status & 0x0f) + 1);
+  switch (status & 0xf0) {
+    case 0x80: return "Note Off " + first + " · velocity " + second + channel;
+    case 0x90: return (second ? "Note On " : "Note Off ") + first + " · velocity " + second + channel;
+    case 0xa0: return "Poly pressure " + first + " · value " + second + channel;
+    case 0xb0: return "CC " + first + " · value " + second + channel;
+    case 0xc0: return "Program Change " + first + channel;
+    case 0xd0: return "Channel pressure " + first + channel;
+    case 0xe0: return "Pitch bend " + ((first | second << 7) - 8192) + channel;
+    default: return "MIDI data";
+  }
+}

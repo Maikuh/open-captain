@@ -1,0 +1,40 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { runInNewContext } = require("node:vm");
+
+const script = readFileSync(join(__dirname, "../editor/midi-messages.js"), "utf8");
+const messages = runInNewContext(script + "\n({ channelMessage, readSysEx, ledTestMessage, describeMidi, hexBytes });");
+const assertBytes = (actual, expected) => assert.deepEqual(Array.from(actual), expected);
+
+assertBytes(messages.channelMessage("cc", 1, 80, 127), [0xb0, 80, 127]);
+assertBytes(messages.channelMessage("pc", 16, 127), [0xcf, 127]);
+assert.throws(() => messages.channelMessage("cc", 0, 80, 127), /channel/);
+assert.throws(() => messages.channelMessage("cc", 16, 128, 127), /number/);
+assert.throws(() => messages.channelMessage("cc", 16, 80, 1.5), /value/);
+
+assertBytes(messages.readSysEx("0xf0, 7e 7F\n06 01 F7"), [0xf0, 0x7e, 0x7f, 0x06, 0x01, 0xf7]);
+assert.equal(messages.readSysEx("F0 " + "7F ".repeat(62) + "F7").length, 64);
+assert.throws(() => messages.readSysEx("F0 " + "7F ".repeat(63) + "F7"), /64 bytes/);
+assert.throws(() => messages.readSysEx("F0 80 F7"), /00–7F/);
+assert.throws(() => messages.readSysEx("F0 7F F7 F0 7F F7"), /00–7F/);
+assert.throws(() => messages.readSysEx("F0 7F"), /ending with F7/);
+assert.throws(() => messages.readSysEx("F0 FF7 F7"), /two hex digits/);
+
+const amber = messages.ledTestMessage("E", "#ffa001");
+assertBytes(amber, [0xf0, 0, 4, 16, 10, 127, 80, 0, 127, 80, 0, 127, 80, 0, 0xf7]);
+assert.equal(messages.ledTestMessage("A", "#000000")[4], 6);
+assert.throws(() => messages.ledTestMessage("0", "#ffffff"), /switch/);
+assert.throws(() => messages.ledTestMessage("E", "#ffff"), /color/);
+
+const describe = (...bytes) => messages.describeMidi(Uint8Array.from(bytes));
+assert.equal(describe(0xb0, 80, 127), "CC 80 · value 127 · Ch 1");
+assert.equal(describe(0xcf, 5), "Program Change 5 · Ch 16");
+assert.equal(describe(0x90, 60, 127), "Note On 60 · velocity 127 · Ch 1");
+assert.equal(describe(0x92, 60, 0), "Note Off 60 · velocity 0 · Ch 3");
+assert.equal(describe(0xe0, 0, 64), "Pitch bend 0 · Ch 1");
+assert.equal(describe(0xf8), "Timing clock");
+assert.equal(describe(...amber), "SysEx · 15 bytes · LED feedback for switch E");
+assert.equal(describe(0xf0, 0x7e, 0x7f, 6, 1, 0xf7), "SysEx · 6 bytes · ID 7E");
+assert.equal(messages.hexBytes([0xf0, 0, 4, 0x10]), "F0 00 04 10");
+console.log("MIDI monitor encoding and decoding checks passed.");

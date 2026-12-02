@@ -69,3 +69,12 @@ short_dw1 = [SysEx][0x7E][0x7F][0x06][0x01][END]
 ```
 
 That assignment sends the universal Identity Request `F0 7E 7F 06 01 F7`. The [MIDI feedback example](../examples/midi-feedback/page0.txt) has the request on **1** and a CC test on **2**. With thru enabled, a DIN device's reply can reach the host over USB. [MIDI Association Universal SysEx table](https://midi.org/midi-1-0-universal-system-exclusive-messages)
+
+### USB MIDI monitor
+
+1. Boot the pedal into SuperMode and connect it over USB. Open [MIDI monitor](../editor/midi-monitor.html) from the preset editor or directly in desktop Chrome or Edge. The tool runs locally. [Web MIDI permissions in Chrome](https://developer.chrome.com/blog/web-midi-permission-prompt)
+2. Click **Connect MIDI** and grant browser permission. Select the pedal under **Listen from**, then press a switch. Activity shows the message, raw hex and a timestamp relative to when you opened the tab. If available, port changes appear as connected and disconnected events. USB Setup exposes the drive. Use SuperMode for USB MIDI.
+3. To test feedback, check **Include SysEx** before connecting or reconnect. Select the pedal under **Send to**, choose **Switch LED test**, select a switch and color, then click **Send**. The active preset needs `externalmidicontrol = [on]`. The message works independently of the preset's external-control channel.
+4. For manual messages, choose **Control Change** or **Program Change** with a channel from 1–16 and wire values from 0–127. **SysEx (hex)** sends one complete message, including `F0` and `F7`, up to 64 bytes. For example, use `F0 7E 7F 06 01 F7` to send an Identity Request to a device that supports it.
+
+**Pause input** keeps the current log while you inspect it. Clock and active sensing are hidden by default. Incoming messages longer than 256 bytes show the first 256 bytes and the length of the remainder.

@@ -42,6 +42,8 @@ Configuration labels follow the footswitch positions, with `1` through `5` acros
 
 Open the [offline preset editor](editor/index.html) in a browser to manage multiple pages, edit switch assignments, check firmware syntax and page navigation, and export a setup ZIP. See the [SuperMode guide](docs/supermode.md) for the editor workflow, tap tempo, expression mapping, and bidirectional MIDI and SysEx.
 
+The [MIDI monitor](editor/midi-monitor.html) shows USB MIDI traffic and port changes. It can send CC, Program Change, raw SysEx, and an RGB feedback test.
+
 Copy the [Kemper Player example](examples/kemper-player/page0.txt) to a free `supersetup/pageN.txt` slot. The `kemper_player = [on]` setting enables bidirectional Player feedback for that page. The example maps keys **1–5** to five slots, **A/B** to banks, **C/E** to effects, and **D** to tap tempo or tuner. It uses MIDI channel 1. Both MIDI directions are needed for rig names, effect state and tuner feedback.
 
 External MIDI control uses CCs 1–10 for gestures, 16–19 for Time Engine, 20 for direct page selection, and 21–30 for cycle steps. CCs are filtered on `externalmidicontrolch`. The PaintAudio RGB SysEx message is channel-less. For example, this sends amber to the three LEDs under E.

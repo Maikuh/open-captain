@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIDI Monitor · Open Captain</title>
+  <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="midi-monitor.css">
+  <script defer src="midi-messages.js"></script>
+  <script defer src="midi-monitor.js"></script>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="toolbar-inner">
+      <span class="brand">Open Captain</span>
+      <a href="index.html">Preset editor</a>
+    </div>
+  </header>
+  <main class="monitor">
+    <div class="intro">
+      <h1>MIDI monitor</h1>
+      <p>Watch USB MIDI from your pedal and send feedback to it.</p>
+    </div>
+
+    <section class="midi-connection" aria-labelledby="connection-title">
+      <div class="section-heading">
+        <h2 id="connection-title">Connection</h2>
+        <div class="midi-actions">
+          <label class="midi-check"><input type="checkbox" id="midi-sysex"> Include SysEx</label>
+          <button type="button" id="midi-connect" class="primary">Connect MIDI</button>
+          <button type="button" id="midi-disconnect" hidden>Disconnect</button>
+        </div>
+      </div>
+      <p id="midi-status" role="status">Connect MIDI to list your ports.</p>
+      <div class="form-grid midi-ports">
+        <div>
+          <label for="midi-input">Listen from</label>
+          <select id="midi-input" disabled><option value="">Select an input</option></select>
+        </div>
+        <div>
+          <label for="midi-output">Send to</label>
+          <select id="midi-output" disabled><option value="">Select an output</option></select>
+        </div>
+      </div>
+    </section>
+
+    <div class="monitor-grid">
+      <section class="midi-activity" aria-labelledby="activity-title">
+        <div class="section-heading">
+          <h2 id="activity-title">Activity</h2>
+          <div class="midi-actions">
+            <button type="button" id="midi-pause" aria-pressed="false">Pause input</button>
+            <button type="button" id="midi-clear">Clear</button>
+          </div>
+        </div>
+        <label class="midi-check hint"><input type="checkbox" id="midi-clock"> Show clock and active sensing</label>
+        <div id="midi-scroll" class="midi-scroll" tabindex="0" role="region" aria-label="MIDI activity log">
+          <p id="midi-empty">Select an input and press a footswitch to begin.</p>
+          <ol id="midi-log" role="list"></ol>
+        </div>
+        <p class="hint">Time is measured from when this tab opened. The log keeps the latest 250 events.</p>
+      </section>
+
+      <section class="midi-composer" aria-labelledby="send-title">
+        <h2 id="send-title">Send a message</h2>
+        <form id="midi-send" autocomplete="off">
+          <label for="midi-kind">Message</label>
+          <select id="midi-kind" name="kind">
+            <option value="cc">Control Change</option>
+            <option value="pc">Program Change</option>
+            <option value="sysex">SysEx (hex)</option>
+            <option value="led">Switch LED test</option>
+          </select>
+          <fieldset id="midi-channel-fields" class="form-grid">
+            <legend class="visually-hidden">Channel message</legend>
+            <label>Channel
+              <input id="midi-channel" name="channel" type="number" min="1" max="16" value="1" required>
+            </label>
+            <label><span id="midi-number-label">CC number</span>
+              <input id="midi-number" name="number" type="number" min="0" max="127" value="80" required>
+            </label>
+            <label id="midi-value-field">CC value
+              <input id="midi-value" name="value" type="number" min="0" max="127" value="127" required>
+            </label>
+          </fieldset>
+          <fieldset id="midi-sysex-fields" hidden disabled>
+            <legend class="visually-hidden">System Exclusive message</legend>
+            <label>Hex bytes
+              <textarea id="midi-hex" name="hex" rows="3" maxlength="512" spellcheck="false"
+                placeholder="F0 7E 7F 06 01 F7" aria-describedby="midi-hex-help" required></textarea>
+            </label>
+            <p id="midi-hex-help" class="hint">Enter one complete message including F0 and F7, up to 64 bytes.</p>
+          </fieldset>
+          <fieldset id="midi-led-fields" hidden disabled>
+            <legend class="visually-hidden">Switch LED settings</legend>
+            <div class="form-grid">
+              <div>
+                <label for="midi-switch">Footswitch</label>
+                <select id="midi-switch" name="switch">
+                  <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+                  <option>A</option><option>B</option><option>C</option><option>D</option><option>E</option>
+                </select>
+              </div>
+              <label>Ring color
+                <input id="midi-color" name="color" type="color" value="#ffa000">
+              </label>
+            </div>
+            <p class="hint">Enable external control on the pedal’s active page. The color applies to all three LEDs under the selected switch.</p>
+          </fieldset>
+          <button id="midi-send-button" type="submit" class="primary" disabled>Send</button>
+          <p id="midi-send-help" class="hint">Select a MIDI output to send.</p>
+          <p id="midi-send-status" role="status"></p>
+        </form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
