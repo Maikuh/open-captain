@@ -1,6 +1,7 @@
 #include "hardware.h"
 #include "pixels.pio.h"
 
+#include "captain/charge.h"
 #include "hardware/adc.h"
 #include "hardware/clocks.h"
 #include "hardware/gpio.h"
@@ -14,6 +15,12 @@ enum { MIDI_TX = 16, MIDI_RX = 17, PIXELS = 7, ENCODER_PUSH = 0, ENCODER_A = 2, 
 enum { MIDI_ROUTE = 4, RADIO_MODE = 5, CHARGER_ENABLE = 6, SUPPLY_ADC = 26, BATTERY_ADC = 29 };
 enum { MIDI_BAUD = 31250, RADIO_CONFIG_BAUD = 9600 };
 enum { ENCODER_EDGES_PER_DETENT = 2 };
+#if CAPTAIN_ENABLE_CHARGE
+enum { POWER_POLL_MS = 500 };
+static McCharge charge;
+#else
+enum { POWER_POLL_MS = 1000 };
+#endif
 #if !CAPTAIN_RAM_TRIAL
 typedef enum { WIRED, RADIO_SETTLE, RADIO_SEND, RADIO_RESTART, RADIO_READY } RadioState;
 static RadioState radio;
@@ -183,9 +190,32 @@ static bool radio_task(const McView *view, uint32_t now) {
 
 #endif
 
-static unsigned read_voltage(unsigned gpio) {
+static uint16_t read_voltage(unsigned gpio) {
     adc_select_input(gpio - 26u);
+    (void)adc_read(); /* Discard the first conversion after switching the mux. */
     return ((unsigned)adc_read() * 9900u + 2048u) / 4096u;
+}
+
+static void poll_power(McController *mc, uint32_t now) {
+    bool charging = false;
+#if CAPTAIN_ENABLE_CHARGE
+    const bool requested = mc->view.page->battery_charge && !mc->view.setup_requested &&
+                           !mc->view.calibration_open;
+    if (!requested && charge.enabled) {
+        gpio_put(CHARGER_ENABLE, false);
+        charge.enabled = false;
+        mc_controller_battery(mc, mc->view.battery_mv, false);
+    }
+#endif
+    if (now - last_battery < POWER_POLL_MS) return;
+    last_battery = now;
+    const uint16_t battery = read_voltage(BATTERY_ADC);
+#if CAPTAIN_ENABLE_CHARGE
+    charging = mc_charge_update(&charge, requested, read_voltage(SUPPLY_ADC), battery);
+    gpio_put(CHARGER_ENABLE, charging);
+#endif
+    const unsigned displayed = battery >= 1900 && battery <= 3500 ? (battery + 25u) / 50u * 50u : 0;
+    mc_controller_battery(mc, displayed, charging);
 }
 
 static void poll_encoder(McController *mc, uint32_t now) {
@@ -223,16 +253,7 @@ void mc_board_poll(McController *mc, uint32_t now) {
     }
     if (!mc->view.calibration_open) poll_encoder(mc, now);
     if (!mc->view.calibration_open) mc_expression_inputs_poll(mc, now);
-    if (now - last_battery >= 1000) {
-        last_battery = now;
-        const unsigned battery = read_voltage(BATTERY_ADC);
-        mc_controller_battery(mc, battery >= 1900 && battery <= 3500 ? (battery + 25u) / 50u * 50u : 0);
-#if CAPTAIN_ENABLE_CHARGE
-        const unsigned supply = read_voltage(SUPPLY_ADC);
-        const unsigned cutoff = gpio_get(CHARGER_ENABLE) ? 3050u : 2800u;
-        gpio_put(CHARGER_ENABLE, mc->view.page->battery_charge && supply > 4000 && battery >= 1900 && battery < cutoff);
-#endif
-    }
+    poll_power(mc, now);
 }
 
 static void show_leds(const uint32_t colors[MC_KEYS][3]) {
@@ -256,6 +277,7 @@ void mc_board_enter_setup(void) {
     mc_expression_inputs_suspend();
 #if CAPTAIN_ENABLE_CHARGE
     gpio_put(CHARGER_ENABLE, false);
+    charge = (McCharge){0};
 #endif
 }
 

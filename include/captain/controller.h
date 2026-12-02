@@ -48,7 +48,7 @@ typedef struct {
     unsigned setting_choice;
     bool has_program, tuner_active, page_error, setup_missing, picker_open, picker_valid;
     bool menu_open, calibration_open, setup_requested, setup_sync_failed;
-    bool setting_open, setting_save_failed, radio_available;
+    bool setting_open, setting_save_failed, radio_available, charging;
 } McView;
 
 unsigned mc_view_menu_count(const McView *view);
@@ -120,6 +120,6 @@ void mc_controller_expression(McController *mc, unsigned index, unsigned value);
 void mc_controller_expression_lost(McController *mc, unsigned index);
 void mc_controller_encoder(McController *mc, int delta, bool pressed);
 void mc_controller_close_calibration(McController *mc, uint16_t keys, bool encoder_pressed);
-void mc_controller_battery(McController *mc, unsigned millivolts);
+void mc_controller_battery(McController *mc, unsigned millivolts, bool charging);
 
 #endif

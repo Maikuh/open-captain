@@ -43,7 +43,20 @@ Static analysis of the stock image found two battery routines at `0x10009468` an
 | Low | Can go high when the page enables charging, supply sense is at least 4.0 V, and battery sense is at least 1.90 V and below 2.80 V. A drop greater than 0.20 V from the prior sample skips that check. |
 | High | The active branch writes GP6 low above 3.05 V battery sense. This branch reads only battery sense for the cutoff. |
 
-These are software comparisons on estimated voltages. Confirm the readings, enable polarity, actual charge current, and hardware termination on the target revision before testing charging in Open Captain. The default images initialize GP6 low. The experimental CMake option is a prototype and has no hardware validation.
+These are software comparisons on estimated voltages. The voltage indicator reports the sense reading, which can also appear with an empty bay under external power.
+
+### Charging trial
+
+Use the [standard flash build flags](../README.md#build) with `-B build-charging -DCAPTAIN_ENABLE_CHARGE=ON`. The output is `build-charging/firmware/open_captain_charge_trial.uf2`. Charging is off in the default flash and RAM builds.
+
+The trial uses stock's per-page `battery_charge` switch, start window, sudden-drop check, and upper cutoff. It also deasserts the output when supply sense drops below 4.0 V, battery sense drops below 1.90 V, the page turns charging off, or the pedal enters USB Setup or expression calibration.
+
+1. Keep a setup backup. With the pedal powered off, fit a matching pair of rechargeable NiMH AA cells. Use the same external power source that worked with stock on this unit.
+2. Enter [BOOTSEL](recovery.md#enter-bootsel-from-open-captain) and copy `open_captain_charge_trial.uf2` to `RPI-RP2`.
+3. In USB Setup, copy the [Charge test preset](../examples/charging/page0.txt) to a free `OPENCP/supersetup/pageN.txt` slot. Eject the drive and hold **E**. Use **Page Picker** to open **Charge test**.
+4. Watch for **CHG** in the upper left. It reports that the firmware has enabled GP6. The battery estimate needs to be in the stock start window for charging to begin. Switch to a preset with `battery_charge = [off]` and verify that **CHG** clears. Leave that preset selected when finishing the test.
+
+The controller tests check the voltage boundaries, sudden-drop behavior, cutoff, and stopping when power or permission is lost. Checking charge current requires a separate electrical measurement.
 
 ## Verify locally
 
@@ -56,6 +69,18 @@ picotool info -a build-rp2040/firmware/open_captain.uf2
 ```
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+
+## Verified 0.2.20 images
+
+The three images passed the Pico SDK 2.2.0 cross-build. Both flash images end before the setup volume. The RAM image only targets SRAM and has no linked flash erase or program functions. Only the charging trial links the charging policy.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x2001b8ff`, 441 blocks | `609ba56580b05a19a6a01e9d13255f77e03a40c3a667f32e809cda2cfb0221df` |
+| `open_captain.uf2` | `0x10000000–0x1001c4ff`, 453 blocks | `b259c4f96e76cf77adea9cf698bb0dbaa417140f85a0af79eb5233395fef77d2` |
+| `open_captain_charge_trial.uf2` | `0x10000000–0x1001c5ff`, 454 blocks | `1886eea79b2140c556f09f731a0ee1c823405e1130283e7e51768e3c7ee87009` |
+
+Host tests passed with and without AddressSanitizer and UndefinedBehaviorSanitizer. A GPIO and ADC simulation verified charging opt-in and shutoff, including with the build option disabled. A display simulation checked the charge badge alongside RF and the battery estimate. Charging on hardware remains to be checked.
 
 ## Verified 0.2.19 images
 

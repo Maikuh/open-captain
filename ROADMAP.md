@@ -29,11 +29,10 @@ The owner reported the 0.2.18 wireless trial working on Gold with a MIDI Mate ru
 
 ## Battery charging
 
-The [stock charging trace](docs/compatibility.md#charging-investigation) identifies the GP26 and GP29 sense inputs, the GP6 enable output, and the stock thresholds. Open Captain's default builds keep the output low.
+The [stock charging trace](docs/compatibility.md#charging-investigation) identifies the GP26 and GP29 sense inputs, the GP6 enable output, and the stock thresholds. The [0.2.20 charging trial](docs/compatibility.md#charging-trial) uses the stock start and cutoff thresholds and per-preset opt-in. The default builds keep the output low.
 
-1. On Gold, verify the sense readings with the battery bay empty on USB and on DC. Compare battery sense with a multimeter and a known pair of NiMH cells while charging is off. Confirm whether the empty bay can resemble a fitted pack.
-2. Identify the on-board charger and confirm its current limit and termination. On an instrumented bench, verify what happens when external power is removed, a cell is removed, or the operating mode changes.
-3. Once the hardware behavior is known, add explicit charging opt-in and test cutoff, loss of supply, invalid readings, and return to the off state. Verify charging separately on each applicable PCB revision.
+1. On Gold, check the **CHG** indication on the charging test preset using a matching pair of NiMH cells and a power source that worked with stock. Check that the indicator clears when selecting a preset with charging off.
+2. Compare cutoff and power-source transitions with stock. Confirm charge current and hardware termination on each applicable PCB revision before promoting charging to the default build.
 
 ## Later
 

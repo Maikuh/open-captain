@@ -1,6 +1,6 @@
 # Open Captain
 
-Open Captain is independent, MIT-licensed C firmware for the ten-switch PaintAudio MIDI Captain. Version 0.2.19 focuses on **SuperMode**, with an English display, a USB setup drive, wired and USB MIDI with clock send and receive, USB HID, 30 RGB LEDs, two calibratable expression inputs, and the encoder. Kemper Profiler Player support can be enabled on an individual SuperMode preset.
+Open Captain is independent, MIT-licensed C firmware for the ten-switch PaintAudio MIDI Captain. Version 0.2.20 focuses on **SuperMode**, with an English display, a USB setup drive, wired and USB MIDI with clock send and receive, USB HID, 30 RGB LEDs, two calibratable expression inputs, and the encoder. Kemper Profiler Player support can be enabled on an individual SuperMode preset.
 
 Start with the [RAM trial and recovery guide](docs/recovery.md) to try the display and USB drive without replacing stock firmware. See the [roadmap](ROADMAP.md) for hardware checks and deferred features.
 
@@ -22,6 +22,8 @@ cmake --build build-rp2040
 The persistent image is `build-rp2040/firmware/open_captain.uf2`. To build the RAM trial, use the same flags with `-B build-ram -DCAPTAIN_RAM_TRIAL=ON`. Its output is `build-ram/firmware/open_captain_ram_trial.uf2`. If the compiler is outside your PATH, pass its installation directory in `PICO_TOOLCHAIN_PATH`. For private USB testing the build defaults to VID/PID `1209:0001`. Use an assigned pair via `CAPTAIN_USB_VID` and `CAPTAIN_USB_PID` before distributing binaries. [Pico SDK](https://github.com/raspberrypi/pico-sdk/tree/2.2.0) · [pid.codes test PID](https://pid.codes/1209/0001/)
 
 Gold, Blue, and STD use the same persistent UF2. Every boot starts with wired DIN MIDI. On Gold or Blue, choose **Menu → Wireless MIDI → On** to use the built-in radio for the session. Keep it **Off** on STD. Follow the [wireless MIDI guide](docs/gold-radio.md) to check pairing and both directions with a stock MIDI Mate.
+
+The default flash and RAM builds keep battery charging off. See the [NiMH charging trial](docs/compatibility.md#charging-trial) for the separate test build and the SuperMode preset that opts in.
 
 Host tests and the configuration checker run without an embedded toolchain.
 

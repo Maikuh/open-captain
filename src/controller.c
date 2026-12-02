@@ -924,8 +924,9 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
     }
 }
 
-void mc_controller_battery(McController *mc, unsigned millivolts) {
-    if (mc->view.battery_mv == millivolts) return;
+void mc_controller_battery(McController *mc, unsigned millivolts, bool charging) {
+    if (mc->view.charging != charging ||
+        (mc->view.page->display_battery && mc->view.battery_mv != millivolts)) mc->dirty = true;
     mc->view.battery_mv = millivolts;
-    if (mc->view.page->display_battery) mc->dirty = true;
+    mc->view.charging = charging;
 }

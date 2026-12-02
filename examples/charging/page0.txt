@@ -1,0 +1,4 @@
+[GlobalSetup]
+page_name = [Charge test]
+battery_charge = [on]
+display_battery = [on]

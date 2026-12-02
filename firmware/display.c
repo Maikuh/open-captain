@@ -253,6 +253,10 @@ void mc_display_view(const McView *view) {
         line(&frame, 185, 2, palette->text, data);
     } else {
         frame.held_keys = view->held_keys;
+        if (view->charging) {
+            line(&frame, 3, 2, palette->accent, "CHG");
+            frame.lines[frame.count - 1].x = 16;
+        }
         if (view->settings.wireless) {
             line(&frame, 3, 2, palette->accent, "RF");
             frame.lines[frame.count - 1].x = WIDTH - 38u;

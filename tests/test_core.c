@@ -1,3 +1,4 @@
+#include "captain/charge.h"
 #include "captain/controller.h"
 #include "captain/expression.h"
 
@@ -1017,7 +1018,27 @@ static void test_track_clock_start(void) {
     assert(fixture.midi_count == 2 && fixture.midi[1][2] == 99);
 }
 
+static void test_charge_control(void) {
+    McCharge charge = {0};
+    assert(!mc_charge_update(&charge, false, 5000, 2500));
+    assert(!mc_charge_update(&charge, true, 3999, 2500));
+    assert(!mc_charge_update(&charge, true, 4000, 2800));
+    assert(!mc_charge_update(&charge, true, 4000, 2599)); /* Drop of 201 mV. */
+    assert(mc_charge_update(&charge, true, 4000, 2599));
+    assert(mc_charge_update(&charge, true, 4000, 3050));
+    assert(!mc_charge_update(&charge, true, 4000, 3051));
+    assert(!mc_charge_update(&charge, true, 4000, 2800));
+    assert(mc_charge_update(&charge, true, 4000, 2799));
+    assert(!mc_charge_update(&charge, true, 3999, 2700));
+    assert(mc_charge_update(&charge, true, 4000, 2500)); /* Drop of 200 mV. */
+    assert(!mc_charge_update(&charge, false, 5000, 2500));
+    assert(mc_charge_update(&charge, true, 5000, 2500));
+    assert(!mc_charge_update(&charge, true, 5000, 1899));
+    assert(mc_charge_update(&charge, true, 5000, 1900));
+}
+
 int main(void) {
+    test_charge_control();
     test_gestures();
     test_remote_and_page();
     test_values_and_track();
