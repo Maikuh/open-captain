@@ -10,12 +10,9 @@ The Gold has been tested with a live rig. See the [compatibility report](docs/co
 
 ## Installation
 
-1. Download `open_captain.uf2` from this repository’s **Releases** page.
-2. Back up the pedal’s configuration. If you’re switching from stock FW5, keep the matching PaintAudio UF2 and a copy of the entire stock configuration drive. If you’re updating Open Captain, back up `OPENCP`.
-3. Open the `RPI-RP2` boot drive. From stock FW5, follow PaintAudio’s HTML updater instructions for the ten-switch model. From Open Captain, power the pedal fully off, then hold **footswitch 1 + rotary knob press** while powering it on.
-4. Copy `open_captain.uf2` to `RPI-RP2`. Let the pedal reboot with the controls released.
+Back up the pedal's configuration and keep a copy of the factory UF2 before installing. Download `open_captain.uf2` from **Releases**, then follow the [installation guide](docs/getting-started.md) for the bootloader steps and your first preset.
 
-If the first boot reports **Setup drive unavailable**, see [first-boot troubleshooting](docs/recovery.md#check-the-first-boot-after-an-update). To return to FW5, follow the [stock recovery guide](docs/recovery.md#restore-stock-after-a-persistent-installation).
+If you need to reinstall FW5, follow the [stock recovery guide](docs/recovery.md#restore-stock-after-a-persistent-installation).
 
 ## Usage
 
@@ -23,7 +20,7 @@ If the first boot reports **Setup drive unavailable**, see [first-boot troublesh
 
 Press the rotary knob to open the [menu](docs/supermode.md#rotary-menu). **Page Picker** changes presets. **USB Setup** mounts the `OPENCP` configuration drive. Copy presets to `supersetup/pageN.txt` and recordings to `timeengine/timetrackN.txt`, then eject `OPENCP` and hold **E** to return to SuperMode. You can also hold **1** at power-on to open USB Setup.
 
-Start with an existing FW5 SuperMode preset or the [example presets](examples/). From a local copy of the repository, open `editor/index.html` to edit and validate presets, learn MIDI sequences, or back up a setup. Open `editor/midi-monitor.html` to inspect or send USB MIDI and SysEx. See the [SuperMode guide](docs/supermode.md) for the full workflow.
+Start with an existing FW5 SuperMode preset or the [example presets](examples/). The project site includes the **Preset Editor** for editing, validation, MIDI Learn, and setup backups, plus the **MIDI Monitor** for inspecting and sending USB MIDI and SysEx. For offline use, open `editor/index.html` or `editor/midi-monitor.html` from a local clone. See the [SuperMode guide](docs/supermode.md) for the full workflow.
 
 ### MIDI and performance
 
@@ -74,9 +71,27 @@ node tests/test_editor_validator.cjs
 node tests/test_midi_monitor.cjs
 ```
 
+### Docs and browser tools
+
+The VitePress site shares its navigation, search, and light and dark themes across the docs, Preset Editor, and MIDI Monitor. Use Node.js 22 or newer.
+
+```sh
+npm ci
+npm run dev
+```
+
+Run `npm run build` to generate the static site in `build-site/`. To preview it from a repository subpath, set the same prefix for both commands.
+
+```sh
+CAPTAIN_SITE_BASE=/open-captain/ npm run build
+CAPTAIN_SITE_BASE=/open-captain/ npm run preview
+```
+
+The first time you set up the repository on GitHub, select **Settings → Pages → Source → GitHub Actions**. Run **Publish Open Captain site** from the Actions tab for the first deployment. Subsequent site-related pushes to `main` publish automatically. The workflow reads the base path and repository URL from GitHub.
+
 ### Publishing a release
 
-Set the repository’s GitHub Actions variables `CAPTAIN_USB_VID` and `CAPTAIN_USB_PID` to the assigned IDs, with `0x` followed by four hex digits. Update `CAPTAIN_VERSION` in `CMakeLists.txt`, then push a new matching `vMAJOR.MINOR.PATCH` tag. The [release workflow](.github/workflows/release.yml) runs the tests, verifies that the persistent UF2 ends before the setup volume, and creates a GitHub Release with `open_captain.uf2` and its SHA-256 in the release notes.
+Set the repository’s GitHub Actions variables `CAPTAIN_USB_VID` and `CAPTAIN_USB_PID` to the assigned IDs, with `0x` followed by four hex digits. Update `CAPTAIN_VERSION` in `CMakeLists.txt`, then push a new matching `vMAJOR.MINOR.PATCH` tag. The firmware release workflow (`.github/workflows/release.yml`) runs the tests, verifies that the persistent UF2 ends before the setup volume, and creates a GitHub Release with `open_captain.uf2` and its SHA-256 in the release notes.
 
 ## License
 

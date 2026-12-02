@@ -2,7 +2,7 @@
 
 ## Edit pages in your browser
 
-1. Open [`editor/index.html`](../editor/index.html) in your browser. It works offline with its adjacent JavaScript and CSS files.
+1. Open the [Preset Editor](../editor/index.html) in your browser. From a local clone, `editor/index.html` works offline with its adjacent JavaScript and CSS files.
 2. **Open pages** accepts multiple `pageN.txt` files. Use **Current page** to switch between drafts. **New page** uses the first free slot. Set the page slot, choose a footswitch, then choose its gesture and cycle step. Add an action name and one or more commands. The command buttons insert editable examples.
 3. Use **Configuration text** for advanced or imported settings. Structured edits preserve other settings and comments. Export uses UTF-8 with LF line endings. The display preview illustrates the selected layout and palette.
 4. **Download page** saves the selected page. **Download all (.zip)** saves every open page. Extract the ZIP and copy its `supersetup/pageN.txt` files to `OPENCP/supersetup`. Use `page0.txt` through `page99.txt`, picking a free slot or replacing the intended page. See [USB Setup](#usb-setup) to return to play and try the changes.
@@ -188,7 +188,7 @@ The message starts with the PaintAudio manufacturer ID `00 04 10`, then switch n
 
 ### USB MIDI monitor
 
-1. Boot the pedal into SuperMode and connect it over USB. Open [MIDI monitor](../editor/midi-monitor.html) from the preset editor or directly in desktop Chrome or Edge. The tool runs locally. [Web MIDI permissions in Chrome](https://developer.chrome.com/blog/web-midi-permission-prompt)
+1. Boot the pedal into SuperMode and connect it over USB. Open the [MIDI Monitor](../editor/midi-monitor.html) in a Web MIDI browser such as desktop Chrome or Edge. The editor and monitor handle local files and MIDI messages in your browser. [Web MIDI permissions in Chrome](https://developer.chrome.com/blog/web-midi-permission-prompt)
 2. Click **Connect MIDI** and grant browser permission. Select the pedal under **Listen from**, then press a switch. Activity shows the message, raw hex and a timestamp relative to when you opened the tab. If available, port changes appear as connected and disconnected events. USB Setup exposes the drive. Use SuperMode for USB MIDI.
 3. Select the pedal under **Send to**. Use **Switch LED test** with **Include SysEx** enabled to **Send color** or **Turn off**. **Switch gesture** sends a press, hold, or release and lets you see any MIDI assigned to it in Activity. These tests use the loaded preset with `externalmidicontrol = [on]`. Set the preset's external-control channel for gestures. The LED SysEx has no channel.
 4. For manual messages, choose **Control Change** or **Program Change** with a channel from 1–16 and wire values from 0–127. **SysEx (hex)** sends one complete message, including `F0` and `F7`, up to 64 bytes. For example, use `F0 7E 7F 06 01 F7` to send an Identity Request to a device that supports it.

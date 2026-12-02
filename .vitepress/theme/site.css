@@ -1,0 +1,162 @@
+:root {
+  --vp-c-brand-1: #0b6e58;
+  --vp-c-brand-2: #08614d;
+  --vp-c-brand-3: #0a6c56;
+  --vp-c-brand-soft: #0b6e581a;
+  --vp-c-bg: #fafbf9;
+  --vp-c-bg-alt: #f1f5f2;
+  --vp-c-bg-soft: #edf2ef;
+  --vp-c-text-1: #162622;
+  --vp-c-text-2: #435650;
+  --vp-c-text-3: #596964;
+  --vp-font-family-base: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --vp-layout-max-width: 1440px;
+}
+
+.dark {
+  --vp-c-brand-1: #81e4c3;
+  --vp-c-brand-2: #6dd4b1;
+  --vp-c-brand-3: #7be0bc;
+  --vp-c-brand-soft: #81e4c321;
+  --vp-c-bg: #131a19;
+  --vp-c-bg-alt: #18211f;
+  --vp-c-bg-soft: #1d2825;
+  --vp-c-text-1: #eff7f4;
+  --vp-c-text-2: #afc2ba;
+  --vp-c-text-3: #a1b5ad;
+  --vp-c-border: #3a4c45;
+  --vp-c-divider: #31413b;
+  --vp-c-gutter: #293632;
+  --vp-button-brand-text: #12352a;
+  --vp-button-brand-hover-text: #12352a;
+  --vp-button-brand-active-text: #12352a;
+}
+
+.VPNavBarTitle .title { letter-spacing: -.035em; }
+.VPNavBarTitle .title::before {
+  content: "";
+  width: .62rem;
+  height: .62rem;
+  margin-right: .55rem;
+  border: .14rem solid var(--vp-c-brand-1);
+  border-radius: 50%;
+}
+
+.VPHero .name, .VPHero .text {
+  letter-spacing: -.05em;
+  text-wrap: balance;
+}
+.VPHero .name { color: var(--vp-c-brand-1); }
+.VPHero .text { font-size: clamp(2.2rem, 5.8vw, 3.9rem); }
+.VPHero .tagline { max-width: 31rem; }
+.VPHero.has-image .image-container {
+  width: min(100%, 26rem);
+  height: auto;
+  transform: none;
+}
+.VPHero .image-container .captain-face { position: relative; }
+
+.captain-face {
+  display: grid;
+  width: 100%;
+  padding: clamp(.9rem, 3vw, 1.6rem);
+  border: 1px solid #3e5b52;
+  border-radius: .8rem;
+  background: #182824;
+  color: #ecfff8;
+  box-shadow: 0 1.15rem 2.6rem #06130e30, inset 0 0 0 2px #ffffff0a;
+  font: 650 .78rem/1.4 var(--vp-font-family-mono);
+  text-align: left;
+}
+
+.captain-face-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  letter-spacing: .1em;
+}
+.captain-face-knob {
+  width: 1.5rem;
+  aspect-ratio: 1;
+  border: 1px solid #9eb5ad;
+  border-radius: 50%;
+  background: #273d36;
+}
+.captain-face-display {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 11rem);
+  margin: .45rem auto 1rem;
+  padding: .55rem;
+  border: 1px solid #4b7b6a;
+  border-radius: .3rem;
+  background: #0d211a;
+  color: #a4dec9;
+  font-size: .68rem;
+}
+.captain-face-display strong { color: #e5fff5; font-size: 1.2rem; }
+.captain-face-switches {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .5rem;
+}
+.captain-face-switches > div { display: grid; justify-items: center; gap: .18rem; }
+.captain-face-switches i {
+  width: clamp(1.2rem, 4vw, 1.9rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid #769087;
+  background: #20332d;
+  box-shadow: inset 0 0 0 3px #111e1a;
+}
+.captain-face-switches .is-lit i { border-color: #8ef6cf; box-shadow: 0 0 .6rem #8ef6cf4d, inset 0 0 0 3px #111e1a; }
+
+.VPFeatures .VPFeature {
+  border: 0;
+  border-top: 1px solid var(--vp-c-divider);
+  border-radius: 0;
+  background: transparent;
+}
+.VPFeatures .VPFeature .box { padding-inline: 0; }
+.VPFeatures .VPFeature.link:hover { border-color: var(--vp-c-brand-1); }
+
+.tool-loading { width: min(100% - 3rem, 72rem); margin-inline: auto; padding-block: 2rem; }
+.tool-loading h1 { font-size: 2rem; line-height: 1.2; font-weight: 650; }
+.tool-loading p { margin-top: .55rem; color: var(--vp-c-text-2); }
+.tool-host .captain-tool {
+  --tool-background: var(--vp-c-bg);
+  --tool-panel: var(--vp-c-bg-soft);
+  --tool-field: var(--vp-c-bg);
+  --tool-border: #a9bbb4;
+  --tool-text: var(--vp-c-text-1);
+  --tool-muted: var(--vp-c-text-2);
+  --tool-accent: var(--vp-c-brand-1);
+  --tool-danger: #ad301d;
+  --tool-hover: var(--vp-c-bg-alt);
+  --tool-on-accent: #fff;
+  --tool-accent-hover: #095b49;
+  --tool-placeholder: var(--vp-c-text-3);
+  --tool-selected: var(--vp-c-brand-soft);
+  --tool-color-scheme: light;
+}
+.dark .tool-host .captain-tool {
+  --tool-border: #546a61;
+  --tool-danger: #ffac9a;
+  --tool-on-accent: #12352a;
+  --tool-accent-hover: #a4f5dc;
+  --tool-color-scheme: dark;
+}
+
+@media (max-width: 959px) {
+  .VPHero.has-image .image { margin: 0 0 2rem; }
+  .VPHero.has-image .image-container { width: min(100%, 22rem); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .VPHero .captain-face { animation: captain-ready .45s ease-out both; }
+  @keyframes captain-ready {
+    from { opacity: 0; transform: translateY(.4rem); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
