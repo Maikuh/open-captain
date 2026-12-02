@@ -240,7 +240,7 @@ bool mc_storage_load_page(void *context, unsigned page, McPage *target) {
     snprintf(path, sizeof(path), "%s/page%u.txt", page_directory, page);
     mc_page_defaults(target);
     const bool parsed = parse_path(path, target);
-#if !CAPTAIN_ENABLE_RADIO
+#if CAPTAIN_RAM_TRIAL
     target->wireless = false;
 #endif
     return parsed;

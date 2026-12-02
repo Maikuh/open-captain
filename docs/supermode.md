@@ -34,7 +34,7 @@ All file handling runs locally in the browser. Restore ZIPs contain only additio
 
 ## Rotary menu
 
-**Press the rotary knob down** to open **Menu**. Turn one notch per step to highlight **Page Picker**, **Exp Calibration**, **USB Setup**, **MIDI Clock**, or **Tap LED**, then press the knob to open that item. Press **E** to go back while browsing the menu.
+**Press the rotary knob down** to open **Menu**. Turn one notch per step to highlight an item, then press the knob to open it. Press **E** to go back while browsing the menu. The flash build includes **Wireless MIDI** alongside **Page Picker**, **Exp Calibration**, **USB Setup**, **MIDI Clock**, **Tap LED**, and **Track Start**.
 
 If you use the knob press to send the configured MIDI toggle, set `encoder_press = [midi]` in `[GlobalSetup]`, or choose **MIDI toggle** under **MIDI settings → Knob press**. Choose **Menu** to restore menu access. The setting for **Menu** is `encoder_press = [page_picker]`, so existing presets keep working. Turning the knob during performance still sends the configured encoder CC.
 
@@ -85,6 +85,12 @@ In **Send**, playback starts on the next beat of the outgoing clock. In **Follow
 After launch, the track plays at its recorded millisecond offsets. Tempo changes affect subsequent launches. Recording starts immediately and still uses the existing track format.
 
 The [example preset](../examples/time-engine-sync/supersetup/page0.txt) uses **1** to select and play [track 1](../examples/time-engine-sync/timeengine/timetrack1.txt), **2** to stop, and **E** for tap tempo. Copy the track to `OPENCP/timeengine/timetrack1.txt` and the page to a free `OPENCP/supersetup/pageN.txt` slot. If track 1 is occupied, use a free track number and update both the filename and the preset's `[timeengine][1]` command. The example emits CC80 on channel 15 at launch and again after 250 ms, so you can see the start and spacing in the MIDI monitor.
+
+### Wireless MIDI
+
+On Gold or Blue, choose **Menu → Wireless MIDI → On** to send and receive through the built-in radio. **RF** indicates that the radio route is selected. Choose **Off** to return to DIN. USB MIDI remains available in both modes.
+
+The flash firmware starts in DIN mode at every boot. Leave wireless **Off** on STD. The menu controls the route for the session across preset changes and USB Setup. The active preset supplies `wireless_id` and `wireless_db`. An imported `wireless_2.4g` setting leaves the route choice to the menu. See the [MIDI Mate pairing and verification steps](gold-radio.md).
 
 ## Outgoing MIDI on the display
 

@@ -1,6 +1,6 @@
 # FW5.17.1 compatibility
 
-Open Captain targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
+Open Captain targets SuperMode on the ten-switch RP2040 board. The same flash image targets Gold, Blue, and STD. The RAM trial lets you check a unit before installing the flash image.
 
 ## What has been checked
 
@@ -13,7 +13,7 @@ Open Captain targets SuperMode on the ten-switch RP2040 board. This includes the
 | USB and wired MIDI | USB MIDI framing, running status, local feedback, and USB-to-DIN and DIN-to-USB CC and SysEx forwarding pass host tests. The firmware includes keyboard, mouse, and consumer HID. | The owner confirmed USB MIDI output using a browser MIDI tester during the RAM trial. The 0.2.3 Scene/Stomp rig confirmed USB MIDI output and incoming RGB feedback. Check DIN, HID, and additional MIDI input behavior on hardware. |
 | Kemper Player preset | The parser enables Player packets only for opted-in pages. Host tests cover rig name feedback, effect state and tuner packet handling. | Check the example with a physical Profiler Player and verify tuner calibration. |
 | Time Engine | Runs in SuperMode and supports recordings with resolved MIDI data. The storage test covers the factory end marker and round-trips MIDI and SysEx. | Compare imported, populated factory tracks with the OEM playback. |
-| Optional hardware | The experimental Gold flash image includes live radio switching. The standard builds use wired MIDI, and all published trial images keep charging disabled. | Follow the [Gold radio bench guide](gold-radio.md) and see the [roadmap](../ROADMAP.md) for charging. |
+| Optional hardware | The shared flash image starts wired and supports live radio switching. The RAM trial uses wired MIDI. Both default images keep charging disabled. | The owner reported wireless working with the 0.2.18 Gold trial and a MIDI Mate on FW 2.0. The unified 0.2.19 image still needs a [hardware check](gold-radio.md). |
 
 The flash build uses a 512 KiB setup volume. The RAM trial uses a 64 KiB volatile drive and a smaller Time Engine playback buffer. A full power cycle returns control to the firmware installed in flash. See the [RAM trial and stock recovery guide](recovery.md).
 
@@ -27,6 +27,7 @@ The reference was `MIDICaptain10S_FW5.17.1.uf2` from the PaintAudio 10-switch bu
 - The native parser at `0x1001f710` reads paired CC number and group width entries. A PC path near `0x1002eb12` bounds extended program values by `128 × PC_Bank_Select` and invokes configured CC messages when crossing a 128-program bank. The factory command specification and manual supplied the published syntax. [PaintAudio downloads](https://paintaudio.com/pages/surports) · [PaintAudio FW5 manual](https://device.report/manual/21025409)
 - Time Engine format strings at `0x1005f5bf` and `0x1005f5e0` and the parser at `0x10025e7c` identify record fields, key-action names, numeric MIDI commands and the end marker. The one nonempty factory track contains only the end-marker row.
 - Native startup at `0x10042e98` initializes the switch GPIOs and sets UART pins to GP16/17. The radio setup at `0x10042dd4` uses GP4/5, 9,600 baud for setup, 31,250 for MIDI, and a checksum over the first 17 bytes of the module frame. Battery monitoring at `0x10009468` reads GP26 and GP29 and sets GP6. The known STD10 display, LED and connector mappings were checked against public hardware references. [MIDI Captain MAX STD10 map](https://github.com/MC-Music-Workshop/midi-captain-max/blob/64c58fced71728423c20baad501078cd7f803ecd/firmware/dev/devices/std10.py) · [PySwitch STD10 map](https://github.com/goorguer/PySwitch/blob/817fa2dbe6afb369ffbbd5aaf34d059d067d7446/content/lib/pyswitch/hardware/devices/pa_midicaptain_10.py)
+- The stock SuperMode parser at `0x10026648` reads `WIRELESS_2.4G` into the route flag used by the GPIO 4 writer at `0x100038b4`. The radio setup sends its frame without waiting for a reply. The inspected path supplied no hardware detection signal, so Open Captain starts wired and takes the route choice from the menu.
 - The Kemper implementation follows the observed public Player packet definitions. The tuner display converts the reported center value to an approximate ±50-cent scale. [Kemper MIDI parameter documentation](https://cdck-file-uploads-europe1.s3.dualstack.eu-west-1.amazonaws.com/flex017/uploads/electraone/original/2X/5/554852d1a4f562c1745150d36dcf83ce4402fe88.pdf) · [PySwitch Player protocol reference](https://github.com/goorguer/PySwitch/blob/817fa2dbe6afb369ffbbd5aaf34d059d067d7446/content/lib/pyswitch/clients/kemper/__init__.py)
 
 The firmware was written from the observed interfaces and public protocol references. The source tree contains original code, an original example page, and the attributed FatFs dependency.
@@ -43,6 +44,17 @@ picotool info -a build-rp2040/firmware/open_captain.uf2
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
 
+## Verified 0.2.19 images
+
+Both images passed the Pico SDK 2.2.0 cross-build. Picotool identified version 0.2.19. The shared flash UF2 ends before the setup volume. The RAM trial only targets SRAM and has no linked flash erase or program functions.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x2001b7ff`, 440 blocks | `d5abf52a30497273340c58f452d1d60d55a2a29bdeb7935e9e2e1f5d78b393e9` |
+| `open_captain.uf2` | `0x10000000–0x1001c3ff`, 452 blocks | `0310eeff50ce572bffc1700c55322f87122aa7368fb38107db3f2d4a05cab7b3` |
+
+Host tests passed with and without AddressSanitizer and UndefinedBehaviorSanitizer. The controller started wired with an imported `WIRELESS_2.4G = [on]` preset and switched routes through the menu. A UART simulation checked wired startup, radio configuration and routing back to DIN. A panel simulation checked the Gold/Blue label, session-only setting and RF indicator. Physical testing of 0.2.19 remains open.
+
 ## Verified 0.2.18 images
 
 All three images passed the Pico SDK 2.2.0 cross-build. The radio image was identified as **Open Captain Gold Radio Trial** by Picotool. Both flash images end before the setup volume. The RAM trial only targets SRAM.
@@ -53,7 +65,7 @@ All three images passed the Pico SDK 2.2.0 cross-build. The radio image was iden
 | `open_captain.uf2` | `0x10000000–0x1001bfff`, 448 blocks | `0c0d9426881c0eba5a9ffe038227e158d9c53c00705c0cbc919b8772c8dc2cc2` |
 | `open_captain_gold_radio.uf2` | `0x10000000–0x1001c3ff`, 452 blocks | `05b38bc58e77a0526b2fcd5f67f31471ed657894c6a13e1421f58c766cf55948` |
 
-Host tests passed with and without AddressSanitizer and UndefinedBehaviorSanitizer. A UART and GPIO simulation checked the module setup frame, route changes, a changed pairing ID during setup, and isolation of bytes queued for the previous route. A panel simulation checked the Wireless MIDI menu, the pairing ID, and the RF indicator. The simulated controller sent SysEx to the selected route and accepted incoming RGB feedback over the radio path. Connection to a physical MIDI Mate is still a bench check.
+Host tests passed with and without AddressSanitizer and UndefinedBehaviorSanitizer. A UART and GPIO simulation checked the module setup frame, route changes, a changed pairing ID during setup, and isolation of bytes queued for the previous route. A panel simulation checked the Wireless MIDI menu, the pairing ID, and the RF indicator. The simulated controller sent SysEx to the selected route and accepted incoming RGB feedback over the radio path. The owner subsequently reported the Gold trial working with a MIDI Mate on FW 2.0.
 
 ## Verified 0.2.17 images
 

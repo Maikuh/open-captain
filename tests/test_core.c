@@ -663,7 +663,7 @@ static void capture_route(void *context, McPort port, const uint8_t *bytes, unsi
 static bool thru_page(void *context, unsigned page, McPage *target) {
     (void)context;
     return page == 0 && load_text(target,
-        "[GlobalSetup]\nmidithrough=[on]\nexternalmidicontrol=[on]\n"
+        "[GlobalSetup]\nmidithrough=[on]\nexternalmidicontrol=[on]\nwireless_2.4g=[on]\n"
         "[key1]\nshort_dw1=[SysEx][0x7e][0x7f][0x06][0x01][END]\n");
 }
 
@@ -715,6 +715,7 @@ static void test_wireless_menu_and_routes(void) {
 
     platform.radio_available = true;
     mc_controller_init(&controller, platform, 0, 0, 0);
+    assert(controller.view.page->wireless && mc_view_menu_count(&controller.view) == MC_MENU_COUNT);
     assert(mc_view_midi_port(&controller.view) == MC_DIN);
     open_wireless_menu();
     assert(!controller.view.setting_choice);

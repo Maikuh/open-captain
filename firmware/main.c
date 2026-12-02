@@ -114,7 +114,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
     mc_storage_init_pages();
     const unsigned page = preferred_page == MC_NO_PAGE ? mc_storage_recall_page() : preferred_page;
     const McPlatform platform = {
-        .radio_available = CAPTAIN_ENABLE_RADIO,
+        .radio_available = !CAPTAIN_RAM_TRIAL,
         .has_page = mc_storage_page_exists, .load_page = mc_storage_load_page,
         .remember_page = mc_storage_remember_page,
         .save_setting = mc_storage_save_setting,

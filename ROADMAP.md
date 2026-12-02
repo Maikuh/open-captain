@@ -25,8 +25,9 @@ The owner reported 0.2.16 working on the tested pedal. Check the rotary detents 
 
 For 0.2.17, compare and restore a backup on the physical `OPENCP` drive, then verify that the restored pages, recordings, calibration, and settings load. Trigger the Time Engine example at different points in the beat with Clock Send and Follow. Check the first event against the next quarter-note clock pulse, cancel a queued track with Stop, and verify that later events retain their recorded timing.
 
+The owner reported the 0.2.18 wireless trial working on Gold with a MIDI Mate running FW 2.0. Version 0.2.19 includes the same routing in the standard flash build. Repeat the [wireless MIDI checks](docs/gold-radio.md) on the new Gold build and on Blue when available. On STD, verify cold boot and both DIN directions with the default **Off** setting.
+
 ## Later
 
 - **Battery charging** is disabled in the trial and default flash build. Confirm power and battery sensing, the GP6 charge-enable line, and cutoff behavior on each applicable board revision before enabling it by default. The battery voltage indicator can be checked separately.
-- **Gold 2.4 GHz MIDI** has a separate 0.2.18 flash trial with a menu toggle. Run the [Gold radio bench guide](docs/gold-radio.md) with a Gold unit and stock MIDI Mate. The standard builds use wired MIDI.
 - **GeekMode and LPSW** are outside the SuperMode scope. The stock archive's LPSW folder contains an `LP6` page with a vendor-specific `LPSWSystemExCH` setting. Its purpose has not been confirmed against a device or public protocol spec.

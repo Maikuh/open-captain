@@ -14,7 +14,7 @@ enum { MIDI_TX = 16, MIDI_RX = 17, PIXELS = 7, ENCODER_PUSH = 0, ENCODER_A = 2, 
 enum { MIDI_ROUTE = 4, RADIO_MODE = 5, CHARGER_ENABLE = 6, SUPPLY_ADC = 26, BATTERY_ADC = 29 };
 enum { MIDI_BAUD = 31250, RADIO_CONFIG_BAUD = 9600 };
 enum { ENCODER_EDGES_PER_DETENT = 2 };
-#if CAPTAIN_ENABLE_RADIO
+#if !CAPTAIN_RAM_TRIAL
 typedef enum { WIRED, RADIO_SETTLE, RADIO_SEND, RADIO_RESTART, RADIO_READY } RadioState;
 static RadioState radio;
 static uint32_t radio_at;
@@ -101,7 +101,7 @@ void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSI
 }
 
 static void sync_midi_output(const McView *view) {
-#if CAPTAIN_ENABLE_RADIO
+#if !CAPTAIN_RAM_TRIAL
     const bool wireless = view->settings.wireless;
     const McPage *page = view->page;
     if (wireless == queued_wireless &&
@@ -126,8 +126,8 @@ void mc_board_midi(const McView *view, const uint8_t *data, unsigned length) {
     }
 }
 
-#if CAPTAIN_ENABLE_RADIO
-/* Gold uses the same UART for the selected wired or radio path. */
+#if !CAPTAIN_RAM_TRIAL
+/* The radio and DIN paths share the same UART on Gold and Blue. */
 static bool radio_task(const McView *view, uint32_t now) {
     if (!view->settings.wireless) {
         if (radio != WIRED) {
@@ -207,7 +207,7 @@ static void poll_encoder(McController *mc, uint32_t now) {
 
 void mc_board_poll(McController *mc, uint32_t now) {
     sync_midi_output(&mc->view);
-#if CAPTAIN_ENABLE_RADIO
+#if !CAPTAIN_RAM_TRIAL
     const bool ready = radio_task(&mc->view, now);
 #else
     const bool ready = true;
