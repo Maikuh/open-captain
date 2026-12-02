@@ -11,6 +11,7 @@
 
 enum { WIDTH = 240, HEIGHT = 240, ROW_OFFSET = 80, ROWS = 4 };
 enum { EXP_LEFT = 16, EXP_WIDTH = 208, EXP_TOP = 210, EXP_HEIGHT = 8 };
+enum { BAT_LEFT = 16, BAT_TOP = 3, BAT_WIDTH = 12, BAT_HEIGHT = 8, BAT_SCALE = 2 };
 enum { TFT_PWM = 8, TFT_DC = 12, TFT_CS = 13, TFT_CLK = 14, TFT_MOSI = 15 };
 enum { PANEL_SETTLE_MS = 100, BACKLIGHT_FADE_MS = 50, PWM_STEPS_PER_PERCENT = 100 };
 
@@ -32,7 +33,7 @@ typedef struct {
     int cents;
     uint16_t held_keys;
     uint8_t expression_percent;
-    bool tuner, expression_bar;
+    bool tuner, expression_bar, battery_icon, charging;
     McDisplayTheme theme;
 } Frame;
 
@@ -253,10 +254,8 @@ void mc_display_view(const McView *view) {
         line(&frame, 185, 2, palette->text, data);
     } else {
         frame.held_keys = view->held_keys;
-        if (view->charging) {
-            line(&frame, 3, 2, palette->accent, "CHG");
-            frame.lines[frame.count - 1].x = 16;
-        }
+        frame.battery_icon = view->charging || (page->display_battery && view->battery_mv);
+        frame.charging = view->charging;
         if (view->settings.wireless) {
             line(&frame, 3, 2, palette->accent, "RF");
             frame.lines[frame.count - 1].x = WIDTH - 38u;
@@ -365,11 +364,31 @@ static void pixel(unsigned x, unsigned row, uint16_t color) {
     rows[offset + 1] = (uint8_t)color;
 }
 
+static void draw_battery_row(unsigned row, unsigned subrow, const Palette *palette) {
+    /* Leftmost pixel is the high bit of each 12-bit row. */
+    static const uint16_t outline[BAT_HEIGHT] = {
+        0xffc, 0x804, 0x807, 0x807, 0x807, 0x807, 0x804, 0xffc
+    };
+    static const uint16_t bolt[BAT_HEIGHT] = {
+        0x000, 0x020, 0x060, 0x0e0, 0x070, 0x060, 0x040, 0x000
+    };
+    const unsigned mask = outline[row] | (drawing.charging ? bolt[row] : 0u);
+    const uint16_t ink = drawing.charging ? palette->accent : palette->secondary;
+    for (unsigned col = 0; col < BAT_WIDTH; ++col) {
+        if (mask & (1u << (BAT_WIDTH - 1u - col))) {
+            for (unsigned dx = 0; dx < BAT_SCALE; ++dx)
+                pixel(BAT_LEFT + col * BAT_SCALE + dx, subrow, ink);
+        }
+    }
+}
+
 static void draw_row(unsigned y, unsigned subrow) {
     const Palette *palette = &palettes[drawing.theme];
     for (unsigned x = 0; x < WIDTH; ++x) {
         pixel(x, subrow, y == 51 && x >= 16 && x < 224 ? palette->divider : palette->background);
     }
+    if (drawing.battery_icon && y >= BAT_TOP && y < BAT_TOP + BAT_HEIGHT * BAT_SCALE)
+        draw_battery_row((y - BAT_TOP) / BAT_SCALE, subrow, palette);
     if (drawing.held_keys && y >= 55 && y <= 58) {
         for (unsigned i = 0; i < MC_KEYS; ++i) {
             if (!(drawing.held_keys & (1u << i))) continue;

@@ -45,6 +45,8 @@ Static analysis of the stock image found two battery routines at `0x10009468` an
 
 These are software comparisons on estimated voltages. The voltage indicator reports the sense reading, which can also appear with an empty bay under external power.
 
+On the owner's Gold, the 0.2.20 trial displayed 3.1 V with USB connected and 2.4 V on battery power alone with the same cells. The start rule uses the reading with external power present. A comparison with stock FW5.17.1 using the same cells and USB source is still open.
+
 ### Charging trial
 
 Use the [standard flash build flags](../README.md#build) with `-B build-charging -DCAPTAIN_ENABLE_CHARGE=ON`. The output is `build-charging/firmware/open_captain_charge_trial.uf2`. Charging is off in the default flash and RAM builds.
@@ -54,7 +56,9 @@ The trial uses stock's per-page `battery_charge` switch, start window, sudden-dr
 1. Keep a setup backup. With the pedal powered off, fit a matching pair of rechargeable NiMH AA cells. Use the same external power source that worked with stock on this unit.
 2. Enter [BOOTSEL](recovery.md#enter-bootsel-from-open-captain) and copy `open_captain_charge_trial.uf2` to `RPI-RP2`.
 3. In USB Setup, copy the [Charge test preset](../examples/charging/page0.txt) to a free `OPENCP/supersetup/pageN.txt` slot. Eject the drive and hold **E**. Use **Page Picker** to open **Charge test**.
-4. Watch for **CHG** in the upper left. It reports that the firmware has enabled GP6. The battery estimate needs to be in the stock start window for charging to begin. Switch to a preset with `battery_charge = [off]` and verify that **CHG** clears. Leave that preset selected when finishing the test.
+4. Watch the battery icon in the upper left. A lightning bolt indicates that the firmware has enabled GP6. An estimate of 3.1 V is already above stock's 2.8 V start threshold, so the icon will have no bolt at that reading. Switch to a preset with `battery_charge = [off]` and verify that the bolt clears. Leave that preset selected when finishing the test.
+
+`display_battery` controls the idle icon and voltage estimate independently of `battery_charge`. The icon displays a bolt while GP6 is enabled, including on pages with the voltage estimate hidden.
 
 The controller tests check the voltage boundaries, sudden-drop behavior, cutoff, and stopping when power or permission is lost. Checking charge current requires a separate electrical measurement.
 
@@ -69,6 +73,16 @@ picotool info -a build-rp2040/firmware/open_captain.uf2
 ```
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+
+## Verified 0.2.21 images
+
+Host tests passed with and without sanitizers. A simulated panel verified the idle icon, the lightning bolt when the output is enabled, and space for the RF indicator. The three images passed the Pico SDK cross-build. Both flash images end before the setup volume and the RAM trial targets SRAM.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x2001baff`, 443 blocks | `23198948eeda6ce09752372bcd23cbbf5200ccbdbb3582b6f39aa1da901def5f` |
+| `open_captain.uf2` | `0x10000000–0x1001c6ff`, 455 blocks | `2492ab93ebf284a740749edfae46436c8b758980991c5ea1035a9f7aaf1257b9` |
+| `open_captain_charge_trial.uf2` | `0x10000000–0x1001c7ff`, 456 blocks | `3f8746491c1045935b777303b923e86cc8d8ae54c42cf751bb38817475dd75c6` |
 
 ## Verified 0.2.20 images
 
