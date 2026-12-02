@@ -21,6 +21,8 @@ The owner confirmed that the 0.2.13 rotary USB Setup workflow works on the teste
 
 On 0.2.14, check MIDI Clock output intervals on USB and DIN at 120 BPM and after retapping. Change pages and exercise other MIDI controls while monitoring the clock. Feed clock from a host over USB and from a wired DIN source, then confirm that the displayed BPM follows changes and returns to waiting when the source stops sending. Check mode recall on the persistent build.
 
+On 0.2.16, check one menu move per rotary notch in both directions, including reversing after a single notch. Check **Dim** and **Off** between beats and verify the selection after a power cycle on the persistent build.
+
 ## Later
 
 - **Battery charging** is disabled in the trial and default flash build. Confirm power and battery sensing, the GP6 charge-enable line, and cutoff behavior on each applicable board revision before enabling it by default. The battery voltage indicator can be checked separately.

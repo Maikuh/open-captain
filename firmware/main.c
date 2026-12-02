@@ -116,7 +116,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
     const McPlatform platform = {
         .has_page = mc_storage_page_exists, .load_page = mc_storage_load_page,
         .remember_page = mc_storage_remember_page,
-        .save_clock = mc_storage_save_clock,
+        .save_setting = mc_storage_save_setting,
         .midi = send, .hid = mc_usb_hid,
         .show = mc_board_show, .has_track = mc_storage_track_exists,
         .load_track = mc_storage_load_track, .save_track = mc_storage_save_track
@@ -125,7 +125,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
     mc_controller_init(&controller, platform, page, mc_board_keys(),
                        to_ms_since_boot(get_absolute_time()));
     controller.clock.local_beat_us = local_beat_us;
-    mc_controller_set_clock(&controller, mc_storage_load_clock());
+    mc_controller_set_settings(&controller, mc_storage_load_settings());
     controller.encoder_pressed = mc_board_encoder_pressed();
     controller.view.setup_missing = !configured;
     if (configured && was_on_disk && !mc_storage_page_on_disk(page)) controller.view.page_error = true;

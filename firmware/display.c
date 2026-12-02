@@ -27,7 +27,7 @@ static const Palette palettes[] = {
 };
 typedef struct { char text[38]; unsigned x, y, scale; uint16_t ink; } Text;
 typedef struct {
-    Text lines[7];
+    Text lines[8];
     unsigned count;
     int cents;
     uint16_t held_keys;
@@ -167,18 +167,23 @@ void mc_display_view(const McView *view) {
     frame.theme = page->display_theme;
     const Palette *palette = &palettes[frame.theme];
     char data[40];
-    if (view->clock_open) {
+    if (view->setting_open) {
         static const char *const modes[MC_CLOCK_MODE_COUNT] = {
             [MC_CLOCK_OFF] = "Off", [MC_CLOCK_SEND_USB] = "Send USB",
             [MC_CLOCK_SEND_DIN] = "Send DIN", [MC_CLOCK_SEND_BOTH] = "Send USB + DIN",
             [MC_CLOCK_FOLLOW_USB] = "Follow USB", [MC_CLOCK_FOLLOW_DIN] = "Follow DIN"
         };
-        fitted_line(&frame, 30, 3, palette->accent, "MIDI Clock");
-        fitted_line(&frame, 99, 4, palette->text, modes[view->clock_choice]);
-        snprintf(data, sizeof(data), "Current: %s", modes[view->clock_mode]);
+        static const char *const tap_modes[MC_TAP_LED_MODE_COUNT] = {"Dim", "Off"};
+        const bool clock = view->menu_item == MC_MENU_MIDI_CLOCK;
+        const char *const *options = clock ? modes : tap_modes;
+        const unsigned current = clock ? (unsigned)view->settings.clock_mode : (unsigned)view->settings.tap_led;
+        fitted_line(&frame, 30, 3, palette->accent, clock ? "MIDI Clock" : "Tap LED");
+        if (!clock) fitted_line(&frame, 65, 2, palette->secondary, "Between beats");
+        fitted_line(&frame, 99, 4, palette->text, options[view->setting_choice]);
+        snprintf(data, sizeof(data), "Current: %s", options[current]);
         fitted_line(&frame, 136, 2, palette->secondary, data);
-        if (view->clock_save_failed) {
-            fitted_line(&frame, 179, 2, palette->warning, "Could not save clock mode");
+        if (view->setting_save_failed) {
+            fitted_line(&frame, 179, 2, palette->warning, "Could not save setting");
         } else if (view->setup_missing) {
             fitted_line(&frame, 179, 2, palette->warning, "Session only");
         } else {
@@ -200,13 +205,14 @@ void mc_display_view(const McView *view) {
             [MC_MENU_PAGE_PICKER] = "Page Picker",
             [MC_MENU_EXP_CALIBRATION] = "Exp Calibration",
             [MC_MENU_USB_SETUP] = "USB Setup",
-            [MC_MENU_MIDI_CLOCK] = "MIDI Clock"
+            [MC_MENU_MIDI_CLOCK] = "MIDI Clock",
+            [MC_MENU_TAP_LED] = "Tap LED"
         };
         fitted_line(&frame, 30, 3, palette->accent, "Menu");
         for (unsigned i = 0; i < MC_MENU_COUNT; ++i) {
             const bool selected = i == view->menu_item;
             snprintf(data, sizeof(data), "%s%s", selected ? "> " : "", items[i]);
-            fitted_line(&frame, 73 + 27 * i, 2, selected ? palette->accent : palette->text, data);
+            fitted_line(&frame, 73 + 23 * i, 2, selected ? palette->accent : palette->text, data);
         }
         if (view->menu_item == MC_MENU_USB_SETUP && view->setup_missing) {
             fitted_line(&frame, 187, 2, palette->warning, "Setup drive unavailable");
@@ -261,13 +267,13 @@ void mc_display_view(const McView *view) {
             snprintf(data, sizeof(data), "%s TRACK %u", track_verb, view->track);
             fitted_line(&frame, 183, 2, palette->accent, data);
         } else if (view->bpm) {
-            const McPort input = mc_clock_input(view->clock_mode);
+            const McPort input = mc_clock_input(view->settings.clock_mode);
             const char *source = input == MC_USB ? " / USB IN" : input == MC_DIN ? " / DIN IN" : "";
             snprintf(data, sizeof(data), "%u BPM%s", view->bpm, source);
             fitted_line(&frame, 183, 2, palette->accent, data);
-        } else if (mc_clock_input(view->clock_mode) != MC_PORTS) {
+        } else if (mc_clock_input(view->settings.clock_mode) != MC_PORTS) {
             fitted_line(&frame, 183, 2, palette->secondary,
-                        view->clock_mode == MC_CLOCK_FOLLOW_USB ? "Waiting for USB clock" : "Waiting for DIN clock");
+                        view->settings.clock_mode == MC_CLOCK_FOLLOW_USB ? "Waiting for USB clock" : "Waiting for DIN clock");
         }
         if (page->display_expression && view->expression_input) {
             frame.expression_bar = true;

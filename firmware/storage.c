@@ -469,31 +469,44 @@ static bool replace(const char *temp, const char *path, const char *backup) {
     return mc_disk_sync();
 }
 
-static bool read_clock(const char *path, McClockMode *mode) {
+typedef struct { const char *path, *temp, *backup; unsigned count; } SettingFile;
+static const SettingFile settings_files[MC_SETTING_COUNT] = {
+    [MC_SETTING_CLOCK] = {"MCLOCK.BIN", "MCLOCK.TMP", "MCLOCK.BAK", MC_CLOCK_MODE_COUNT},
+    [MC_SETTING_TAP_LED] = {"TAPLED.BIN", "TAPLED.TMP", "TAPLED.BAK", MC_TAP_LED_MODE_COUNT}
+};
+
+static bool read_setting(const char *path, unsigned count, unsigned *value) {
     FIL file;
     uint8_t record[4];
     UINT size;
     if (f_open(&file, path, FA_READ) != FR_OK) return false;
     const FRESULT read = f_read(&file, record, sizeof(record), &size);
     f_close(&file);
-    if (read != FR_OK || size != 3 || record[0] != 1 || record[1] >= MC_CLOCK_MODE_COUNT ||
+    if (read != FR_OK || size != 3 || record[0] != 1 || record[1] >= count ||
         record[2] != (uint8_t)(0xa5u ^ record[0] ^ record[1])) return false;
-    *mode = (McClockMode)record[1];
+    *value = record[1];
     return true;
 }
 
-McClockMode mc_storage_load_clock(void) {
-    McClockMode mode = MC_CLOCK_OFF;
-    if (valid && !read_clock("MCLOCK.BIN", &mode)) read_clock("MCLOCK.BAK", &mode);
-    return mode;
+static unsigned load_setting(McSetting setting) {
+    const SettingFile *file = &settings_files[setting];
+    unsigned value = 0;
+    if (valid && !read_setting(file->path, file->count, &value)) read_setting(file->backup, file->count, &value);
+    return value;
 }
 
-bool mc_storage_save_clock(void *context, McClockMode mode) {
+McSettings mc_storage_load_settings(void) {
+    return (McSettings){.clock_mode = (McClockMode)load_setting(MC_SETTING_CLOCK),
+                        .tap_led = (McTapLedMode)load_setting(MC_SETTING_TAP_LED)};
+}
+
+bool mc_storage_save_setting(void *context, McSetting setting, unsigned value) {
     (void)context;
-    if (!valid || (unsigned)mode >= MC_CLOCK_MODE_COUNT) return false;
-    const uint8_t record[] = {1, (uint8_t)mode, (uint8_t)(0xa5u ^ 1u ^ (unsigned)mode)};
-    return write_file("MCLOCK.TMP", record, sizeof(record)) &&
-           replace("MCLOCK.TMP", "MCLOCK.BIN", "MCLOCK.BAK");
+    if (!valid || (unsigned)setting >= MC_SETTING_COUNT) return false;
+    const SettingFile *file = &settings_files[setting];
+    if (value >= file->count) return false;
+    const uint8_t record[] = {1, (uint8_t)value, (uint8_t)(0xa5u ^ 1u ^ value)};
+    return write_file(file->temp, record, sizeof(record)) && replace(file->temp, file->path, file->backup);
 }
 
 bool mc_storage_save_track(void *context, unsigned track, const McTrackRow *rows,

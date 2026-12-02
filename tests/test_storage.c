@@ -57,21 +57,28 @@ static void test_calibration(void) {
 }
 
 static void test_clock_settings(void) {
-    assert(mc_storage_load_clock() == MC_CLOCK_OFF);
-    assert(mc_storage_save_clock(NULL, MC_CLOCK_SEND_BOTH));
+    assert(mc_storage_load_settings().clock_mode == MC_CLOCK_OFF);
+    assert(mc_storage_load_settings().tap_led == MC_TAP_LED_DIM);
+    assert(mc_storage_save_setting(NULL, MC_SETTING_CLOCK, MC_CLOCK_SEND_BOTH));
+    assert(mc_storage_save_setting(NULL, MC_SETTING_TAP_LED, MC_TAP_LED_OFF));
     mc_storage_unmount();
-    assert(mc_storage_load_clock() == MC_CLOCK_OFF);
-    assert(!mc_storage_save_clock(NULL, MC_CLOCK_FOLLOW_USB));
+    assert(mc_storage_load_settings().clock_mode == MC_CLOCK_OFF);
+    assert(!mc_storage_save_setting(NULL, MC_SETTING_CLOCK, MC_CLOCK_FOLLOW_USB));
     assert(mc_storage_mount());
-    assert(mc_storage_load_clock() == MC_CLOCK_SEND_BOTH);
+    assert(mc_storage_load_settings().clock_mode == MC_CLOCK_SEND_BOTH);
+    assert(mc_storage_load_settings().tap_led == MC_TAP_LED_OFF);
 
     assert(f_rename("MCLOCK.BIN", "MCLOCK.BAK") == FR_OK);
     upload("MCLOCK.BIN", "\x01\x06\xa2");
-    assert(mc_storage_load_clock() == MC_CLOCK_SEND_BOTH);
-    assert(mc_storage_save_clock(NULL, MC_CLOCK_FOLLOW_USB));
-    assert(mc_storage_load_clock() == MC_CLOCK_FOLLOW_USB);
-    assert(mc_storage_save_clock(NULL, MC_CLOCK_OFF));
-    assert(mc_storage_load_clock() == MC_CLOCK_OFF);
+    assert(mc_storage_load_settings().clock_mode == MC_CLOCK_SEND_BOTH);
+    assert(mc_storage_save_setting(NULL, MC_SETTING_CLOCK, MC_CLOCK_FOLLOW_USB));
+    assert(mc_storage_load_settings().clock_mode == MC_CLOCK_FOLLOW_USB);
+    assert(mc_storage_save_setting(NULL, MC_SETTING_CLOCK, MC_CLOCK_OFF));
+    assert(mc_storage_load_settings().clock_mode == MC_CLOCK_OFF);
+    assert(!mc_storage_save_setting(NULL, MC_SETTING_TAP_LED, MC_TAP_LED_MODE_COUNT));
+    assert(mc_storage_load_settings().tap_led == MC_TAP_LED_OFF);
+    assert(mc_storage_save_setting(NULL, MC_SETTING_TAP_LED, MC_TAP_LED_DIM));
+    assert(mc_storage_load_settings().tap_led == MC_TAP_LED_DIM);
 }
 
 int main(void) {

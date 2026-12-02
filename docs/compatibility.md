@@ -1,6 +1,6 @@
 # FW5.17.1 compatibility
 
-Open Captain 0.2.15 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
+Open Captain 0.2.16 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
 
 ## What has been checked
 
@@ -42,6 +42,17 @@ picotool info -a build-rp2040/firmware/open_captain.uf2
 ```
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+
+## Verified 0.2.16 images
+
+Both images passed the Pico SDK 2.2.0 cross-build. Picotool identified version 0.2.16. The UF2 block check confirmed that the RAM image loads into SRAM and the persistent image ends before the setup volume.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x2001b2ff`, 435 blocks | `e183161be090f5168d1a981be4c25c405da288929e9812a64f418eccf6cfb427` |
+| `open_captain.uf2` | `0x10000000–0x1001baff`, 443 blocks | `c434f4cf9a8f9b453f91a4a7a3a1e8a15e491dd27503fcf306bb0698350e9386` |
+
+Host tests passed with and without AddressSanitizer and UndefinedBehaviorSanitizer. They covered Tap LED menu selection, brightness, persistence, and existing MIDI Clock settings. A panel simulation checked the five-item menu and Tap LED screen. A decoder simulation verified one step per two valid transitions in both directions, bounce cancellation, and push debounce. Mechanical one-notch operation still needs testing on hardware.
 
 ## Verified 0.2.15 images
 

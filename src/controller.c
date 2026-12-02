@@ -55,10 +55,12 @@ static void show_clock_tempo(McController *mc, unsigned bpm) {
     }
 }
 
-void mc_controller_set_clock(McController *mc, McClockMode mode) {
-    mc_clock_set_mode(&mc->clock, mode);
-    mc->view.clock_mode = mode;
-    show_clock_tempo(mc, mc_clock_bpm(&mc->clock));
+void mc_controller_set_settings(McController *mc, McSettings settings) {
+    if (mc->clock.mode != settings.clock_mode) {
+        mc_clock_set_mode(&mc->clock, settings.clock_mode);
+        show_clock_tempo(mc, mc_clock_bpm(&mc->clock));
+    }
+    mc->view.settings = settings;
     mc->dirty = true;
 }
 
@@ -181,7 +183,7 @@ static bool choose_page(McController *mc, unsigned page) {
     mc->view.page_error = false;
     mc->view.picker_open = false;
     mc->view.menu_open = false;
-    mc->view.clock_open = false;
+    mc->view.setting_open = false;
     mc->tap_valid = false;
     mc_kemper_init(&mc->kemper, mc->now);
     mc->expressions[0] = candidate->expression[0];
@@ -230,7 +232,7 @@ static void disarm_keys(McController *mc) {
 }
 
 static void picker_open(McController *mc) {
-    if (mc->view.picker_open || mc->view.calibration_open || mc->view.clock_open) return;
+    if (mc->view.picker_open || mc->view.calibration_open || mc->view.setting_open) return;
     mc->view.picker_open = true;
     disarm_keys(mc);
     picker_preview(mc, mc->view.page_index);
@@ -479,7 +481,7 @@ static void scan(McController *mc, uint16_t keys) {
                 if (state->eligible) action(mc, i, MC_DOWN);
                 else if (i == MC_KEYS - 1u) {
                     if (mc->view.picker_open) picker_close(mc);
-                    else if (mc->view.clock_open) mc->view.clock_open = false;
+                    else if (mc->view.setting_open) mc->view.setting_open = false;
                     else mc->view.menu_open = false;
                 }
             } else if (state->eligible) {
@@ -548,15 +550,17 @@ static void display(McController *mc) {
             } else light = 0;
         }
         if (key->light_mode == MC_TAP && mc->view.bpm) {
+            bool lit = true;
             if (mc->clock.mode != MC_CLOCK_OFF) {
-                if (!mc_clock_beat_lit(&mc->clock)) light /= 8u;
+                lit = mc_clock_beat_lit(&mc->clock);
             } else if (state->tap_at) {
                 const uint32_t beat_ms = mc->clock.local_beat_us / 1000u;
                 if (beat_ms) {
                     const uint32_t phase_us = ((mc->now - state->tap_at) % beat_ms) * 1000u;
-                    if (phase_us >= mc_tempo_pulse_us(mc->clock.local_beat_us)) light /= 8u;
+                    lit = phase_us < mc_tempo_pulse_us(mc->clock.local_beat_us);
                 }
             }
+            if (!lit) light = mc->view.settings.tap_led == MC_TAP_LED_OFF ? 0 : light / 8u;
         }
         if (mc->view.page->kemper_player && mc->kemper.effect_known) {
             int effect = key_effect(page, i);
@@ -768,30 +772,41 @@ void mc_controller_expression(McController *mc, unsigned index, unsigned value) 
     }
 }
 
+static void edit_setting(McController *mc, int delta, bool click) {
+    const bool clock = mc->view.menu_item == MC_MENU_MIDI_CLOCK;
+    const unsigned count = clock ? MC_CLOCK_MODE_COUNT : MC_TAP_LED_MODE_COUNT;
+    if (delta) {
+        const unsigned step = delta > 0 ? 1u : count - 1u;
+        mc->view.setting_choice = (mc->view.setting_choice + step) % count;
+        mc->view.setting_save_failed = false;
+        mc->dirty = true;
+    }
+    if (!click) return;
+
+    const unsigned choice = mc->view.setting_choice;
+    McSettings next = mc->view.settings;
+    const unsigned current = clock ? (unsigned)next.clock_mode : (unsigned)next.tap_led;
+    if (choice != current) {
+        const McSetting setting = clock ? MC_SETTING_CLOCK : MC_SETTING_TAP_LED;
+        if (!mc->view.setup_missing && mc->platform.save_setting &&
+            !mc->platform.save_setting(mc->platform.context, setting, choice)) {
+            mc->view.setting_save_failed = mc->dirty = true;
+            return;
+        }
+        if (clock) next.clock_mode = (McClockMode)choice;
+        else next.tap_led = (McTapLedMode)choice;
+        mc_controller_set_settings(mc, next);
+    }
+    mc->view.setting_open = mc->view.menu_open = false;
+    mc->dirty = true;
+}
+
 void mc_controller_encoder(McController *mc, int delta, bool pressed) {
     const bool click = pressed && !mc->encoder_pressed;
     mc->encoder_pressed = pressed;
     if (mc->view.calibration_open) return;
-    if (mc->view.clock_open) {
-        if (delta) {
-            const unsigned step = delta > 0 ? 1u : MC_CLOCK_MODE_COUNT - 1u;
-            mc->view.clock_choice = (McClockMode)((mc->view.clock_choice + step) % MC_CLOCK_MODE_COUNT);
-            mc->view.clock_save_failed = false;
-            mc->dirty = true;
-        }
-        if (click) {
-            const McClockMode choice = mc->view.clock_choice;
-            if (choice != mc->clock.mode) {
-                if (!mc->view.setup_missing && mc->platform.save_clock &&
-                    !mc->platform.save_clock(mc->platform.context, choice)) {
-                    mc->view.clock_save_failed = mc->dirty = true;
-                    return;
-                }
-                mc_controller_set_clock(mc, choice);
-            }
-            mc->view.clock_open = mc->view.menu_open = false;
-            mc->dirty = true;
-        }
+    if (mc->view.setting_open) {
+        edit_setting(mc, delta, click);
         return;
     }
     if (mc->view.picker_open) {
@@ -825,10 +840,11 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
         } else if (click && mc->view.menu_item == MC_MENU_USB_SETUP &&
                    !mc->view.setup_missing && mc->view.track_state == TRACK_IDLE) {
             mc->view.setup_requested = true;
-        } else if (click && mc->view.menu_item == MC_MENU_MIDI_CLOCK) {
-            mc->view.clock_open = true;
-            mc->view.clock_choice = mc->clock.mode;
-            mc->view.clock_save_failed = false;
+        } else if (click && (mc->view.menu_item == MC_MENU_MIDI_CLOCK || mc->view.menu_item == MC_MENU_TAP_LED)) {
+            mc->view.setting_open = true;
+            mc->view.setting_choice = mc->view.menu_item == MC_MENU_MIDI_CLOCK ?
+                (unsigned)mc->view.settings.clock_mode : (unsigned)mc->view.settings.tap_led;
+            mc->view.setting_save_failed = false;
             mc->dirty = true;
         }
         return;

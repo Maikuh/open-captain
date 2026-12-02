@@ -17,7 +17,7 @@ The browser uses the included `validator-wasm.js`. After changing `src/config.c`
 
 ## Rotary menu
 
-**Press the rotary knob down** to open **Menu**. Turn to highlight **Page Picker**, **Exp Calibration**, **USB Setup**, or **MIDI Clock**, then press the knob to open that item. Press **E** to go back while browsing the menu.
+**Press the rotary knob down** to open **Menu**. Turn one notch per step to highlight **Page Picker**, **Exp Calibration**, **USB Setup**, **MIDI Clock**, or **Tap LED**, then press the knob to open that item. Press **E** to go back while browsing the menu.
 
 If you use the knob press to send the configured MIDI toggle, set `encoder_press = [midi]` in `[GlobalSetup]`, or choose **MIDI toggle** under **MIDI settings → Knob press**. Choose **Menu** to restore menu access. The setting for **Menu** is `encoder_press = [page_picker]`, so existing presets keep working. Turning the knob during performance still sends the configured encoder CC.
 
@@ -105,7 +105,9 @@ The installed firmware needs an initialized `OPENCP` drive to save calibration a
 
 Add `ledmode = [tap]` to a tap switch section. The first tap starts timing. The second shows BPM and starts the LED pulse when the taps are 120 ms to 3 seconds apart. A tap assigned to short release is counted on short release, so a long hold for a separate action such as tuner does not count as a tap.
 
-The tap ring stays dim between beats and pulses at the page's configured brightness on the beat. The bright part lasts one fifth of the beat, with a minimum of 25 ms and a maximum of 100 ms. This timing applies to local tap tempo and MIDI Clock Send and Follow modes.
+Choose **Menu → Tap LED** to set the tap ring between beats. **Dim** is the default and keeps the ring visible. **Off** makes the ring dark between beats. Press the knob to apply. The choice applies to all tap rings and is saved on the setup drive when available.
+
+The ring pulses at the page's configured brightness on the beat. The bright part lasts one fifth of the beat, with a minimum of 25 ms and a maximum of 100 ms. This timing applies to local tap tempo and MIDI Clock Send and Follow modes.
 
 ```text
 [keyE]
