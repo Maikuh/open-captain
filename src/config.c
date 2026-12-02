@@ -412,6 +412,12 @@ static Field global_settings(McPage *page, const char *key, char *value) {
         snprintf(page->name, sizeof(page->name), "%s", first);
         return VALID;
     }
+    if (same(key, "encoder_press")) {
+        if (same(first, "page_picker")) page->encoder_press_midi = false;
+        else if (same(first, "midi")) page->encoder_press_midi = true;
+        else return INVALID;
+        return VALID;
+    }
     if (same(key, "display_mode")) {
         if (same(first, "auto")) page->display_mode = MC_DISPLAY_AUTO;
         else if (same(first, "program")) page->display_mode = MC_DISPLAY_PROGRAM;

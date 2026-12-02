@@ -693,6 +693,10 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
         return;
     }
     const McPage *page = mc->view.page;
+    if (click && !page->encoder_press_midi) {
+        picker_open(mc);
+        return;
+    }
     if (delta && page->encoder_ch) {
         mc->encoder_value = (uint8_t)clamp(mc->encoder_value + delta, 0, 127);
         cc_out(mc, page->encoder_ch, page->encoder_cc, mc->encoder_value);

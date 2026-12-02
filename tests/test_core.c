@@ -299,7 +299,8 @@ static bool picker_page_load(void *context, unsigned page, McPage *target) {
         "[key5]\nlong1=[page_picker]\nlong_up1=[1][CC][81][127]\n"
         "[keyE]\nshort_dw1=[1][CC][80][127]\n");
     if (page == 4) return load_text(target,
-        "[GlobalSetup]\npage_name=[Stomp]\npage_load_cc=[1][102][1]\nexternalmidicontrol=[on]\n");
+        "[GlobalSetup]\npage_name=[Stomp]\npage_load_cc=[1][102][1]\n"
+        "externalmidicontrol=[on]\nencoder_press=[midi]\n");
     return false;
 }
 
@@ -312,6 +313,15 @@ static void test_page_picker(void) {
     assert(!fixture.midi_count);
     mc_controller_notify_page(&controller, MC_DIN);
     assert(fixture.midi_count == 1 && !memcmp(fixture.midi[0], "\xb0\x66\x00", 3));
+
+    mc_controller_encoder(&controller, 0, true);
+    poll(0, 1);
+    assert(fixture.view.picker_open && fixture.view.picker_slot == 0 && fixture.midi_count == 1);
+    mc_controller_encoder(&controller, 0, false);
+    mc_controller_encoder(&controller, 0, true);
+    poll(0, 2);
+    assert(!fixture.view.picker_open && fixture.midi_count == 1);
+    mc_controller_encoder(&controller, 0, false);
 
     set_keys(1u << 4, 10);
     poll(1u << 4, 1030);
@@ -344,12 +354,15 @@ static void test_page_picker(void) {
     assert(fixture.midi_count == 2 && !memcmp(fixture.midi[1], "\xb0\x66\x01", 3));
     mc_controller_encoder(&controller, 1, false);
     assert(fixture.midi_count == 3 && fixture.midi[2][1] == 43);
+    mc_controller_encoder(&controller, 0, true);
+    assert(!controller.view.picker_open && fixture.midi_count == 4 &&
+           !memcmp(fixture.midi[3], "\xb0\x28\x7f", 3));
 
     const uint8_t select_page[] = {0xbf, 20, 0};
     input(select_page, sizeof(select_page));
     poll(0, 2230);
     assert(fixture.view.page_index == 0 && fixture.page == 0);
-    assert(fixture.midi_count == 4 && !memcmp(fixture.midi[3], "\xb0\x66\x00", 3));
+    assert(fixture.midi_count == 5 && !memcmp(fixture.midi[4], "\xb0\x66\x00", 3));
 }
 
 static bool tempo_page(void *context, unsigned page, McPage *target) {

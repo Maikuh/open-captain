@@ -110,6 +110,7 @@ int main(void) {
     };
     mc_controller_init(&controller, platform, page, mc_board_keys(),
                        to_ms_since_boot(get_absolute_time()));
+    controller.encoder_pressed = mc_board_encoder_pressed();
     controller.view.setup_missing = !configured;
     if (!controller.view.page_error) mc_storage_remember_page(NULL, page);
     mc_controller_notify_page(&controller, controller.view.page->wireless ? MC_RADIO : MC_DIN);

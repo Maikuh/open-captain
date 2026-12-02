@@ -15,15 +15,17 @@ The browser uses the included `validator-wasm.js`. After changing `src/config.c`
 
 ## Page picker
 
-Assign `[page_picker]` to a switch gesture. In the editor, select the switch and **Hold** under **Gesture**, then add **+ Page picker**. The existing press action still runs at switch-down, so use an unused switch or put the short action on **Short release** if you want the two gestures to act independently.
+**Press the rotary knob down** to open the picker. Turn it to preview installed pages by name, press it again to load the selection, or press **E** to cancel. The picker skips empty slots and wraps at either end. A file that fails preset validation appears as **Invalid page** and cannot be selected.
+
+If you use the knob press to send the configured MIDI toggle, set `encoder_press = [midi]` in `[GlobalSetup]`. Use `[page_picker]` to switch back to the default picker behavior. Turning the knob during performance still sends the configured encoder CC.
+
+You can also assign `[page_picker]` to a switch gesture. In the editor, select a switch and **Hold** under **Gesture**, then add **+ Page picker**. Put any short action for that switch on **Short release** to keep it separate from the hold.
 
 ```text
 [key5]
 long1_name = [Pages]
 long1 = [page_picker]
 ```
-
-Hold the assigned switch to open the picker. Turn the rotary knob to preview installed pages by name, **press the knob down** to load the selected page, or press **E** to cancel. The picker skips empty slots and wraps at either end. A file that fails preset validation appears as **Invalid page** and cannot be selected.
 
 Under `[GlobalSetup]`, set `page_load_cc = [channel][CC][value]` on each destination page, or use **Page load CC** under the editor's **MIDI settings**. A successfully loaded page sends this optional message at startup and on page changes. USB also sends it when its MIDI interface reconnects. Previewing, canceling, and selecting the current page leave the host state alone.
 
