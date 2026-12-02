@@ -48,7 +48,7 @@ The [Scene](../examples/page-picker/page0.txt) and [Stomp](../examples/page-pick
 
 ### USB Setup
 
-1. Select **Menu → USB Setup** and wait for `OPENCP` to mount. SuperMode pauses and the USB MIDI and HID ports disconnect. Stop Time Engine recording or playback before opening setup.
+1. Select **Menu → USB Setup** and wait for `OPENCP` to mount. SuperMode pauses and the USB MIDI and HID ports disconnect. Stop any active or queued Time Engine track before opening setup.
 2. Copy, update, or remove files on the drive, then eject `OPENCP` using the computer's eject control.
 3. When the pedal shows **Drive ejected**, hold **E** for about one second. If E was already pressed, release it first. Open Captain reloads the presets and USB reconnects in MIDI and HID mode.
 
@@ -64,9 +64,19 @@ Choose **Menu → MIDI Clock**, turn to pick a mode, then press the knob to appl
 | **Send USB**, **Send DIN**, **Send USB + DIN** | Send MIDI Timing Clock at 24 pulses per quarter note on the selected outputs. Starts at 120 BPM until you tap a tempo, or uses the tempo already tapped in this session. Valid taps update tempo, and page changes keep the clock running. |
 | **Follow USB**, **Follow DIN** | Display the tempo from the selected input and pulse any tap LEDs with it. The display shows the input and waits for clock again if pulses stop. Start aligns the beat indicator. The selected input can also forward clock through the page's existing MIDI thru setting. |
 
-Local tap CC assignments still work in every mode. In Follow mode, the incoming clock sets the displayed tempo. Automatic clock output sends timing pulses only. Start, Continue, and Stop can still be assigned as separate MIDI commands. Time Engine runs on its own timeline. [MIDI Association real-time messages](https://midi.org/summary-of-midi-1-0-messages)
+Local tap CC assignments still work in every mode. In Follow mode, the incoming clock sets the displayed tempo. Automatic clock output sends timing pulses only. Start, Continue, and Stop can still be assigned as separate MIDI commands. [MIDI Association real-time messages](https://midi.org/summary-of-midi-1-0-messages)
 
 While sending clock, Open Captain defers routine last-page writes to avoid a flash erase during page changes. Enter USB Setup or leave Send mode to save the latest page before powering off. USB Setup pauses clock until you return to play.
+
+### Start Time Engine playback on a beat
+
+Choose **Menu → Track Start → Next beat** and press the knob to apply it across all presets. **Immediate** is the default. With MIDI Clock set to **Off**, a track starts immediately in either setting. The setting saves to `TRKSYNC.BIN` on the setup drive.
+
+In **Send**, playback starts on the next beat of the outgoing clock. In **Follow**, it uses the selected input and waits if the source goes silent. The first pulse after MIDI Start sets the beat, then each beat spans 24 pulses. When a source sends only timing pulses, its first pulse sets the phase. The display shows when a track is queued. Use the Time Engine Stop action or external control CC17 with value 127 to cancel. Changing the clock mode or track start setting also cancels a queued launch.
+
+After launch, the track plays at its recorded millisecond offsets. Tempo changes affect subsequent launches. Recording starts immediately and still uses the existing track format.
+
+The [example preset](../examples/time-engine-sync/supersetup/page0.txt) uses **1** to select and play [track 1](../examples/time-engine-sync/timeengine/timetrack1.txt), **2** to stop, and **E** for tap tempo. Copy the track to `OPENCP/timeengine/timetrack1.txt` and the page to a free `OPENCP/supersetup/pageN.txt` slot. If track 1 is occupied, use a free track number and update both the filename and the preset's `[timeengine][1]` command. The example emits CC80 on channel 15 at launch and again after 250 ms, so you can see the start and spacing in the MIDI monitor.
 
 ## Outgoing MIDI on the display
 

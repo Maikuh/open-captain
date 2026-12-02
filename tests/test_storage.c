@@ -59,14 +59,20 @@ static void test_calibration(void) {
 static void test_clock_settings(void) {
     assert(mc_storage_load_settings().clock_mode == MC_CLOCK_OFF);
     assert(mc_storage_load_settings().tap_led == MC_TAP_LED_DIM);
+    assert(mc_storage_load_settings().track_start == MC_TRACK_START_IMMEDIATE);
     assert(mc_storage_save_setting(NULL, MC_SETTING_CLOCK, MC_CLOCK_SEND_BOTH));
     assert(mc_storage_save_setting(NULL, MC_SETTING_TAP_LED, MC_TAP_LED_OFF));
+    assert(mc_storage_save_setting(NULL, MC_SETTING_TRACK_START, MC_TRACK_START_NEXT_BEAT));
     mc_storage_unmount();
     assert(mc_storage_load_settings().clock_mode == MC_CLOCK_OFF);
     assert(!mc_storage_save_setting(NULL, MC_SETTING_CLOCK, MC_CLOCK_FOLLOW_USB));
     assert(mc_storage_mount());
     assert(mc_storage_load_settings().clock_mode == MC_CLOCK_SEND_BOTH);
     assert(mc_storage_load_settings().tap_led == MC_TAP_LED_OFF);
+    assert(mc_storage_load_settings().track_start == MC_TRACK_START_NEXT_BEAT);
+    assert(f_rename("TRKSYNC.BIN", "TRKSYNC.BAK") == FR_OK);
+    upload("TRKSYNC.BIN", "\x01\x07\xa3");
+    assert(mc_storage_load_settings().track_start == MC_TRACK_START_NEXT_BEAT);
 
     assert(f_rename("MCLOCK.BIN", "MCLOCK.BAK") == FR_OK);
     upload("MCLOCK.BIN", "\x01\x06\xa2");

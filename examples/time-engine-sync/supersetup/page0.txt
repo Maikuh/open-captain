@@ -1,0 +1,20 @@
+[GlobalSetup]
+page_name = [Track Sync]
+display_mode = [action]
+
+[key1]
+ledcolor0 = [0x36CC98]
+short_dw1_name = [Start track 1]
+short_dw1 = [timeengine][1] [timeengine][begin]
+
+[key2]
+ledcolor0 = [0xFF3030]
+short_dw1_name = [Stop track]
+short_dw1 = [timeengine][stop]
+
+[keyE]
+ledmode = [tap]
+ledcolor0 = [0xFFA000]
+ledcolor1 = [0xFFA000]
+short_dw1_name = [Tap tempo]
+short_dw1 = [15][CC][81][127]

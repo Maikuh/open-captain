@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { TRACK_IDLE, TRACK_PLAYING, TRACK_RECORDING };
 enum { DEBOUNCE_MS = 15, TAP_TIMEOUT_MS = 3000, MIDI_FEEDBACK_MS = 3000 };
 
 static int clamp(int value, int low, int high) {
@@ -16,7 +15,7 @@ static bool reached(uint32_t now, uint32_t deadline) {
 }
 
 static void remember_recording(McController *mc, const uint8_t *bytes, unsigned length) {
-    if (mc->view.track_state != TRACK_RECORDING) return;
+    if (mc->view.track_state != MC_TRACK_RECORDING) return;
     if (mc->track_size == MC_TRACK_ROWS - 1u) {
         snprintf(mc->view.action, sizeof(mc->view.action), "Track full");
         mc->dirty = true;
@@ -56,6 +55,10 @@ static void show_clock_tempo(McController *mc, unsigned bpm) {
 }
 
 void mc_controller_set_settings(McController *mc, McSettings settings) {
+    if (mc->view.track_state == MC_TRACK_QUEUED &&
+        (mc->clock.mode != settings.clock_mode || mc->view.settings.track_start != settings.track_start)) {
+        mc->view.track_state = MC_TRACK_IDLE;
+    }
     if (mc->clock.mode != settings.clock_mode) {
         mc_clock_set_mode(&mc->clock, settings.clock_mode);
         show_clock_tempo(mc, mc_clock_bpm(&mc->clock));
@@ -245,13 +248,13 @@ static void picker_close(McController *mc) {
 }
 
 static void track_action(McController *mc, McValueOp op, unsigned value) {
-    if (mc->view.track_state == TRACK_RECORDING && op != MC_RECORD) {
+    if (mc->view.track_state == MC_TRACK_RECORDING && op != MC_RECORD) {
         if (!mc->platform.save_track ||
             !mc->platform.save_track(mc->platform.context, mc->view.track, mc->track_rows,
                                      mc->track_size, mc->now - mc->track_started)) {
             snprintf(mc->view.action, sizeof(mc->view.action), "Track save failed");
         }
-        mc->view.track_state = TRACK_IDLE;
+        mc->view.track_state = MC_TRACK_IDLE;
     }
     switch (op) {
         case MC_INC:
@@ -261,7 +264,7 @@ static void track_action(McController *mc, McValueOp op, unsigned value) {
                 track = (track + (op == MC_INC ? 1 : MC_TRACKS - 1)) % MC_TRACKS;
                 if (mc->platform.has_track(mc->platform.context, track + 1)) {
                     mc->view.track = track + 1;
-                    mc->view.track_state = TRACK_IDLE;
+                    mc->view.track_state = MC_TRACK_IDLE;
                     break;
                 }
             }
@@ -271,31 +274,36 @@ static void track_action(McController *mc, McValueOp op, unsigned value) {
             if (value && value <= MC_TRACKS && mc->platform.has_track &&
                 mc->platform.has_track(mc->platform.context, value)) {
                 mc->view.track = value;
-                mc->view.track_state = TRACK_IDLE;
+                mc->view.track_state = MC_TRACK_IDLE;
             }
             break;
         case MC_PLAY:
-            mc->view.track_state = TRACK_IDLE;
+            mc->view.track_state = MC_TRACK_IDLE;
             if (mc->platform.load_track) {
                 unsigned size = MC_TRACK_ROWS;
                 if (mc->platform.load_track(mc->platform.context, mc->view.track, mc->track_rows, &size)
                     && size && size <= MC_TRACK_ROWS) {
                     mc->track_size = size;
                     mc->track_cursor = 0;
-                    mc->track_started = mc->now;
-                    mc->view.track_state = TRACK_PLAYING;
+                    if (mc->view.settings.track_start == MC_TRACK_START_NEXT_BEAT && mc->clock.mode != MC_CLOCK_OFF) {
+                        mc->track_queued_beat = mc->clock.beats;
+                        mc->view.track_state = MC_TRACK_QUEUED;
+                    } else {
+                        mc->track_started = mc->now;
+                        mc->view.track_state = MC_TRACK_PLAYING;
+                    }
                 } else {
                     snprintf(mc->view.action, sizeof(mc->view.action), "Track unavailable");
                 }
             }
             break;
         case MC_RECORD:
-            if (mc->view.track_state == TRACK_RECORDING) break;
+            if (mc->view.track_state == MC_TRACK_RECORDING) break;
             mc->track_size = 0;
             mc->track_started = mc->now;
-            mc->view.track_state = TRACK_RECORDING;
+            mc->view.track_state = MC_TRACK_RECORDING;
             break;
-        case MC_STOP: mc->view.track_state = TRACK_IDLE; break;
+        case MC_STOP: mc->view.track_state = MC_TRACK_IDLE; break;
         default: break;
     }
     mc->dirty = true;
@@ -625,10 +633,15 @@ void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
 }
 
 static void play_track(McController *mc) {
+    if (mc->view.track_state == MC_TRACK_QUEUED && mc->clock.beats != mc->track_queued_beat) {
+        mc->track_started = mc->now;
+        mc->view.track_state = MC_TRACK_PLAYING;
+        mc->dirty = true;
+    }
     unsigned budget = 16;
-    while (mc->view.track_state == TRACK_PLAYING && budget--) {
+    while (mc->view.track_state == MC_TRACK_PLAYING && budget--) {
         if (mc->track_cursor == mc->track_size) {
-            mc->view.track_state = TRACK_IDLE;
+            mc->view.track_state = MC_TRACK_IDLE;
             mc->dirty = true;
             break;
         }
@@ -772,9 +785,28 @@ void mc_controller_expression(McController *mc, unsigned index, unsigned value) 
     }
 }
 
-static void edit_setting(McController *mc, int delta, bool click) {
-    const bool clock = mc->view.menu_item == MC_MENU_MIDI_CLOCK;
-    const unsigned count = clock ? MC_CLOCK_MODE_COUNT : MC_TAP_LED_MODE_COUNT;
+McSetting mc_menu_setting(McMenuItem item) {
+    switch (item) {
+        case MC_MENU_MIDI_CLOCK: return MC_SETTING_CLOCK;
+        case MC_MENU_TAP_LED: return MC_SETTING_TAP_LED;
+        case MC_MENU_TRACK_START: return MC_SETTING_TRACK_START;
+        default: return MC_SETTING_COUNT;
+    }
+}
+
+unsigned mc_setting_value(McSettings settings, McSetting setting) {
+    switch (setting) {
+        case MC_SETTING_CLOCK: return (unsigned)settings.clock_mode;
+        case MC_SETTING_TAP_LED: return (unsigned)settings.tap_led;
+        case MC_SETTING_TRACK_START: return (unsigned)settings.track_start;
+        default: return 0;
+    }
+}
+
+static void edit_setting(McController *mc, McSetting setting, int delta, bool click) {
+    static const unsigned counts[] = { [MC_SETTING_CLOCK] = MC_CLOCK_MODE_COUNT,
+        [MC_SETTING_TAP_LED] = MC_TAP_LED_MODE_COUNT, [MC_SETTING_TRACK_START] = MC_TRACK_START_MODE_COUNT };
+    const unsigned count = counts[setting];
     if (delta) {
         const unsigned step = delta > 0 ? 1u : count - 1u;
         mc->view.setting_choice = (mc->view.setting_choice + step) % count;
@@ -785,16 +817,18 @@ static void edit_setting(McController *mc, int delta, bool click) {
 
     const unsigned choice = mc->view.setting_choice;
     McSettings next = mc->view.settings;
-    const unsigned current = clock ? (unsigned)next.clock_mode : (unsigned)next.tap_led;
-    if (choice != current) {
-        const McSetting setting = clock ? MC_SETTING_CLOCK : MC_SETTING_TAP_LED;
+    if (choice != mc_setting_value(next, setting)) {
         if (!mc->view.setup_missing && mc->platform.save_setting &&
             !mc->platform.save_setting(mc->platform.context, setting, choice)) {
             mc->view.setting_save_failed = mc->dirty = true;
             return;
         }
-        if (clock) next.clock_mode = (McClockMode)choice;
-        else next.tap_led = (McTapLedMode)choice;
+        switch (setting) {
+            case MC_SETTING_CLOCK: next.clock_mode = (McClockMode)choice; break;
+            case MC_SETTING_TAP_LED: next.tap_led = (McTapLedMode)choice; break;
+            case MC_SETTING_TRACK_START: next.track_start = (McTrackStart)choice; break;
+            default: return;
+        }
         mc_controller_set_settings(mc, next);
     }
     mc->view.setting_open = mc->view.menu_open = false;
@@ -806,7 +840,7 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
     mc->encoder_pressed = pressed;
     if (mc->view.calibration_open) return;
     if (mc->view.setting_open) {
-        edit_setting(mc, delta, click);
+        edit_setting(mc, mc_menu_setting(mc->view.menu_item), delta, click);
         return;
     }
     if (mc->view.picker_open) {
@@ -831,19 +865,20 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
             mc->view.setup_sync_failed = false;
             mc->dirty = true;
         }
-        if (click && mc->view.menu_item == MC_MENU_PAGE_PICKER) {
+        if (!click) return;
+        const McSetting setting = mc_menu_setting(mc->view.menu_item);
+        if (mc->view.menu_item == MC_MENU_PAGE_PICKER) {
             picker_open(mc);
-        } else if (click && mc->view.menu_item == MC_MENU_EXP_CALIBRATION) {
+        } else if (mc->view.menu_item == MC_MENU_EXP_CALIBRATION) {
             mc->view.menu_open = false;
             mc->view.calibration_open = true;
             mc->dirty = true;
-        } else if (click && mc->view.menu_item == MC_MENU_USB_SETUP &&
-                   !mc->view.setup_missing && mc->view.track_state == TRACK_IDLE) {
+        } else if (mc->view.menu_item == MC_MENU_USB_SETUP &&
+                   !mc->view.setup_missing && mc->view.track_state == MC_TRACK_IDLE) {
             mc->view.setup_requested = true;
-        } else if (click && (mc->view.menu_item == MC_MENU_MIDI_CLOCK || mc->view.menu_item == MC_MENU_TAP_LED)) {
+        } else if (setting != MC_SETTING_COUNT) {
             mc->view.setting_open = true;
-            mc->view.setting_choice = mc->view.menu_item == MC_MENU_MIDI_CLOCK ?
-                (unsigned)mc->view.settings.clock_mode : (unsigned)mc->view.settings.tap_led;
+            mc->view.setting_choice = mc_setting_value(mc->view.settings, setting);
             mc->view.setting_save_failed = false;
             mc->dirty = true;
         }

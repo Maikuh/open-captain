@@ -47,6 +47,7 @@ uint32_t mc_tempo_pulse_us(uint32_t beat_us) {
 
 static void beat_tick(McClock *clock) {
     if (!clock->phase) {
+        ++clock->beats;
         clock->beat_at_us = clock->now_us;
         clock->pulse_us = mc_tempo_pulse_us(beat_period(clock));
     }

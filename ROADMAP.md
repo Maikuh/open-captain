@@ -21,7 +21,9 @@ The owner confirmed that the 0.2.13 rotary USB Setup workflow works on the teste
 
 On 0.2.14, check MIDI Clock output intervals on USB and DIN at 120 BPM and after retapping. Change pages and exercise other MIDI controls while monitoring the clock. Feed clock from a host over USB and from a wired DIN source, then confirm that the displayed BPM follows changes and returns to waiting when the source stops sending. Check mode recall on the persistent build.
 
-On 0.2.16, check one menu move per rotary notch in both directions, including reversing after a single notch. Check **Dim** and **Off** between beats and verify the selection after a power cycle on the persistent build.
+The owner reported 0.2.16 working on the tested pedal. Check the rotary detents and Tap LED setting on the other hardware variant when available.
+
+For 0.2.17, compare and restore a backup on the physical `OPENCP` drive, then verify that the restored pages, recordings, calibration, and settings load. Trigger the Time Engine example at different points in the beat with Clock Send and Follow. Check the first event against the next quarter-note clock pulse, cancel a queued track with Stop, and verify that later events retain their recorded timing.
 
 ## Later
 

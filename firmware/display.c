@@ -27,7 +27,7 @@ static const Palette palettes[] = {
 };
 typedef struct { char text[38]; unsigned x, y, scale; uint16_t ink; } Text;
 typedef struct {
-    Text lines[8];
+    Text lines[9];
     unsigned count;
     int cents;
     uint16_t held_keys;
@@ -161,6 +161,14 @@ static void fitted_line(Frame *frame, unsigned center_y, unsigned max_scale, uin
 }
 
 void mc_display_view(const McView *view) {
+    static const char *const items[MC_MENU_COUNT] = {
+        [MC_MENU_PAGE_PICKER] = "Page Picker",
+        [MC_MENU_EXP_CALIBRATION] = "Exp Calibration",
+        [MC_MENU_USB_SETUP] = "USB Setup",
+        [MC_MENU_MIDI_CLOCK] = "MIDI Clock",
+        [MC_MENU_TAP_LED] = "Tap LED",
+        [MC_MENU_TRACK_START] = "Track Start"
+    };
     Frame frame;
     memset(&frame, 0, sizeof(frame));
     const McPage *page = view->page;
@@ -174,11 +182,16 @@ void mc_display_view(const McView *view) {
             [MC_CLOCK_FOLLOW_USB] = "Follow USB", [MC_CLOCK_FOLLOW_DIN] = "Follow DIN"
         };
         static const char *const tap_modes[MC_TAP_LED_MODE_COUNT] = {"Dim", "Off"};
-        const bool clock = view->menu_item == MC_MENU_MIDI_CLOCK;
-        const char *const *options = clock ? modes : tap_modes;
-        const unsigned current = clock ? (unsigned)view->settings.clock_mode : (unsigned)view->settings.tap_led;
-        fitted_line(&frame, 30, 3, palette->accent, clock ? "MIDI Clock" : "Tap LED");
-        if (!clock) fitted_line(&frame, 65, 2, palette->secondary, "Between beats");
+        static const char *const track_modes[MC_TRACK_START_MODE_COUNT] = {"Immediate", "Next beat"};
+        static const char *const *const setting_options[MC_SETTING_COUNT] = {
+            [MC_SETTING_CLOCK] = modes, [MC_SETTING_TAP_LED] = tap_modes, [MC_SETTING_TRACK_START] = track_modes
+        };
+        const McSetting setting = mc_menu_setting(view->menu_item);
+        const char *const *options = setting_options[setting];
+        const unsigned current = mc_setting_value(view->settings, setting);
+        fitted_line(&frame, 30, 3, palette->accent, items[view->menu_item]);
+        if (setting == MC_SETTING_TAP_LED) fitted_line(&frame, 65, 2, palette->secondary, "Between beats");
+        if (setting == MC_SETTING_TRACK_START) fitted_line(&frame, 65, 2, palette->secondary, "Time Engine");
         fitted_line(&frame, 99, 4, palette->text, options[view->setting_choice]);
         snprintf(data, sizeof(data), "Current: %s", options[current]);
         fitted_line(&frame, 136, 2, palette->secondary, data);
@@ -201,18 +214,11 @@ void mc_display_view(const McView *view) {
         fitted_line(&frame, 208, 2, palette->secondary,
                     view->menu_open ? "Push to load  E back" : "Push to load  E cancel");
     } else if (view->menu_open) {
-        static const char *const items[MC_MENU_COUNT] = {
-            [MC_MENU_PAGE_PICKER] = "Page Picker",
-            [MC_MENU_EXP_CALIBRATION] = "Exp Calibration",
-            [MC_MENU_USB_SETUP] = "USB Setup",
-            [MC_MENU_MIDI_CLOCK] = "MIDI Clock",
-            [MC_MENU_TAP_LED] = "Tap LED"
-        };
         fitted_line(&frame, 30, 3, palette->accent, "Menu");
         for (unsigned i = 0; i < MC_MENU_COUNT; ++i) {
             const bool selected = i == view->menu_item;
             snprintf(data, sizeof(data), "%s%s", selected ? "> " : "", items[i]);
-            fitted_line(&frame, 73 + 23 * i, 2, selected ? palette->accent : palette->text, data);
+            fitted_line(&frame, 62 + 21 * i, 2, selected ? palette->accent : palette->text, data);
         }
         if (view->menu_item == MC_MENU_USB_SETUP && view->setup_missing) {
             fitted_line(&frame, 187, 2, palette->warning, "Setup drive unavailable");
@@ -259,8 +265,15 @@ void mc_display_view(const McView *view) {
             fitted_line(&frame, 119, 9, palette->text, label);
         }
         fitted_line(&frame, 167, 2, palette->secondary, view->midi_feedback);
-        const char *track_verb = view->track_state == 2 ? "REC" : "PLAY";
-        if (view->track_state && view->bpm) {
+        const char *track_verb = view->track_state == MC_TRACK_RECORDING ? "REC" : "PLAY";
+        if (view->track_state == MC_TRACK_QUEUED) {
+            if (view->bpm) {
+                snprintf(data, sizeof(data), "TRK %u / Next beat", view->track);
+                fitted_line(&frame, 183, 2, palette->accent, data);
+            } else {
+                fitted_line(&frame, 183, 2, palette->accent, "Waiting for clock");
+            }
+        } else if (view->track_state && view->bpm) {
             snprintf(data, sizeof(data), "%u BPM / %s %u", view->bpm, track_verb, view->track);
             fitted_line(&frame, 183, 2, palette->accent, data);
         } else if (view->track_state) {

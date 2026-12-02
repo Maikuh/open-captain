@@ -10,7 +10,7 @@ typedef enum {
 
 typedef struct {
     McClockMode mode;
-    uint32_t now_us, local_beat_us, beat_at_us, pulse_us;
+    uint32_t now_us, local_beat_us, beat_at_us, pulse_us, beats;
     uint32_t next_tick_us, last_input_us, sample_start_us, input_period_us;
     uint8_t fraction, phase, samples;
     bool sending, input_seen;

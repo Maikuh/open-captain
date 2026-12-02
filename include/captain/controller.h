@@ -14,19 +14,26 @@
 #define MC_TRACK_ROWS CAPTAIN_TRACK_ROWS
 
 typedef enum { MC_MENU_PAGE_PICKER, MC_MENU_EXP_CALIBRATION, MC_MENU_USB_SETUP,
-               MC_MENU_MIDI_CLOCK, MC_MENU_TAP_LED, MC_MENU_COUNT } McMenuItem;
-typedef enum { MC_SETTING_CLOCK, MC_SETTING_TAP_LED, MC_SETTING_COUNT } McSetting;
+               MC_MENU_MIDI_CLOCK, MC_MENU_TAP_LED, MC_MENU_TRACK_START, MC_MENU_COUNT } McMenuItem;
+typedef enum { MC_SETTING_CLOCK, MC_SETTING_TAP_LED, MC_SETTING_TRACK_START, MC_SETTING_COUNT } McSetting;
 typedef enum { MC_TAP_LED_DIM, MC_TAP_LED_OFF, MC_TAP_LED_MODE_COUNT } McTapLedMode;
+typedef enum { MC_TRACK_START_IMMEDIATE, MC_TRACK_START_NEXT_BEAT, MC_TRACK_START_MODE_COUNT } McTrackStart;
+typedef enum { MC_TRACK_IDLE, MC_TRACK_PLAYING, MC_TRACK_RECORDING, MC_TRACK_QUEUED } McTrackState;
 
 typedef struct {
     McClockMode clock_mode;
     McTapLedMode tap_led;
+    McTrackStart track_start;
 } McSettings;
+
+McSetting mc_menu_setting(McMenuItem item);
+unsigned mc_setting_value(McSettings settings, McSetting setting);
 
 typedef struct {
     const McPage *page;
     unsigned page_index, program, bank;
-    unsigned track, track_state, bpm, battery_mv;
+    unsigned track, bpm, battery_mv;
+    McTrackState track_state;
     uint32_t leds[MC_KEYS][3];
     char action[32], remote_name[32], tuner[12];
     char picker_name[32], midi_feedback[32];
@@ -85,7 +92,7 @@ typedef struct {
     uint16_t song_position;
     uint8_t song;
     int8_t selected[6];
-    uint32_t now, resume_at, tap_at, track_started, midi_feedback_at;
+    uint32_t now, resume_at, tap_at, track_started, track_queued_beat, midi_feedback_at;
     bool dirty, delay_pending, tap_valid, command_midi;
     uint16_t jobs[MC_QUEUE];
     uint8_t read_job, write_job;

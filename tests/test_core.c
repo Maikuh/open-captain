@@ -420,11 +420,14 @@ static void test_runtime_calibration_and_midi_feedback(void) {
     assert(controller.view.menu_open && !controller.view.picker_open && fixture.midi_count == 4);
     set_keys(0, 3430);
     mc_controller_encoder(&controller, -1, false);
+    assert(controller.view.menu_item == MC_MENU_TRACK_START);
+    mc_controller_encoder(&controller, -1, false);
     assert(controller.view.menu_item == MC_MENU_TAP_LED);
     mc_controller_encoder(&controller, -1, false);
     assert(controller.view.menu_item == MC_MENU_MIDI_CLOCK);
     mc_controller_encoder(&controller, -1, false);
     assert(controller.view.menu_item == MC_MENU_USB_SETUP);
+    mc_controller_encoder(&controller, 1, false);
     mc_controller_encoder(&controller, 1, false);
     mc_controller_encoder(&controller, 1, false);
     mc_controller_encoder(&controller, 1, false);
@@ -459,6 +462,7 @@ static void test_usb_setup_menu(void) {
     set_keys(0, 40);
     assert(controller.view.track_state);
     mc_controller_encoder(&controller, 0, true);
+    mc_controller_encoder(&controller, -1, false);
     mc_controller_encoder(&controller, -1, false);
     mc_controller_encoder(&controller, -1, false);
     mc_controller_encoder(&controller, -1, false);
@@ -773,7 +777,8 @@ static bool save_setting(void *context, McSetting setting, unsigned value) {
     ClockFixture *capture = context;
     if (!capture->writable) return false;
     if (setting == MC_SETTING_CLOCK) capture->saved.clock_mode = (McClockMode)value;
-    else capture->saved.tap_led = (McTapLedMode)value;
+    else if (setting == MC_SETTING_TAP_LED) capture->saved.tap_led = (McTapLedMode)value;
+    else if (setting == MC_SETTING_TRACK_START) capture->saved.track_start = (McTrackStart)value;
     return true;
 }
 
@@ -794,6 +799,7 @@ static void test_global_clock(void) {
     assert(capture.ticks[MC_DIN] == 1 && !controller.view.bpm);
 
     mc_controller_encoder(&controller, 0, true);
+    mc_controller_encoder(&controller, -1, false);
     mc_controller_encoder(&controller, -1, false);
     mc_controller_encoder(&controller, -1, false);
     mc_controller_encoder(&controller, 0, true);
@@ -822,6 +828,7 @@ static void test_global_clock(void) {
 
     mc_controller_encoder(&controller, 0, false);
     mc_controller_encoder(&controller, 0, true);
+    mc_controller_encoder(&controller, -1, false);
     mc_controller_encoder(&controller, -1, false);
     mc_controller_encoder(&controller, 0, true);
     assert(controller.view.setting_open && controller.view.setting_choice == MC_TAP_LED_DIM);
@@ -859,7 +866,7 @@ static void test_global_clock(void) {
     mc_controller_clock_poll(&controller, 950001u);
     assert(controller.view.bpm == 0);
 
-    mc_controller_set_settings(&controller, (McSettings){.clock_mode = MC_CLOCK_FOLLOW_DIN});
+    mc_controller_set_settings(&controller, (McSettings){.clock_mode = MC_CLOCK_FOLLOW_DIN, .tap_led = MC_TAP_LED_OFF});
     for (unsigned i = 0; i <= 12; ++i) {
         mc_controller_clock_poll(&controller, 1000000u + i * 16667u);
         mc_controller_midi(&controller, MC_DIN, 0xf8);
@@ -868,6 +875,89 @@ static void test_global_clock(void) {
     assert(controller.view.bpm == 150 && capture.ticks[MC_USB] == 17 && !capture.transports);
     mc_controller_clock_poll(&controller, 1700010u);
     assert(controller.view.bpm == 0);
+
+    mc_controller_encoder(&controller, 0, false);
+    mc_controller_encoder(&controller, 0, true);
+    mc_controller_encoder(&controller, -1, false);
+    assert(controller.view.menu_item == MC_MENU_TRACK_START);
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.setting_open && controller.view.setting_choice == MC_TRACK_START_IMMEDIATE);
+    mc_controller_encoder(&controller, 1, false);
+    mc_controller_encoder(&controller, 0, true);
+    assert(!controller.view.menu_open && capture.saved.track_start == MC_TRACK_START_NEXT_BEAT);
+    assert(controller.view.settings.clock_mode == MC_CLOCK_FOLLOW_DIN && controller.view.settings.tap_led == MC_TAP_LED_OFF);
+}
+
+static void test_track_clock_start(void) {
+    const uint8_t play[] = {0xbf, 16, 127};
+    const uint8_t stop[] = {0xbf, 17, 127};
+    start(0, 0);
+    mc_controller_set_settings(&controller, (McSettings){.clock_mode = MC_CLOCK_SEND_USB,
+        .track_start = MC_TRACK_START_NEXT_BEAT});
+    mc_controller_clock_poll(&controller, 0);
+    poll(0, 0);
+    mc_controller_clock_poll(&controller, 20833);
+    poll(0, 20);
+    set_keys(1u << 6, 25); /* B starts the track. */
+    assert(fixture.view.track_state == MC_TRACK_QUEUED);
+    for (unsigned i = 2; i < 24; ++i) {
+        const uint32_t at = i * 500000u / 24u;
+        mc_controller_clock_poll(&controller, at);
+        poll(1u << 6, at / 1000u);
+        assert(fixture.view.track_state == MC_TRACK_QUEUED && !fixture.midi_count);
+    }
+    mc_controller_clock_poll(&controller, 500000);
+    poll(1u << 6, 500);
+    assert(fixture.view.track_state == MC_TRACK_PLAYING && !fixture.midi_count);
+    poll(0, 504);
+    assert(!fixture.midi_count);
+    poll(0, 505);
+    assert(fixture.midi_count == 1 && fixture.midi[0][2] == 99);
+    poll(0, 510);
+    assert(fixture.view.track_state == MC_TRACK_IDLE);
+
+    start(0, 0);
+    mc_controller_set_settings(&controller, (McSettings){.clock_mode = MC_CLOCK_FOLLOW_DIN,
+        .track_start = MC_TRACK_START_NEXT_BEAT});
+    input(play, sizeof(play));
+    mc_controller_clock_poll(&controller, 500000);
+    mc_controller_midi(&controller, MC_USB, 0xf8); /* Wrong port. */
+    poll(0, 500);
+    assert(fixture.view.track_state == MC_TRACK_QUEUED && !fixture.midi_count);
+    input(stop, sizeof(stop));
+    mc_controller_midi(&controller, MC_DIN, 0xf8);
+    poll(0, 500);
+    assert(fixture.view.track_state == MC_TRACK_IDLE && !fixture.midi_count);
+
+    input(play, sizeof(play));
+    mc_controller_clock_poll(&controller, 520000);
+    mc_controller_midi(&controller, MC_DIN, 0xf8);
+    poll(0, 520);
+    assert(fixture.view.track_state == MC_TRACK_QUEUED && !fixture.midi_count);
+    mc_controller_clock_poll(&controller, 1020000); /* Host goes silent. */
+    poll(0, 1020);
+    assert(fixture.view.track_state == MC_TRACK_QUEUED);
+    mc_controller_midi(&controller, MC_DIN, 0xfa);
+    poll(0, 1020);
+    assert(fixture.view.track_state == MC_TRACK_QUEUED);
+    mc_controller_midi(&controller, MC_DIN, 0xf8);
+    poll(0, 1020);
+    assert(fixture.view.track_state == MC_TRACK_PLAYING && !fixture.midi_count);
+    mc_controller_midi_reset(&controller, MC_DIN);
+    poll(0, 1025);
+    assert(fixture.midi_count == 1 && fixture.midi[0][2] == 99);
+
+    input(play, sizeof(play));
+    poll(0, 1030);
+    assert(fixture.view.track_state == MC_TRACK_QUEUED);
+    mc_controller_set_settings(&controller, (McSettings){.track_start = MC_TRACK_START_NEXT_BEAT});
+    poll(0, 1031);
+    assert(fixture.view.track_state == MC_TRACK_IDLE);
+    input(play, sizeof(play));
+    poll(0, 1031);
+    assert(fixture.view.track_state == MC_TRACK_PLAYING); /* Clock Off falls back to immediate. */
+    poll(0, 1036);
+    assert(fixture.midi_count == 2 && fixture.midi[1][2] == 99);
 }
 
 int main(void) {
@@ -890,6 +980,7 @@ int main(void) {
     test_clock_timing();
     test_clock_pulse_width();
     test_global_clock();
+    test_track_clock_start();
     puts("Controller checks passed");
     return 0;
 }
