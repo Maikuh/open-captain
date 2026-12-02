@@ -5,7 +5,7 @@
 1. Open [`editor/index.html`](../editor/index.html) in your browser. It works offline with its adjacent JavaScript and CSS files.
 2. **Open pages** accepts multiple `pageN.txt` files. Use **Current page** to switch between drafts. **New page** uses the first free slot. Set the page slot, choose a footswitch, then choose its gesture and cycle step. Add an action name and one or more commands. The command buttons insert editable examples.
 3. Use **Configuration text** for advanced or imported settings. Structured edits preserve other settings and comments. Export uses UTF-8 with LF line endings. The display preview illustrates the selected layout and palette.
-4. **Download page** saves the selected page. **Download all (.zip)** saves every open page. Extract the ZIP and copy its `supersetup/pageN.txt` files to `OPENCP/supersetup`. Use `page0.txt` through `page99.txt`, picking a free slot or replacing the intended page. Eject the drive before restarting. On the RAM trial, hold **E** after ejecting instead.
+4. **Download page** saves the selected page. **Download all (.zip)** saves every open page. Extract the ZIP and copy its `supersetup/pageN.txt` files to `OPENCP/supersetup`. Use `page0.txt` through `page99.txt`, picking a free slot or replacing the intended page. See [USB Setup](#usb-setup) to return to play and try the changes.
 
 **Check page** runs the firmware's C parser in the browser. Select a diagnostic's line number to edit it. Errors block downloads. Unknown settings are warnings and stay in the exported text. For a terminal check, run `./build-host/captain_check /path/to/pageN.txt` after [building the host tools](../README.md#build).
 
@@ -17,7 +17,7 @@ The browser uses the included `validator-wasm.js`. After changing `src/config.c`
 
 ## Rotary menu
 
-**Press the rotary knob down** to open **Menu**. Turn to highlight **Page Picker** or **Exp Calibration**, then press the knob to open that item. Press **E** to go back.
+**Press the rotary knob down** to open **Menu**. Turn to highlight **Page Picker**, **Exp Calibration**, or **USB Setup**, then press the knob to open that item. Press **E** to go back while browsing the menu.
 
 If you use the knob press to send the configured MIDI toggle, set `encoder_press = [midi]` in `[GlobalSetup]`, or choose **MIDI toggle** under **MIDI settings → Knob press**. Choose **Menu** to restore menu access. The setting for **Menu** is `encoder_press = [page_picker]`, so existing presets keep working. Turning the knob during performance still sends the configured encoder CC.
 
@@ -36,6 +36,14 @@ long1 = [page_picker]
 Under `[GlobalSetup]`, set `page_load_cc = [channel][CC][value]` on each destination page, or use **Page load CC** under the editor's **MIDI settings**. A successfully loaded page sends this optional message at startup and on page changes. USB also sends it when its MIDI interface reconnects. Previewing, canceling, and selecting the current page leave the host state alone.
 
 The [Scene](../examples/page-picker/page0.txt) and [Stomp](../examples/page-picker/page1.txt) examples use channel 1, CC102, with values `0` and `1` respectively. To migrate an existing pair that sends CC102 in the navigation command, move that notification to the destination page's `page_load_cc` setting. Keep the existing `[preset]` command for footswitch navigation.
+
+### USB Setup
+
+1. Select **Menu → USB Setup** and wait for `OPENCP` to mount. SuperMode pauses and the USB MIDI and HID ports disconnect. Stop Time Engine recording or playback before opening setup.
+2. Copy, update, or remove files on the drive, then eject `OPENCP` using the computer's eject control.
+3. When the pedal shows **Drive ejected**, hold **E** for about one second. If E was already pressed, release it first. Open Captain reloads the presets and USB reconnects in MIDI and HID mode.
+
+The previously active page is reloaded when possible. If that preset was removed or is invalid, the pedal shows **Check setup files** and loads another playable page. The RAM trial keeps changes and calibration in memory until a full power cycle. For the persistent firmware, holding **1** at power-on also opens USB Setup, including for presets with `encoder_press = [midi]`.
 
 ## Outgoing MIDI on the display
 

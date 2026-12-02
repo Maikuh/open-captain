@@ -420,7 +420,7 @@ static void test_runtime_calibration_and_midi_feedback(void) {
     assert(controller.view.menu_open && !controller.view.picker_open && fixture.midi_count == 4);
     set_keys(0, 3430);
     mc_controller_encoder(&controller, -1, false);
-    assert(controller.view.menu_item == MC_MENU_EXP_CALIBRATION);
+    assert(controller.view.menu_item == MC_MENU_USB_SETUP);
     mc_controller_encoder(&controller, 1, false);
     assert(controller.view.menu_item == MC_MENU_PAGE_PICKER);
     mc_controller_encoder(&controller, 1, false);
@@ -445,6 +445,32 @@ static void test_runtime_calibration_and_midi_feedback(void) {
     set_keys(1u << 9, 3640);
     set_keys(0, 3680);
     assert(!controller.view.menu_open && !controller.view.picker_open && fixture.midi_count == 6);
+}
+
+static void test_usb_setup_menu(void) {
+    start(0, 0);
+    set_keys(1u << 4, 10);
+    set_keys(0, 40);
+    assert(controller.view.track_state);
+    mc_controller_encoder(&controller, 0, true);
+    mc_controller_encoder(&controller, -1, false);
+    assert(controller.view.menu_item == MC_MENU_USB_SETUP);
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.menu_open && !controller.view.setup_requested);
+
+    const uint8_t stop_recording[] = {0xbf, 17, 127};
+    input(stop_recording, sizeof(stop_recording));
+    assert(!controller.view.track_state && fixture.tracks_saved == 1);
+
+    controller.view.setup_missing = true;
+    mc_controller_encoder(&controller, 0, false);
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.menu_open && !controller.view.setup_requested);
+
+    controller.view.setup_missing = false;
+    mc_controller_encoder(&controller, 0, false);
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.setup_requested);
 }
 
 static bool tempo_page(void *context, unsigned page, McPage *target) {
@@ -656,6 +682,7 @@ int main(void) {
     test_display_settings();
     test_page_picker();
     test_runtime_calibration_and_midi_feedback();
+    test_usb_setup_menu();
     test_expression_calibration();
     test_expression_presence();
     test_boot_fallback_expression_and_tempo();

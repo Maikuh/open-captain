@@ -94,6 +94,7 @@ void mc_board_sync_encoder(void) {
 void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]) {
     mc_board_sync_encoder();
     mc_expression_inputs_prepare(calibration);
+    while (uart_is_readable(uart0)) (void)uart_getc(uart0);
 }
 
 void mc_board_midi(const uint8_t *data, unsigned length) {
@@ -212,10 +213,9 @@ void mc_board_poll(McController *mc, uint32_t now) {
     }
 }
 
-void mc_board_show(void *context, const McView *view) {
-    (void)context;
-    if (memcmp(pixels, view->leds, sizeof(pixels))) {
-        memcpy(pixels, view->leds, sizeof(pixels));
+static void show_leds(const uint32_t colors[MC_KEYS][3]) {
+    if (memcmp(pixels, colors, sizeof(pixels))) {
+        memcpy(pixels, colors, sizeof(pixels));
         for (unsigned key = 0; key < MC_KEYS; ++key) {
             for (unsigned led = 0; led < 3; ++led) {
                 const unsigned physical = key >= 5 && led ? 3u - led : led;
@@ -225,5 +225,20 @@ void mc_board_show(void *context, const McView *view) {
             }
         }
     }
+}
+
+void mc_board_enter_setup(void) {
+    static const uint32_t dark[MC_KEYS][3];
+    show_leds(dark);
+    tx_read = tx_write = 0;
+    mc_expression_inputs_suspend();
+#if CAPTAIN_ENABLE_CHARGE
+    gpio_put(CHARGER_ENABLE, false);
+#endif
+}
+
+void mc_board_show(void *context, const McView *view) {
+    (void)context;
+    show_leds(view->leds);
     if (!view->calibration_open) mc_display_view(view);
 }

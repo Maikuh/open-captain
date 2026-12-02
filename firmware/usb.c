@@ -1,5 +1,6 @@
 #include "hardware.h"
 
+#include "pico/time.h"
 #include "pico/unique_id.h"
 #include "tusb.h"
 
@@ -49,9 +50,17 @@ static const uint8_t setup_descriptor[] = {
     TUD_MSC_DESCRIPTOR(0, 6, 0x01, 0x81, 64)
 };
 
+static void reset_performance_io(void) {
+    reset_midi_input = true;
+    midi_announced = false;
+    midi_read = midi_write = report_read = report_write = 0;
+    held_mods = held_mouse = held_consumer = 0;
+    memset(held_keys, 0, sizeof(held_keys));
+}
+
 void mc_usb_init(bool setup) {
     setup_mode = setup;
-    midi_announced = false;
+    reset_performance_io();
     device.bcdDevice = setup ? 0x0201 : 0x0200;
     storage_ejected = false;
     pico_get_unique_board_id_string(serial, sizeof(serial));
@@ -61,7 +70,11 @@ void mc_usb_init(bool setup) {
 void mc_usb_stop(void) {
     tud_disconnect();
     tud_deinit(0);
+    /* Let the host see the detach before reconnecting with different interfaces. */
+    sleep_ms(150);
 }
+
+bool mc_usb_setup_ejected(void) { return setup_mode && storage_ejected; }
 
 uint8_t const *tud_descriptor_device_cb(void) { return (const uint8_t *)&device; }
 uint8_t const *tud_descriptor_configuration_cb(uint8_t index) {
@@ -201,12 +214,12 @@ void mc_usb_midi(const uint8_t *bytes, unsigned length) {
 }
 
 void tud_umount_cb(void) {
-    reset_midi_input = true;
-    midi_announced = false;
-    midi_read = midi_write = report_read = report_write = 0;
-    held_mods = held_mouse = held_consumer = 0;
-    memset(held_keys, 0, sizeof(held_keys));
+    reset_performance_io();
     if (setup_mode) mc_disk_sync();
+}
+
+void tud_mount_cb(void) {
+    if (setup_mode) storage_ejected = false;
 }
 
 void mc_usb_poll(McController *mc) {
@@ -253,12 +266,11 @@ void tud_msc_capacity_cb(uint8_t lun, uint32_t *blocks, uint16_t *size) {
 }
 
 bool tud_msc_start_stop_cb(uint8_t lun, uint8_t condition, bool start, bool eject) {
-    (void)lun; (void)condition;
-    if (start) storage_ejected = false;
-    else if (eject) {
-        if (!mc_disk_sync()) return false;
-        storage_ejected = true;
-        mc_display_setup("Drive ejected", CAPTAIN_RAM_TRIAL ? "Hold E to play" : "Power cycle to play");
+    (void)condition;
+    if (!setup_mode || lun) return false;
+    if (eject) {
+        if (!start && !mc_disk_sync()) return false;
+        storage_ejected = !start;
     }
     return true;
 }

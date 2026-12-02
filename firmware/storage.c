@@ -194,6 +194,8 @@ void mc_storage_init_pages(void) {
     }
 }
 
+bool mc_storage_page_on_disk(unsigned page) { return valid && page < MC_PAGES && pages[page]; }
+
 bool mc_storage_page_exists(void *context, unsigned page) {
     (void)context;
     if (page >= MC_PAGES) return false;
@@ -258,12 +260,19 @@ void mc_storage_remember_page(void *context, unsigned page) {
     history_dirty = true;
 }
 
+bool mc_storage_flush(void) {
+    if (history_dirty) {
+        const uint8_t state[] = {1, history_page, (uint8_t)(0xa5 ^ 1 ^ history_page)};
+        if (!write_file(STATE_PATH, state, sizeof(state))) return false;
+        history_dirty = false;
+    }
+    return mc_disk_sync();
+}
+
 void mc_storage_poll(uint32_t now) {
     storage_now = now;
-    if (!history_dirty || now - history_changed < 1500) return;
-    const uint8_t state[] = {1, history_page, (uint8_t)(0xa5 ^ 1 ^ history_page)};
-    if (write_file(STATE_PATH, state, sizeof(state))) history_dirty = false;
-    else history_changed = now;
+    if (history_dirty && now - history_changed >= 1500 && !mc_storage_flush())
+        history_changed = now;
 }
 
 static void track_path(char path[48], unsigned track, const char *extension) {

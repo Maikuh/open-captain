@@ -100,6 +100,24 @@ int main(void) {
     assert(length == 3 && track[0].at == 10 && track[0].bytes[2] == 127);
     assert(track[1].at == 20 && track[1].size == 5 && track[1].bytes[4] == 0xf7);
     assert(track[2].at == 33 && track[2].size == 0);
+
+    /* Save a just-selected page before handing the drive to the host. */
+    assert(f_unlink("STATE.BIN") == FR_OK);
+    assert(f_mkdir("STATE.BIN") == FR_OK);
+    mc_storage_remember_page(NULL, 8);
+    assert(!mc_storage_flush());
+    assert(f_unlink("STATE.BIN") == FR_OK);
+    assert(mc_storage_flush());
+    mc_storage_unmount();
+    assert(mc_storage_mount());
+    mc_storage_init_pages();
+    assert(mc_storage_recall_page() == 8 && mc_storage_page_on_disk(8));
+    assert(f_unlink("supersetup/page8.txt") == FR_OK);
+    assert(f_unlink("supersetup/page0.txt") == FR_OK);
+    mc_storage_unmount();
+    assert(mc_storage_mount());
+    mc_storage_init_pages();
+    assert(!mc_storage_page_on_disk(0) && mc_storage_page_exists(NULL, 0));
     mc_storage_unmount();
     puts("FAT storage checks passed");
     return 0;

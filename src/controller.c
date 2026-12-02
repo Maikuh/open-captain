@@ -746,6 +746,7 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
         if (delta) {
             const unsigned step = delta > 0 ? 1u : MC_MENU_COUNT - 1u;
             mc->view.menu_item = (McMenuItem)((mc->view.menu_item + step) % MC_MENU_COUNT);
+            mc->view.setup_sync_failed = false;
             mc->dirty = true;
         }
         if (click && mc->view.menu_item == MC_MENU_PAGE_PICKER) {
@@ -754,6 +755,9 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
             mc->view.menu_open = false;
             mc->view.calibration_open = true;
             mc->dirty = true;
+        } else if (click && mc->view.menu_item == MC_MENU_USB_SETUP &&
+                   !mc->view.setup_missing && mc->view.track_state == TRACK_IDLE) {
+            mc->view.setup_requested = true;
         }
         return;
     }
@@ -761,6 +765,7 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
     if (click && !page->encoder_press_midi) {
         mc->view.menu_open = true;
         mc->view.menu_item = MC_MENU_PAGE_PICKER;
+        mc->view.setup_sync_failed = false;
         disarm_keys(mc);
         mc->dirty = true;
         return;

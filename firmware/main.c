@@ -19,13 +19,59 @@ static void poll_performance(void) {
     const uint32_t now = to_ms_since_boot(get_absolute_time());
     mc_usb_poll(&controller);
     mc_board_poll(&controller, now);
+    if (controller.view.setup_requested) return;
     mc_controller_poll(&controller, mc_board_keys(), now);
     mc_storage_poll(now);
     mc_display_poll();
 }
 
+typedef enum { SETUP_WAIT, SETUP_PLAY, SETUP_CALIBRATE } SetupAction;
+
+static bool run_setup(const char *title, bool allow_calibration) {
+    const char *const instructions = "Eject OPENCP before playing";
+    mc_storage_unmount();
+    mc_display_setup(title, instructions);
+    mc_usb_init(true);
+    SetupAction requested = SETUP_WAIT;
+    bool ejected = false, released = false;
+    uint32_t pressed_since = 0;
+    for (;;) {
+        mc_usb_poll(NULL);
+        const bool safe_to_play = mc_usb_setup_ejected();
+        if (ejected != safe_to_play) {
+            ejected = safe_to_play;
+            released = false;
+            requested = SETUP_WAIT;
+            if (ejected) mc_display_setup("Drive ejected", "Hold E to play");
+            else mc_display_setup(title, instructions);
+        }
+        mc_display_poll();
+        if (ejected) {
+            const uint16_t keys = mc_board_keys();
+            SetupAction action = SETUP_WAIT;
+            if (keys & MC_KEY_E) action = SETUP_PLAY;
+            else if (allow_calibration && calibration_requested(keys, mc_board_encoder_pressed()))
+                action = SETUP_CALIBRATE;
+            if (action == SETUP_WAIT) {
+                released = true;
+                requested = SETUP_WAIT;
+            } else if (released) {
+                const uint32_t now = to_ms_since_boot(get_absolute_time());
+                if (action != requested) {
+                    pressed_since = now;
+                    requested = action;
+                } else if (now - pressed_since >= 700u) break;
+            }
+        }
+        tight_loop_contents();
+    }
+    mc_usb_stop();
+    mc_display_setup("SuperMode", "Loading presets");
+    return requested == SETUP_CALIBRATE;
+}
+
 #if !CAPTAIN_RAM_TRIAL
-static void setup(bool configured, uint16_t boot_keys) {
+static void boot_setup(bool configured, uint16_t boot_keys) {
     if (!configured && (boot_keys & MC_KEY_E)) {
         mc_display_setup("Initialize drive", "Hold 1 and E to confirm");
         const uint32_t start = to_ms_since_boot(get_absolute_time());
@@ -38,14 +84,11 @@ static void setup(bool configured, uint16_t boot_keys) {
         }
     }
     if (configured) {
-        mc_storage_unmount();
-        mc_display_setup("USB setup", "Eject drive before power cycling");
-        mc_usb_init(true);
-    } else {
-        mc_display_setup("No setup drive", "Power on holding 1 and E for 2 s");
+        run_setup("USB Setup", false);
+        return;
     }
+    mc_display_setup("No setup drive", "Power on holding 1 and E for 2 s");
     for (;;) {
-        if (configured) mc_usb_poll(NULL);
         mc_display_poll();
         tight_loop_contents();
     }
@@ -57,36 +100,50 @@ static bool ram_setup(void) {
         mc_display_setup("Setup failed", "Power cycle to return to stock");
         for (;;) mc_display_poll();
     }
-    mc_storage_unmount();
-    mc_display_setup("RAM trial", "Eject drive, then hold E to play");
-    mc_usb_init(true);
-    typedef enum { WAIT, PLAY, CALIBRATE } RamAction;
-    RamAction requested = WAIT;
-    bool released = false;
-    uint32_t pressed_since = 0;
-    for (;;) {
-        mc_usb_poll(NULL);
-        mc_display_poll();
-        const uint16_t keys = mc_board_keys();
-        const RamAction action = keys & MC_KEY_E ? PLAY :
-            calibration_requested(keys, mc_board_encoder_pressed()) ? CALIBRATE : WAIT;
-        if (action == WAIT) {
-            released = true;
-            requested = WAIT;
-        } else if (released) {
-            const uint32_t now = to_ms_since_boot(get_absolute_time());
-            if (action != requested) {
-                pressed_since = now;
-                requested = action;
-            } else if (now - pressed_since >= 700u && mc_disk_sync()) break;
-        }
-    }
-    mc_usb_stop();
-    mc_display_setup("SuperMode", "Loading RAM preset");
-    sleep_ms(100);
-    return requested == CALIBRATE;
+    return run_setup("RAM trial", true);
 }
 #endif
+
+static void play(bool configured, unsigned preferred_page, bool was_on_disk, bool calibrate) {
+    McExpressionCalibration calibration[MC_EXPRESSION_INPUTS];
+    mc_storage_load_calibration(calibration);
+    if (calibrate) mc_calibration_run(calibration, configured, mc_display_poll);
+    mc_board_prepare_play(calibration);
+    mc_storage_init_pages();
+    const unsigned page = preferred_page == MC_NO_PAGE ? mc_storage_recall_page() : preferred_page;
+    const McPlatform platform = {
+        .has_page = mc_storage_page_exists, .load_page = mc_storage_load_page,
+        .remember_page = mc_storage_remember_page,
+        .midi = send, .hid = mc_usb_hid,
+        .show = mc_board_show, .has_track = mc_storage_track_exists,
+        .load_track = mc_storage_load_track, .save_track = mc_storage_save_track
+    };
+    mc_controller_init(&controller, platform, page, mc_board_keys(),
+                       to_ms_since_boot(get_absolute_time()));
+    controller.encoder_pressed = mc_board_encoder_pressed();
+    controller.view.setup_missing = !configured;
+    if (configured && was_on_disk && !mc_storage_page_on_disk(page)) controller.view.page_error = true;
+    if (!controller.view.page_error) mc_storage_remember_page(NULL, page);
+    mc_controller_notify_page(&controller, controller.view.page->wireless ? MC_RADIO : MC_DIN);
+    mc_usb_init(false);
+    for (;;) {
+        poll_performance();
+        if (controller.view.setup_requested) {
+            if (mc_storage_flush()) return;
+            controller.view.setup_requested = false;
+            controller.view.setup_sync_failed = true;
+            controller.dirty = true;
+        }
+        if (controller.view.calibration_open) {
+            mc_expression_inputs_suspend();
+            mc_calibration_run(calibration, configured, poll_performance);
+            mc_expression_inputs_resume(&controller, calibration);
+            mc_board_sync_encoder();
+            mc_controller_close_calibration(&controller, mc_board_keys(), mc_board_encoder_pressed());
+        }
+        tight_loop_contents();
+    }
+}
 
 int main(void) {
     mc_board_init();
@@ -100,42 +157,26 @@ int main(void) {
     }
 
 #if CAPTAIN_RAM_TRIAL
-    const bool calibrate = ram_setup();
-    const bool configured = mc_storage_mount();
+    bool calibrate = ram_setup();
+    bool configured = mc_storage_mount();
 #else
-    const bool configured = mc_storage_mount();
-    if (boot_keys & MC_KEY_1) setup(configured, boot_keys);
-    const bool calibrate = calibration_requested(boot_keys, boot_encoder);
+    bool configured = mc_storage_mount();
+    if (boot_keys & MC_KEY_1) {
+        boot_setup(configured, boot_keys);
+        configured = mc_storage_mount();
+    }
+    bool calibrate = calibration_requested(boot_keys, boot_encoder);
 #endif
-    McExpressionCalibration calibration[MC_EXPRESSION_INPUTS];
-    mc_storage_load_calibration(calibration);
-    if (calibrate) mc_calibration_run(calibration, configured, mc_display_poll);
-    mc_board_prepare_play(calibration);
-    mc_storage_init_pages();
-    const unsigned page = mc_storage_recall_page();
-    const McPlatform platform = {
-        .has_page = mc_storage_page_exists, .load_page = mc_storage_load_page,
-        .remember_page = mc_storage_remember_page,
-        .midi = send, .hid = mc_usb_hid,
-        .show = mc_board_show, .has_track = mc_storage_track_exists,
-        .load_track = mc_storage_load_track, .save_track = mc_storage_save_track
-    };
-    mc_controller_init(&controller, platform, page, mc_board_keys(),
-                       to_ms_since_boot(get_absolute_time()));
-    controller.encoder_pressed = mc_board_encoder_pressed();
-    controller.view.setup_missing = !configured;
-    if (!controller.view.page_error) mc_storage_remember_page(NULL, page);
-    mc_controller_notify_page(&controller, controller.view.page->wireless ? MC_RADIO : MC_DIN);
-    mc_usb_init(false);
+    unsigned preferred_page = MC_NO_PAGE;
+    bool was_on_disk = false;
     for (;;) {
-        poll_performance();
-        if (controller.view.calibration_open) {
-            mc_expression_inputs_suspend();
-            mc_calibration_run(calibration, configured, poll_performance);
-            mc_expression_inputs_resume(&controller, calibration);
-            mc_board_sync_encoder();
-            mc_controller_close_calibration(&controller, mc_board_keys(), mc_board_encoder_pressed());
-        }
-        tight_loop_contents();
+        play(configured, preferred_page, was_on_disk, calibrate);
+        preferred_page = controller.view.page_index;
+        was_on_disk = mc_storage_page_on_disk(preferred_page);
+        calibrate = false;
+        mc_board_enter_setup();
+        mc_usb_stop();
+        run_setup("USB Setup", false);
+        configured = mc_storage_mount();
     }
 }

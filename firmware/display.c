@@ -180,16 +180,28 @@ void mc_display_view(const McView *view) {
     } else if (view->menu_open) {
         static const char *const items[MC_MENU_COUNT] = {
             [MC_MENU_PAGE_PICKER] = "Page Picker",
-            [MC_MENU_EXP_CALIBRATION] = "Exp Calibration"
+            [MC_MENU_EXP_CALIBRATION] = "Exp Calibration",
+            [MC_MENU_USB_SETUP] = "USB Setup"
         };
         fitted_line(&frame, 30, 3, palette->accent, "Menu");
         for (unsigned i = 0; i < MC_MENU_COUNT; ++i) {
             const bool selected = i == view->menu_item;
             snprintf(data, sizeof(data), "%s%s", selected ? "> " : "", items[i]);
-            fitted_line(&frame, 89 + 39 * i, 2, selected ? palette->accent : palette->text, data);
+            fitted_line(&frame, 75 + 36 * i, 2, selected ? palette->accent : palette->text, data);
         }
-        fitted_line(&frame, 178, 2, palette->accent, "Turn knob to move");
-        fitted_line(&frame, 208, 2, palette->secondary, "Push to select  E back");
+        if (view->menu_item == MC_MENU_USB_SETUP && view->setup_missing) {
+            fitted_line(&frame, 187, 2, palette->warning, "Setup drive unavailable");
+            fitted_line(&frame, 210, 2, palette->secondary, "E back");
+        } else if (view->menu_item == MC_MENU_USB_SETUP && view->track_state) {
+            fitted_line(&frame, 187, 2, palette->warning, "Stop Time Engine first");
+            fitted_line(&frame, 210, 2, palette->secondary, "E back");
+        } else if (view->menu_item == MC_MENU_USB_SETUP && view->setup_sync_failed) {
+            fitted_line(&frame, 187, 2, palette->warning, "Could not save setup drive");
+            fitted_line(&frame, 210, 2, palette->secondary, "Push to retry  E back");
+        } else {
+            fitted_line(&frame, 187, 2, palette->accent, "Turn knob to move");
+            fitted_line(&frame, 210, 2, palette->secondary, "Push to select  E back");
+        }
     } else if (view->tuner_active) {
         frame.tuner = true;
         frame.cents = view->cents;
@@ -260,8 +272,10 @@ void mc_display_setup(const char *title, const char *detail) {
     memset(&requested, 0, sizeof(requested));
     const Palette *palette = &palettes[MC_THEME_CLASSIC];
     fitted_line(&requested, 30, 3, palette->accent, "Open Captain");
-    line(&requested, 84, 3, palette->text, title);
-    line(&requested, 140, 1, palette->secondary, detail);
+    fitted_line(&requested, 94, 3, palette->text, title);
+    fitted_line(&requested, 143, 2, palette->secondary, detail);
+    backlight_target = 70 * PWM_STEPS_PER_PERCENT;
+    if (panel_state == PANEL_READY) set_backlight_duty(backlight_target);
 }
 
 void mc_display_bootsel(void) {

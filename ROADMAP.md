@@ -17,6 +17,8 @@ For 0.2.5, check the first performance boot after UF2 upload, the expression met
 
 The owner confirmed expression calibration on 0.2.6 and confirmed the 0.2.10 heel jitter fix. On 0.2.12, verify both entries in the rotary menu, a canceled capture, and pressing E to go back. Compare the short on-screen MIDI feedback with the USB MIDI monitor for CC, Program Change, and SysEx. Verify that the BOOTSEL cue appears before the `RPI-RP2` drive mounts and that switch 1 alone still opens USB Setup.
 
+On 0.2.13, open **USB Setup** from the rotary menu, edit the active page, eject `OPENCP`, and hold **E** to reload it. Check a second setup session without a restart, confirm that E does nothing while the drive is mounted, and verify that USB MIDI and HID reconnect. Repeat on macOS and Windows, starting with the RAM trial.
+
 ## Later
 
 - **Battery charging** is disabled in the trial and default flash build. Confirm power and battery sensing, the GP6 charge-enable line, and cutoff behavior on each applicable board revision before enabling it by default. The battery voltage indicator can be checked separately.

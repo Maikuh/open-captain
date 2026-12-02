@@ -12,7 +12,8 @@
 #endif
 #define MC_TRACK_ROWS CAPTAIN_TRACK_ROWS
 
-typedef enum { MC_MENU_PAGE_PICKER, MC_MENU_EXP_CALIBRATION, MC_MENU_COUNT } McMenuItem;
+typedef enum { MC_MENU_PAGE_PICKER, MC_MENU_EXP_CALIBRATION, MC_MENU_USB_SETUP,
+               MC_MENU_COUNT } McMenuItem;
 
 typedef struct {
     const McPage *page;
@@ -26,7 +27,7 @@ typedef struct {
     int8_t cents;
     McMenuItem menu_item;
     bool has_program, tuner_active, page_error, setup_missing, picker_open, picker_valid;
-    bool menu_open, calibration_open;
+    bool menu_open, calibration_open, setup_requested, setup_sync_failed;
 } McView;
 
 typedef struct {

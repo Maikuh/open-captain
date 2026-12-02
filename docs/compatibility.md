@@ -1,6 +1,6 @@
 # FW5.17.1 compatibility
 
-Open Captain 0.2.12 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
+Open Captain 0.2.13 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
 
 ## What has been checked
 
@@ -42,6 +42,17 @@ picotool info -a build-rp2040/firmware/open_captain.uf2
 ```
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+
+## Verified 0.2.13 images
+
+Both images passed the Pico SDK 2.2.0 cross-build. Picotool identified version 0.2.13. The UF2 block check confirmed that the RAM image loads into SRAM and the persistent image ends before the setup volume.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x2001a5ff`, 422 blocks | `e523b0191769a346581bc0dc9911c887dc237f48e9e639cd84a646c4da19d455` |
+| `open_captain.uf2` | `0x10000000–0x1001aeff`, 431 blocks | `2f16816a497e37af6746822a9d5fb0af4ca7ca29312753be80f11378a29eb5a3` |
+
+Host tests passed with and without AddressSanitizer and UndefinedBehaviorSanitizer. A simulation using the production boot flow, USB callbacks, and RAM-backed FAT store checked ejection and remount gating, repeated setup sessions, reloading an edited active page, fallback after deletion, and fresh MIDI announcements when returning to play. Simulated panel checks covered the menu, setup prompts, and BOOTSEL cue. Host eject and USB re-enumeration still need to be checked on the pedal.
 
 ## Verified 0.2.12 images
 
