@@ -338,6 +338,37 @@ static void test_expression_calibration(void) {
     assert(fixture.midi_count == 2 && fixture.midi[1][2] == 127);
 }
 
+static void test_expression_presence(void) {
+    McExpressionPresence presence = {0};
+    for (unsigned drift = 0; drift < 1000; ++drift)
+        assert(!mc_expression_presence(&presence, (uint16_t)drift, 4000));
+    assert(!mc_expression_presence(&presence, 1500, 1840));
+    assert(!mc_expression_presence(&presence, 100, 4000));
+    assert(!mc_expression_presence(&presence, 1500, 1840));
+    assert(mc_expression_presence(&presence, 1530, 1870));
+    assert(mc_expression_presence(&presence, 1000, 3300));
+    assert(!mc_expression_presence(&presence, 100, 4000));
+    assert(!mc_expression_presence(&presence, 3900, 4070));
+    assert(mc_expression_presence(&presence, 3900, 4070));
+
+    memset(&fixture, 0, sizeof(fixture));
+    const McPlatform platform = {.context = &fixture, .load_page = tempo_page, .midi = midi, .show = show};
+    mc_controller_init(&controller, platform, 1, 0, 0);
+    mc_controller_expression(&controller, 1, 32);
+    mc_controller_expression(&controller, 0, 127);
+    poll(0, 1);
+    assert(fixture.view.expression_input == 1 && fixture.view.expression_value == 100);
+    mc_controller_expression_lost(&controller, 0);
+    poll(0, 2);
+    assert(fixture.view.expression_input == 2 && fixture.view.expression_value == 25);
+    mc_controller_expression_lost(&controller, 1);
+    poll(0, 3);
+    assert(!fixture.view.expression_input && !fixture.view.expression_value);
+    assert(fixture.midi_count == 2);
+    mc_controller_expression(&controller, 0, 127);
+    assert(fixture.midi_count == 3 && fixture.midi[2][2] == 0);
+}
+
 static void test_boot_fallback_expression_and_tempo(void) {
     memset(&fixture, 0, sizeof(fixture));
     const McPlatform platform = {.context = &fixture, .has_page = page_exists, .load_page = tempo_page,
@@ -434,6 +465,7 @@ int main(void) {
     test_player_preset();
     test_display_settings();
     test_expression_calibration();
+    test_expression_presence();
     test_boot_fallback_expression_and_tempo();
     test_midi_routes();
     puts("Controller checks passed");

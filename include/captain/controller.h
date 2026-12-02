@@ -81,6 +81,7 @@ void mc_controller_poll(McController *mc, uint16_t keys, uint32_t now);
 void mc_controller_midi(McController *mc, McPort port, uint8_t byte);
 void mc_controller_midi_reset(McController *mc, McPort port);
 void mc_controller_expression(McController *mc, unsigned index, unsigned value);
+void mc_controller_expression_lost(McController *mc, unsigned index);
 void mc_controller_encoder(McController *mc, int delta, bool pressed);
 void mc_controller_battery(McController *mc, unsigned millivolts);
 

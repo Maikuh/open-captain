@@ -606,6 +606,17 @@ void mc_controller_midi_reset(McController *mc, McPort port) {
     if ((unsigned)port < MC_PORTS) mc->midi_rx[port] = (McMidiParser){0};
 }
 
+void mc_controller_expression_lost(McController *mc, unsigned index) {
+    if (index >= 2) return;
+    mc->expression_position[index] = mc->last_exp[index] = UINT8_MAX;
+    if (mc->view.expression_input != index + 1u) return;
+    const unsigned other = index ^ 1u;
+    const unsigned position = mc->expression_position[other];
+    mc->view.expression_input = position <= 127u ? (uint8_t)(other + 1u) : 0;
+    mc->view.expression_value = position <= 127u ? (uint8_t)((position * 100u + 63u) / 127u) : 0;
+    if (mc->view.page->display_expression) mc->dirty = true;
+}
+
 void mc_controller_expression(McController *mc, unsigned index, unsigned value) {
     if (index >= 2 || value > 127) return;
     if (mc->expression_position[index] != value) {

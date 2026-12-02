@@ -25,12 +25,16 @@ static uint8_t tx_data[512];
 static unsigned tx_read, tx_write;
 static unsigned pixel_sm;
 static uint32_t pixels[MC_KEYS][3];
-static uint32_t last_analog, last_battery, encoder_changed;
+static uint32_t last_battery, encoder_changed;
 static unsigned encoder_state;
 static int encoder_accumulator;
 static bool encoder_raw, encoder_stable;
 static McExpressionCalibration expression_calibration[MC_EXPRESSION_INPUTS];
 static McExpressionFilter expression_filter[MC_EXPRESSION_INPUTS];
+static McExpressionPresence expression_presence[MC_EXPRESSION_INPUTS];
+static uint16_t expression_down[MC_EXPRESSION_INPUTS];
+static uint32_t expression_phase_at;
+static enum { EXP_START, EXP_PULL_DOWN, EXP_PULL_UP, EXP_SETTLE } expression_phase;
 
 static void output(unsigned pin, bool level) {
     gpio_init(pin);
@@ -99,6 +103,9 @@ void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSI
     encoder_raw = encoder_stable = mc_board_encoder_pressed();
     memcpy(expression_calibration, calibration, sizeof(expression_calibration));
     memset(expression_filter, 0, sizeof(expression_filter));
+    memset(expression_presence, 0, sizeof(expression_presence));
+    expression_phase = EXP_START;
+    for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) gpio_disable_pulls(expression_pins[i]);
 }
 
 void mc_board_midi(const uint8_t *data, unsigned length) {
@@ -186,13 +193,47 @@ static void poll_encoder(McController *mc, uint32_t now) {
     mc_controller_encoder(mc, step, encoder_stable);
 }
 
-static void poll_expression(McController *mc) {
-    for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
-        unsigned value;
-        if (mc_expression_sample(&expression_filter[i], expression_calibration[i],
-                                 mc_board_expression_raw(i), &value)) {
-            mc_controller_expression(mc, i, value);
-        }
+static void poll_expression(McController *mc, uint32_t now) {
+    /* Only sample for expression with both pulls off and the input settled. */
+    enum { PULL_SETTLE_MS = 4, UNBIASED_SETTLE_MS = 3 };
+    const unsigned delay = expression_phase == EXP_SETTLE ? UNBIASED_SETTLE_MS : PULL_SETTLE_MS;
+    if (expression_phase != EXP_START && now - expression_phase_at < delay) return;
+    expression_phase_at = now;
+    switch (expression_phase) {
+        case EXP_START:
+            for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) gpio_pull_down(expression_pins[i]);
+            expression_phase = EXP_PULL_DOWN;
+            break;
+        case EXP_PULL_DOWN:
+            for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
+                expression_down[i] = mc_board_expression_raw(i);
+                gpio_pull_up(expression_pins[i]);
+            }
+            expression_phase = EXP_PULL_UP;
+            break;
+        case EXP_PULL_UP:
+            for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
+                const bool was_present = expression_presence[i].present;
+                const uint16_t up = mc_board_expression_raw(i);
+                gpio_disable_pulls(expression_pins[i]);
+                if (!mc_expression_presence(&expression_presence[i], expression_down[i], up) && was_present) {
+                    expression_filter[i] = (McExpressionFilter){0};
+                    mc_controller_expression_lost(mc, i);
+                }
+            }
+            expression_phase = EXP_SETTLE;
+            break;
+        case EXP_SETTLE:
+            for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
+                unsigned value;
+                if (expression_presence[i].present &&
+                    mc_expression_sample(&expression_filter[i], expression_calibration[i],
+                                         mc_board_expression_raw(i), &value)) {
+                    mc_controller_expression(mc, i, value);
+                }
+            }
+            expression_phase = EXP_START;
+            break;
     }
 }
 
@@ -214,10 +255,7 @@ void mc_board_poll(McController *mc, uint32_t now) {
         }
     }
     poll_encoder(mc, now);
-    if (now - last_analog >= 7) {
-        last_analog = now;
-        poll_expression(mc);
-    }
+    poll_expression(mc, now);
     if (now - last_battery >= 1000) {
         last_battery = now;
         const unsigned battery = read_voltage(BATTERY_ADC);

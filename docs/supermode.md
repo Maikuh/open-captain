@@ -26,7 +26,7 @@ display_battery = [off]
 
 Choose `[amber]` for gold accents or `[classic]` for blue-green accents. The center readout uses the action or program automatically. Set `display_mode = [action]` or `[program]` to choose explicitly.
 
-The expression meter starts empty and follows the last input to move. It shows pedal position from 0–100%. Set `display_expression = [off]` to hide it while retaining expression MIDI output. The assignments below send expression through CC11 and volume through CC7, both on channel 1. The min and max define the outgoing CC range. Swapping them reverses the CC without reversing the position meter.
+The expression meter starts empty and follows the last connected input to move. It shows pedal position from 0–100%. When you unplug the displayed pedal, the meter returns to the other pedal's last position if it has moved, or to `EXP --`. Open inputs do not generate expression CCs. Set `display_expression = [off]` to hide the meter while retaining expression MIDI output. The assignments below send expression through CC11 and volume through CC7, both on channel 1. The min and max define the outgoing CC range. Swapping them reverses the CC without reversing the position meter.
 
 ```text
 exp1_CH = [1]

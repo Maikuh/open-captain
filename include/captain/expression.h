@@ -14,8 +14,11 @@ typedef struct {
     uint16_t position;
     bool initialized, moved;
 } McExpressionFilter;
+typedef struct { uint8_t driven_samples; bool present; } McExpressionPresence;
 
 bool mc_expression_calibrated(McExpressionCalibration calibration);
+/* An open analog input follows the weak pulls. Require two driven readings to reconnect. */
+bool mc_expression_presence(McExpressionPresence *state, uint16_t pulled_down, uint16_t pulled_up);
 unsigned mc_expression_value(McExpressionCalibration calibration, uint16_t raw);
 /* Report a normalized 0–127 value after the input has moved. */
 bool mc_expression_sample(McExpressionFilter *filter, McExpressionCalibration calibration,
