@@ -13,6 +13,8 @@ async function main() {
   const fixtures = [
     ...["supersetup", "kemper-player", "tap-tempo", "midi-feedback"]
       .map((directory) => join(root, "examples", directory, "page0.txt")),
+    join(root, "examples", "page-picker", "page0.txt"),
+    join(root, "examples", "page-picker", "page1.txt"),
     ...process.argv.slice(2),
   ];
   for (const path of fixtures) {
@@ -48,6 +50,10 @@ async function main() {
   const unknown = validate("future_value = [1]");
   assert.equal(unknown.valid, true);
   assert.equal(unknown.diagnostics[0].warning, true);
+  assert.equal(validate("page_load_cc = [off]").valid, true);
+  assert.equal(validate("page_load_cc = [0][102][1]").valid, false);
+  assert.equal(validate("page_load_cc = [1][102][128]").valid, false);
+  assert.equal(validate("page_load_cc = [1][102][1][2]").valid, false);
   const navigationPage = [
     "[key5]", "keytimes = [2]", "short_dw1 = [preset][value_inc]",
     "short_up1 = [preset][value_dec]", "long2 = [preset][0x0C]",

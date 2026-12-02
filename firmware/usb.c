@@ -8,7 +8,7 @@
 #include <string.h>
 
 enum { KEYBOARD = 1, MOUSE = 2, CONSUMER = 3, HID_QUEUE = 64, MIDI_QUEUE = 128 };
-static bool setup_mode, storage_ejected, reset_midi_input;
+static bool setup_mode, storage_ejected, reset_midi_input, midi_announced;
 static uint8_t midi_tx[MIDI_QUEUE][4];
 static unsigned midi_read, midi_write;
 static uint8_t held_keys[6], held_mods, held_mouse, held_consumer;
@@ -51,6 +51,7 @@ static const uint8_t setup_descriptor[] = {
 
 void mc_usb_init(bool setup) {
     setup_mode = setup;
+    midi_announced = false;
     device.bcdDevice = setup ? 0x0201 : 0x0200;
     storage_ejected = false;
     pico_get_unique_board_id_string(serial, sizeof(serial));
@@ -201,6 +202,7 @@ void mc_usb_midi(const uint8_t *bytes, unsigned length) {
 
 void tud_umount_cb(void) {
     reset_midi_input = true;
+    midi_announced = false;
     midi_read = midi_write = report_read = report_write = 0;
     held_mods = held_mouse = held_consumer = 0;
     memset(held_keys, 0, sizeof(held_keys));
@@ -213,6 +215,10 @@ void mc_usb_poll(McController *mc) {
     if (mc && reset_midi_input) {
         mc_controller_midi_reset(mc, MC_USB);
         reset_midi_input = false;
+    }
+    if (mc && !midi_announced && tud_midi_mounted()) {
+        mc_controller_notify_page(mc, MC_USB);
+        midi_announced = true;
     }
     uint8_t rx[64];
     const unsigned size = tud_midi_stream_read(rx, sizeof(rx));

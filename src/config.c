@@ -291,6 +291,10 @@ static bool parse_command(McPage *page, Tokens *tokens, const char *type, McComm
         bytes[count++] = 0xf7;
         return put_midi(page, tokens, command, bytes, count);
     }
+    if (same(type, "page_picker")) {
+        command->opcode = MC_CMD_PAGE_PICKER;
+        return true;
+    }
     const char *arg = next_token(tokens);
     if (!arg) return false;
     if (same(type, "preset") || same(type, "timeengine")) {
@@ -368,6 +372,19 @@ static Field global_settings(McPage *page, const char *key, char *value) {
         return commands(page, &page->pc_groups[n], value);
     Tokens tokens = {.rest = value};
     const char *first = next_token(&tokens);
+    if (same(key, "page_load_cc")) {
+        if (first && same(first, "off")) {
+            if (next_token(&tokens) || tokens.bad) return INVALID;
+            page->page_load_cc = (McPageLoadCc){0};
+            return VALID;
+        }
+        unsigned channel, cc, amount;
+        if (!number(first, 16, &channel) || !channel ||
+            !number(next_token(&tokens), 127, &cc) || !number(next_token(&tokens), 127, &amount) ||
+            next_token(&tokens) || tokens.bad) return INVALID;
+        page->page_load_cc = (McPageLoadCc){channel, cc, amount};
+        return VALID;
+    }
     if (same(key, "cc_value_gropnumber") || same(key, "cc_value_groupnumber")) {
         while (first) {
             unsigned size;

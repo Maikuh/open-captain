@@ -1,15 +1,15 @@
 # FW5.17.1 compatibility
 
-Open Captain 0.2.6 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
+Open Captain 0.2.7 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
 
 ## What has been checked
 
 | Area | Checked offline | Bench work |
 | --- | --- | --- |
-| SuperMode | All 29 factory SuperMode pages and four examples parse. Controller tests exercise the four switch events, key cycles, CC/PC/Note/SysEx, delays, external MIDI, tap tempo, and page changes. | Scene selection, stomp toggling, page changes, and host-driven LED feedback passed in the owner’s real rig on 0.2.3. Tap and expression behavior remain separate bench checks. |
+| SuperMode | All 29 factory SuperMode pages and six example files parse. Controller tests cover switch events, MIDI feedback, tap tempo, and page picker preview, cancel, and load. | Scene selection, stomp toggling, page changes, and host-driven LED feedback passed in the owner’s real rig on 0.2.3. Check the 0.2.7 picker and its page-load notifications on hardware. |
 | Display | Simulated panel writes verify first-frame blanking, panel-on timing, the backlight ramp, palettes, expression, BPM, and switch and setup status. | The owner confirmed the 0.2.1 rotation fix on the tested pedal. A slow-motion capture showed a brief bright band across the upper display on 0.2.2. The owner confirmed that 0.2.3 starts cleanly on the tested pedal. Check the new display on the next update. |
 | USB setup | The host test exercises the actual RAM-backed FAT volume, including creation, upload, remount, page history, and track handling. | The persistent 0.2.1 build loaded the Stage page after normal power cycles on the tested pedal. The owner confirmed last-page recall with the two-page Scene/Stomp rig on 0.2.3. Broader host compatibility remains open. |
-| Expression calibration | Tests cover both ADC directions, small-range rejection, endpoint settling, reversed CC, persistence across FAT remounts, and fallback when the newest record is damaged. | Check both jacks and a power cycle on the pedal. |
+| Expression | Tests cover calibration, reversed CC, persistence across FAT remounts, and loss and recovery of an input. | The owner confirmed 0.2.6 calibration on their unit. Check the 0.2.7 open-jack detection and both inputs with real pedals. |
 | USB and wired MIDI | USB MIDI framing, running status, local feedback, and USB-to-DIN and DIN-to-USB CC and SysEx forwarding pass host tests. The firmware includes keyboard, mouse, and consumer HID. | The owner confirmed USB MIDI output using a browser MIDI tester during the RAM trial. The 0.2.3 Scene/Stomp rig confirmed USB MIDI output and incoming RGB feedback. Check DIN, HID, and additional MIDI input behavior on hardware. |
 | Kemper Player preset | The parser enables Player packets only for opted-in pages. Host tests cover rig name feedback, effect state and tuner packet handling. | Check the example with a physical Profiler Player and verify tuner calibration. |
 | Time Engine | Runs in SuperMode and supports recordings with resolved MIDI data. The storage test covers the factory end marker and round-trips MIDI and SysEx. | Compare imported, populated factory tracks with the OEM playback. |
@@ -42,6 +42,19 @@ picotool info -a build-rp2040/firmware/open_captain.uf2
 ```
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+
+## Verified 0.2.7 images
+
+Both images passed the Pico SDK 2.2.0 cross-build and picotool identified them as 0.2.7. REA found zero missing or invalid blocks. An independent check confirmed that the persistent image ends before the setup volume and the RAM image loads only into SRAM, with no linked flash erase or program functions.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x200195ff`, 406 blocks | `2d0f48b153d46bd4c8981485b5a1b5162052deb49d1ef30bc1458623dec66720` |
+| `open_captain.uf2` | `0x10000000–0x10019bff`, 412 blocks | `9bcd495f14dae43f0a31fb6b7e88b63795d34d96c920b4bde8d7851258cdcd34` |
+
+The expression driver compares ADC readings under the RP2040 pad's weak pulls and then releases the pulls before measuring pedal position. The host tests cover simulated open-input drift, loss of a connected input, and recovery. The actual jack circuit and the presence thresholds still need a hardware check. [RP2040 datasheet](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf)
+
+Host tests passed with AddressSanitizer and UndefinedBehaviorSanitizer. They cover named previews, invalid targets, cancellation, page recall, and the Scene/Stomp CC values. A simulated panel rendered the picker. Offline Chrome imported both examples, accepted a new picker assignment, and blocked invalid page-load CC values.
 
 ## Verified 0.2.6 images
 

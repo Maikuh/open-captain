@@ -16,6 +16,7 @@ const ledIdle = byId("led-idle");
 const ledStep = byId("led-step");
 const actionName = byId("action-name");
 const commands = byId("commands");
+const pageLoadCc = byId("page-load-cc");
 const globalControls = [...document.querySelectorAll("[data-setting]")];
 const keyNames = [..."12345ABCDE"];
 const gestures = [...gesture.options].map((option) => option.value);
@@ -218,6 +219,9 @@ function renderPage() {
     else if (input instanceof HTMLSelectElement) input.value = value.toLowerCase();
     else input.value = value;
   }
+  const loadCc = page.properties.get("globalsetup/page_load_cc")?.at(-1);
+  const loadCcText = loadCc?.tokens ?? "";
+  pageLoadCc.value = /^\[\s*off\s*\]$/i.test(loadCcText) ? "" : loadCcText;
   renderSwitch(page);
 }
 
@@ -228,6 +232,10 @@ for (const input of globalControls) {
     setProperty("globalsetup", input.dataset.setting, "[" + value + "]");
   });
 }
+
+pageLoadCc.addEventListener("change", () => {
+  setProperty("globalsetup", "page_load_cc", pageLoadCc.value.trim() || "[off]");
+});
 
 gesture.addEventListener("change", () => renderSwitch(readPage(source.value)));
 cycleStep.addEventListener("change", () => renderSwitch(readPage(source.value)));

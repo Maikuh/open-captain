@@ -1,0 +1,14 @@
+[GlobalSetup]
+page_name = [Scene]
+display_mode = [action]
+externalmidicontrol = [on]
+externalmidicontrolch = [16]
+page_load_cc = [1][102][0]
+
+[key1]
+short_up1_name = [Scene 1]
+short_up1 = [1][CC][70][127]
+
+[key5]
+long1_name = [Pages]
+long1 = [page_picker]

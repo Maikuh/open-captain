@@ -20,7 +20,8 @@ typedef enum { MC_NORMAL, MC_TAP, MC_SELECT, MC_SELECT1, MC_SELECT2,
                MC_SELECT3, MC_SELECT4, MC_SELECT5 } McLightMode;
 typedef enum {
     MC_CMD_MIDI, MC_CMD_PC, MC_CMD_CC, MC_CMD_TOGGLE, MC_CMD_PAGE, MC_CMD_TRACK,
-    MC_CMD_HID, MC_CMD_WAIT, MC_CMD_SONG_POSITION, MC_CMD_SONG_SELECT, MC_CMD_EXP
+    MC_CMD_HID, MC_CMD_WAIT, MC_CMD_SONG_POSITION, MC_CMD_SONG_SELECT, MC_CMD_EXP,
+    MC_CMD_PAGE_PICKER
 } McOpcode;
 typedef enum { MC_SET, MC_INC, MC_DEC, MC_BANK_INC, MC_BANK_DEC, MC_AUTO,
                MC_AUTO_TAP, MC_RESET, MC_PLAY, MC_STOP, MC_RECORD } McValueOp;
@@ -35,6 +36,7 @@ typedef struct {
     uint8_t opcode, op, channel, number, size;
 } McCommand;
 typedef struct { uint8_t channel, cc, min, max; } McExpression;
+typedef struct { uint8_t channel, cc, value; } McPageLoadCc;
 typedef struct {
     McList events[MC_STEPS][MC_EVENTS];
     uint32_t colors[MC_STEPS + 1][3];
@@ -52,6 +54,7 @@ typedef struct {
     bool display_battery, display_expression;
     McDisplayMode display_mode;
     McDisplayTheme display_theme;
+    McPageLoadCc page_load_cc;
     McExpression expression[2];
     McList pc_groups[10];
     uint8_t cc_group[128];

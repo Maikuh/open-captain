@@ -74,7 +74,11 @@
             <label>Control channel
               <input type="number" data-setting="externalmidicontrolch" data-default="16" min="1" max="16" step="1" required>
             </label>
+            <label>Page load CC
+              <input id="page-load-cc" type="text" spellcheck="false" placeholder="[1][102][0]" aria-describedby="page-load-help">
+            </label>
           </div>
+          <p id="page-load-help" class="hint">Enter [channel][CC][value], or leave blank to disable.</p>
         </details>
         <figure class="preview">
           <figcaption>Display preview</figcaption>
@@ -125,6 +129,7 @@
           <button type="button" data-command="[SysEx][0x7E][0x7F][0x06][0x01][END]">+ SysEx</button>
           <button type="button" data-command="[preset][value_inc]">+ Next page</button>
           <button type="button" data-command="[preset][value_dec]">+ Previous page</button>
+          <button type="button" data-command="[page_picker]">+ Page picker</button>
         </div>
         <p id="command-help" class="hint">Commands run left to right. The SysEx example sends an Identity Request.</p>
         <details class="led-settings">

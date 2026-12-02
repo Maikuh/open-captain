@@ -1,6 +1,6 @@
 # Open Captain
 
-Open Captain is independent, MIT-licensed C firmware for the ten-switch PaintAudio MIDI Captain. Version 0.2.6 focuses on **SuperMode**, with an English display, a USB setup drive, wired and USB MIDI, USB HID, 30 RGB LEDs, two calibratable expression inputs, and the encoder. Kemper Profiler Player support can be enabled on an individual SuperMode preset.
+Open Captain is independent, MIT-licensed C firmware for the ten-switch PaintAudio MIDI Captain. Version 0.2.7 focuses on **SuperMode**, with an English display, a USB setup drive, wired and USB MIDI, USB HID, 30 RGB LEDs, two calibratable expression inputs, and the encoder. Kemper Profiler Player support can be enabled on an individual SuperMode preset.
 
 Start with the [RAM trial and recovery guide](docs/recovery.md) to try the display and USB drive without replacing stock firmware. See the [roadmap](ROADMAP.md) for hardware checks and deferred features.
 
@@ -43,6 +43,8 @@ Configuration labels follow the footswitch positions, with `1` through `5` acros
 Open the [offline preset editor](editor/index.html) in a browser to manage multiple pages, edit switch assignments, check firmware syntax and page navigation, and export a setup ZIP. See the [SuperMode guide](docs/supermode.md) for the editor workflow, tap tempo, expression mapping, and bidirectional MIDI and SysEx.
 
 The [MIDI monitor](editor/midi-monitor.html) shows USB MIDI traffic and port changes. It can send CC, Program Change, raw SysEx, and an RGB feedback test.
+
+Assign `[page_picker]` to browse presets by name on the pedal. Set `page_load_cc` on a destination page to notify your MIDI host when it loads. See the [Page picker setup](docs/supermode.md#page-picker).
 
 Copy the [Kemper Player example](examples/kemper-player/page0.txt) to a free `supersetup/pageN.txt` slot. The `kemper_player = [on]` setting enables bidirectional Player feedback for that page. The example maps keys **1–5** to five slots, **A/B** to banks, **C/E** to effects, and **D** to tap tempo or tuner. It uses MIDI channel 1. Both MIDI directions are needed for rig names, effect state and tuner feedback.
 

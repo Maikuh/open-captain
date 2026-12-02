@@ -287,6 +287,71 @@ static void test_display_settings(void) {
     assert(!mc_page_parse(&page, string_byte, &invalid, &report) && report.errors == 2);
 }
 
+static bool picker_page_exists(void *context, unsigned page) {
+    (void)context;
+    return page == 0 || page == 2 || page == 4;
+}
+
+static bool picker_page_load(void *context, unsigned page, McPage *target) {
+    (void)context;
+    if (page == 0) return load_text(target,
+        "[GlobalSetup]\npage_name=[Scene]\npage_load_cc=[1][102][0]\n"
+        "[key5]\nlong1=[page_picker]\nlong_up1=[1][CC][81][127]\n"
+        "[keyE]\nshort_dw1=[1][CC][80][127]\n");
+    if (page == 4) return load_text(target,
+        "[GlobalSetup]\npage_name=[Stomp]\npage_load_cc=[1][102][1]\nexternalmidicontrol=[on]\n");
+    return false;
+}
+
+static void test_page_picker(void) {
+    memset(&fixture, 0, sizeof(fixture));
+    fixture.page = 99;
+    const McPlatform platform = {.context = &fixture, .has_page = picker_page_exists,
+        .load_page = picker_page_load, .remember_page = page_remember, .midi = midi, .show = show};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    assert(!fixture.midi_count);
+    mc_controller_notify_page(&controller, MC_DIN);
+    assert(fixture.midi_count == 1 && !memcmp(fixture.midi[0], "\xb0\x66\x00", 3));
+
+    set_keys(1u << 4, 10);
+    poll(1u << 4, 1030);
+    assert(fixture.view.picker_open && fixture.view.picker_slot == 0);
+    assert(!strcmp(fixture.view.picker_name, "Scene"));
+    set_keys(0, 1040);
+    mc_controller_encoder(&controller, 1, false);
+    poll(0, 1060);
+    assert(fixture.view.picker_slot == 2 && !fixture.view.picker_valid);
+    mc_controller_encoder(&controller, 0, true);
+    poll(0, 1070);
+    assert(fixture.view.picker_open && fixture.view.page_index == 0 && fixture.page == 99);
+    mc_controller_encoder(&controller, 1, false);
+    poll(0, 1080);
+    assert(fixture.view.picker_slot == 4 && fixture.view.picker_valid);
+    assert(!strcmp(fixture.view.picker_name, "Stomp") && fixture.midi_count == 1);
+
+    set_keys(1u << 9, 1090);
+    assert(!fixture.view.picker_open && fixture.view.page_index == 0);
+    set_keys(0, 1110);
+    assert(fixture.midi_count == 1 && fixture.page == 99);
+    set_keys(1u << 4, 1150);
+    poll(1u << 4, 2170);
+    assert(fixture.view.picker_open);
+    mc_controller_encoder(&controller, -1, false);
+    mc_controller_encoder(&controller, 0, true);
+    poll(1u << 4, 2180);
+    assert(!fixture.view.picker_open && fixture.view.page_index == 4 && fixture.page == 4);
+    set_keys(0, 2200);
+    assert(fixture.midi_count == 2 && !memcmp(fixture.midi[1], "\xb0\x66\x01", 3));
+    mc_controller_encoder(&controller, 1, false);
+    assert(fixture.midi_count == 3 && fixture.midi[2][1] == 43);
+
+    const uint8_t select_page[] = {0xbf, 20, 0};
+    input(select_page, sizeof(select_page));
+    poll(0, 2230);
+    assert(fixture.view.page_index == 0 && fixture.page == 0);
+    assert(fixture.midi_count == 4 && !memcmp(fixture.midi[3], "\xb0\x66\x00", 3));
+}
+
 static bool tempo_page(void *context, unsigned page, McPage *target) {
     (void)context;
     return page == 1 && load_text(target,
@@ -464,6 +529,7 @@ int main(void) {
     test_kemper();
     test_player_preset();
     test_display_settings();
+    test_page_picker();
     test_expression_calibration();
     test_expression_presence();
     test_boot_fallback_expression_and_tempo();

@@ -166,7 +166,16 @@ void mc_display_view(const McView *view) {
     frame.theme = page->display_theme;
     const Palette *palette = &palettes[frame.theme];
     char data[40];
-    if (view->tuner_active) {
+    if (view->picker_open) {
+        fitted_line(&frame, 30, 3, palette->accent, "Page picker");
+        snprintf(data, sizeof(data), "Page %02u%s", view->picker_slot,
+                 view->picker_slot == view->page_index ? " Current" : "");
+        fitted_line(&frame, 73, 2, palette->secondary, data);
+        fitted_line(&frame, 119, 5, view->picker_valid ? palette->text : palette->warning,
+                    *view->picker_name ? view->picker_name : data);
+        fitted_line(&frame, 178, 2, palette->accent, "Turn knob to browse");
+        fitted_line(&frame, 208, 2, palette->secondary, "Push to load  E cancel");
+    } else if (view->tuner_active) {
         frame.tuner = true;
         frame.cents = view->cents;
         fitted_line(&frame, 30, 3, palette->accent, "Tuner");

@@ -15,7 +15,7 @@ The owner confirmed scene selection, stomp toggling, page switching, host-driven
 
 For 0.2.5, check the first performance boot after UF2 upload, the expression meter across both pedal inputs, and tap tempo alongside the existing tuner hold. Verify DIN and USB MIDI/SysEx forwarding on hardware.
 
-For 0.2.6, capture heel and toe on both expression inputs. Check the meter and a standard or reversed CC range in the RAM trial, then verify both calibrations survive a power cycle on the installed build.
+The owner confirmed that 0.2.6 expression calibration works on their unit. A separate report identified meter drift with both jacks unplugged. On 0.2.7, check the meter and MIDI with both jacks open, then connect one pedal at a time and verify that its saved range works. Also check page picker navigation, cancellation, and host LED feedback from the page-load CC.
 
 ## Later
 

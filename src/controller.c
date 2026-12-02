@@ -41,6 +41,14 @@ static void cc_out(McController *mc, unsigned channel, unsigned number, unsigned
     out(mc, bytes, sizeof(bytes));
 }
 
+void mc_controller_notify_page(const McController *mc, McPort port) {
+    if (!mc->view.page || !mc->platform.midi || (unsigned)port >= MC_PORTS) return;
+    const McPageLoadCc cc = mc->view.page->page_load_cc;
+    if (!cc.channel) return;
+    const uint8_t bytes[] = {(uint8_t)(0xb0u | (cc.channel - 1u)), cc.cc, cc.value};
+    mc->platform.midi(mc->platform.context, port, bytes, sizeof(bytes));
+}
+
 static void queue(McController *mc, unsigned command) {
     if (!command) return;
     const uint8_t next = (uint8_t)((mc->write_job + 1u) % MC_QUEUE);
@@ -125,6 +133,7 @@ static bool choose_page(McController *mc, unsigned page) {
     mc->view.remote_name[0] = 0;
     mc->view.tuner_active = false;
     mc->view.page_error = false;
+    mc->view.picker_open = false;
     mc->tap_valid = false;
     mc_kemper_init(&mc->kemper, mc->now);
     mc->expressions[0] = candidate->expression[0];
@@ -151,6 +160,34 @@ static void request_page(McController *mc, McValueOp op, unsigned value) {
     if (page != MC_NO_PAGE) {
         mc->pending_page = page == mc->view.page_index ? MC_NO_PAGE : (uint8_t)page;
     }
+}
+
+static void picker_preview(McController *mc, unsigned slot) {
+    const McPage *page = mc->view.page;
+    mc->view.picker_slot = (uint8_t)slot;
+    mc->view.picker_valid = true;
+    if (slot != mc->view.page_index) {
+        McPage *candidate = &mc->pages[mc->page_slot ^ 1u];
+        mc->view.picker_valid = mc->platform.load_page &&
+            mc->platform.load_page(mc->platform.context, slot, candidate);
+        page = candidate;
+    }
+    snprintf(mc->view.picker_name, sizeof(mc->view.picker_name), "%s",
+             mc->view.picker_valid ? page->name : "Invalid page");
+    mc->dirty = true;
+}
+
+static void picker_open(McController *mc) {
+    if (mc->view.picker_open) return;
+    mc->view.picker_open = true;
+    for (unsigned i = 0; i < MC_KEYS; ++i) mc->keys[i].eligible = false;
+    picker_preview(mc, mc->view.page_index);
+}
+
+static void picker_close(McController *mc) {
+    mc->view.picker_open = false;
+    for (unsigned i = 0; i < MC_KEYS; ++i) mc->keys[i].eligible = false;
+    mc->dirty = true;
 }
 
 static void track_action(McController *mc, McValueOp op, unsigned value) {
@@ -319,6 +356,7 @@ static bool command_run(McController *mc, const McCommand *command) {
         case MC_CMD_CC:
         case MC_CMD_TOGGLE: control_change(mc, command); break;
         case MC_CMD_PAGE: request_page(mc, command->op, command->value); break;
+        case MC_CMD_PAGE_PICKER: picker_open(mc); break;
         case MC_CMD_TRACK: track_action(mc, command->op, command->value); break;
         case MC_CMD_HID:
             if (mc->platform.hid &&
@@ -354,6 +392,8 @@ static void jobs(McController *mc) {
         mc->pending_page = MC_NO_PAGE;
         if (choose_page(mc, target)) {
             if (mc->platform.remember_page) mc->platform.remember_page(mc->platform.context, target);
+            mc_controller_notify_page(mc, MC_USB);
+            mc_controller_notify_page(mc, mc->view.page->wireless ? MC_RADIO : MC_DIN);
         } else {
             mc->view.page_error = true;
             mc->dirty = true;
@@ -376,8 +416,9 @@ static void scan(McController *mc, uint16_t keys) {
             if (state->stable) {
                 state->down_since = mc->now;
                 state->held = false;
-                state->eligible = true;
-                action(mc, i, MC_DOWN);
+                state->eligible = !mc->view.picker_open;
+                if (state->eligible) action(mc, i, MC_DOWN);
+                else if (i == MC_KEYS - 1u) picker_close(mc);
             } else if (state->eligible) {
                 action(mc, i, state->held ? MC_LONG_UP : MC_UP);
                 state->eligible = false;
@@ -637,6 +678,20 @@ void mc_controller_expression(McController *mc, unsigned index, unsigned value) 
 void mc_controller_encoder(McController *mc, int delta, bool pressed) {
     const bool click = pressed && !mc->encoder_pressed;
     mc->encoder_pressed = pressed;
+    if (mc->view.picker_open) {
+        if (delta) {
+            const McValueOp direction = delta > 0 ? MC_INC : MC_DEC;
+            const unsigned slot = mc_page_target(mc->view.picker_slot, direction, 0,
+                                                 mc->platform.has_page, mc->platform.context);
+            if (slot != MC_NO_PAGE) picker_preview(mc, slot);
+        }
+        if (click && mc->view.picker_valid) {
+            picker_close(mc);
+            if (mc->view.picker_slot != mc->view.page_index)
+                request_page(mc, MC_SET, mc->view.picker_slot);
+        }
+        return;
+    }
     const McPage *page = mc->view.page;
     if (delta && page->encoder_ch) {
         mc->encoder_value = (uint8_t)clamp(mc->encoder_value + delta, 0, 127);

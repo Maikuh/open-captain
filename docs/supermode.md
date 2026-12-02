@@ -13,6 +13,22 @@
 
 The browser uses the included `validator-wasm.js`. After changing `src/config.c`, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
 
+## Page picker
+
+Assign `[page_picker]` to a switch gesture. In the editor, select the switch and **Hold** under **Gesture**, then add **+ Page picker**. The existing press action still runs at switch-down, so use an unused switch or put the short action on **Short release** if you want the two gestures to act independently.
+
+```text
+[key5]
+long1_name = [Pages]
+long1 = [page_picker]
+```
+
+Hold the assigned switch to open the picker. Turn the rotary knob to preview installed pages by name, **press the knob down** to load the selected page, or press **E** to cancel. The picker skips empty slots and wraps at either end. A file that fails preset validation appears as **Invalid page** and cannot be selected.
+
+Under `[GlobalSetup]`, set `page_load_cc = [channel][CC][value]` on each destination page, or use **Page load CC** under the editor's **MIDI settings**. A successfully loaded page sends this optional message at startup and on page changes. USB also sends it when its MIDI interface reconnects. Previewing, canceling, and selecting the current page leave the host state alone.
+
+The [Scene](../examples/page-picker/page0.txt) and [Stomp](../examples/page-picker/page1.txt) examples use channel 1, CC102, with values `0` and `1` respectively. To migrate an existing pair that sends CC102 in the navigation command, move that notification to the destination page's `page_load_cc` setting. Keep the existing `[preset]` command for footswitch navigation.
+
 ## Display and expression
 
 These settings belong under `[GlobalSetup]` and apply per page.
