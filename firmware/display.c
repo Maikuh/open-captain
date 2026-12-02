@@ -12,6 +12,8 @@
 enum { WIDTH = 240, HEIGHT = 240, ROW_OFFSET = 80, ROWS = 4 };
 enum { EXP_LEFT = 16, EXP_WIDTH = 208, EXP_TOP = 210, EXP_HEIGHT = 8 };
 enum { BAT_LEFT = 16, BAT_TOP = 3, BAT_WIDTH = 12, BAT_HEIGHT = 8, BAT_SCALE = 2 };
+enum { BAT_FILL_LEFT = BAT_LEFT + 3, BAT_FILL_WIDTH = 14 };
+enum { BAT_EMPTY_MV = 2000, BAT_FULL_MV = 3000 };
 enum { TFT_PWM = 8, TFT_DC = 12, TFT_CS = 13, TFT_CLK = 14, TFT_MOSI = 15 };
 enum { PANEL_SETTLE_MS = 100, BACKLIGHT_FADE_MS = 50, PWM_STEPS_PER_PERCENT = 100 };
 
@@ -32,7 +34,7 @@ typedef struct {
     unsigned count;
     int cents;
     uint16_t held_keys;
-    uint8_t expression_percent;
+    uint8_t expression_percent, battery_fill;
     bool tuner, expression_bar, battery_icon, charging;
     McDisplayTheme theme;
 } Frame;
@@ -256,6 +258,11 @@ void mc_display_view(const McView *view) {
         frame.held_keys = view->held_keys;
         frame.battery_icon = view->charging || (page->display_battery && view->battery_mv);
         frame.charging = view->charging;
+        if (frame.battery_icon && view->battery_mv > BAT_EMPTY_MV) {
+            const unsigned span = BAT_FULL_MV - BAT_EMPTY_MV;
+            const unsigned fill = ((view->battery_mv - BAT_EMPTY_MV) * BAT_FILL_WIDTH + span / 2u) / span;
+            frame.battery_fill = fill < BAT_FILL_WIDTH ? fill : BAT_FILL_WIDTH;
+        }
         if (view->settings.wireless) {
             line(&frame, 3, 2, palette->accent, "RF");
             frame.lines[frame.count - 1].x = WIDTH - 38u;
@@ -372,6 +379,11 @@ static void draw_battery_row(unsigned row, unsigned subrow, const Palette *palet
     static const uint16_t bolt[BAT_HEIGHT] = {
         0x000, 0x020, 0x060, 0x0e0, 0x070, 0x060, 0x040, 0x000
     };
+    if (row > 0 && row + 1u < BAT_HEIGHT) {
+        const uint16_t fill = drawing.charging ? palette->divider : palette->accent;
+        for (unsigned x = BAT_FILL_LEFT; x < BAT_FILL_LEFT + drawing.battery_fill; ++x)
+            pixel(x, subrow, fill);
+    }
     const unsigned mask = outline[row] | (drawing.charging ? bolt[row] : 0u);
     const uint16_t ink = drawing.charging ? palette->accent : palette->secondary;
     for (unsigned col = 0; col < BAT_WIDTH; ++col) {

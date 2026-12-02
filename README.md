@@ -1,6 +1,6 @@
 # Open Captain
 
-Open Captain is independent, MIT-licensed C firmware for the ten-switch PaintAudio MIDI Captain. Version 0.2.21 focuses on **SuperMode**, with an English display, a USB setup drive, wired and USB MIDI with clock send and receive, USB HID, 30 RGB LEDs, two calibratable expression inputs, and the encoder. Kemper Profiler Player support can be enabled on an individual SuperMode preset.
+Open Captain is independent, MIT-licensed C firmware for the ten-switch PaintAudio MIDI Captain. Version 0.2.22 focuses on **SuperMode**, with an English display, a USB setup drive, wired and USB MIDI with clock send and receive, USB HID, 30 RGB LEDs, two calibratable expression inputs, and the encoder. Kemper Profiler Player support can be enabled on an individual SuperMode preset.
 
 Start with the [RAM trial and recovery guide](docs/recovery.md) to try the display and USB drive without replacing stock firmware. See the [roadmap](ROADMAP.md) for hardware checks and deferred features.
 
@@ -71,7 +71,7 @@ Set any of these independently in the page's `[GlobalSetup]` section.
 | `display_mode` | `[auto]` (default), `[action]` for a large label, or `[program]` for a large program number. Program formatting follows `display_number_ABC` and `display_bank_offset`. |
 | `display_theme` | `[classic]` (default, blue-green accents) or `[amber]` (warm gold accents). The palette also applies to the tuner. |
 | `display_expression` | `[on]` (default) or `[off]`. The meter appears after a detected pedal moves and hides when there is no active reading. [Calibrate heel and toe](docs/supermode.md#calibrate-an-expression-pedal) to match your pedal's travel. |
-| `display_battery` | `[off]` (default) or `[on]` to show a battery icon and an uncalibrated voltage estimate. The reading can appear on USB power. In the charging trial, a bolt in the icon indicates that the charger output is enabled. |
+| `display_battery` | `[off]` (default) or `[on]` to show a voltage-based battery icon and estimate. The icon fills from 2.0 to 3.0 V. The reading can change with the power source. In the charging trial, a bolt indicates that the charger output is enabled. |
 
 Tap switches show BPM after two taps. A short segment below the header lights while a physical footswitch is held. An unavailable drive or invalid preset has its own footer message. See [first-boot troubleshooting](docs/recovery.md#check-the-first-boot-after-an-update).
 
