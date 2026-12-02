@@ -10,13 +10,13 @@
 
 typedef enum { UNBIASED, PULL_DOWN, PULL_UP } Pull;
 typedef struct {
-    double voltage, pedal, open_time_constant;
+    double voltage, pedal, open_time_constant, recovery_time_constant;
     Pull pull;
     bool connected;
 } Jack;
 
-static Jack jacks[] = {{.voltage = 900, .open_time_constant = 80},
-                      {.voltage = 3000, .open_time_constant = 18}};
+static Jack jacks[] = {{.voltage = 900, .open_time_constant = 80, .recovery_time_constant = 2},
+                      {.voltage = 3000, .open_time_constant = 18, .recovery_time_constant = 2}};
 static unsigned selected, now, midi_count[2], last_value[2], switch_count, disturbed_until;
 static uint16_t held_keys;
 static uint16_t previous_conversion;
@@ -94,13 +94,25 @@ static void advance(unsigned ms) {
             const double rail = jack->pull == PULL_DOWN ? 0 : 4095;
             const double target = jack->connected ?
                 (jack->pull == UNBIASED ? jack->pedal : .82 * jack->pedal + .18 * rail) : rail;
-            const double time_constant = jack->connected ? 2 :
+            const double time_constant = jack->connected ?
+                (jack->pull == UNBIASED ? jack->recovery_time_constant : 2) :
                 jack->pull == UNBIASED ? 1200 : jack->open_time_constant;
             jack->voltage += (target - jack->voltage) / time_constant;
         }
         mc_expression_inputs_poll(&controller, now);
         mc_controller_poll(&controller, held_keys, now++);
     }
+}
+
+static void expect_idle(unsigned jack, unsigned minimum, unsigned maximum) {
+    advance(600);
+    const unsigned value = last_value[jack];
+    assert(value >= minimum && value <= maximum);
+    const unsigned messages = midi_count[jack];
+    advance(1800);
+    assert(midi_count[jack] == messages);
+    assert(controller.view.expression_input == jack + 1u);
+    assert(controller.view.expression_value == (value * 100u + 63u) / 127u);
 }
 
 int main(void) {
@@ -128,6 +140,13 @@ int main(void) {
     assert(controller.view.expression_input == 1 && controller.view.expression_value == 100);
     assert(midi_count[0] && last_value[0] == 127 && !midi_count[1]);
 
+    /* At a low-voltage heel, the last pull can push the reading into pedal travel. */
+    jacks[0].recovery_time_constant = 12;
+    jacks[0].pedal = 650;
+    expect_idle(0, 0, 0);
+    jacks[0].pedal = 3200;
+    expect_idle(0, 127, 127);
+
     jacks[1].connected = true;
     jacks[1].pedal = 3000;
     advance(380);
@@ -135,6 +154,15 @@ int main(void) {
     advance(500);
     assert(controller.view.expression_input == 2 && controller.view.expression_value == 100);
     assert(midi_count[1] && last_value[1] == 127);
+
+    /* Verify the opposite polarity and a stationary position within the sweep. */
+    jacks[1].recovery_time_constant = 12;
+    jacks[1].pedal = 3000;
+    expect_idle(1, 0, 0);
+    jacks[1].pedal = 1900;
+    expect_idle(1, 63, 65);
+    jacks[1].pedal = 800;
+    expect_idle(1, 127, 127);
 
     jacks[1].connected = false;
     advance(400);

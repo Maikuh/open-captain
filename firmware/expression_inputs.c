@@ -5,7 +5,10 @@
 
 #include <string.h>
 
-enum { ADC_FIRST_PIN = 26, TRACK_MS = 240, TRACK_SAMPLE_MS = 7 };
+enum {
+    ADC_FIRST_PIN = 26, TRACK_MS = 240, TRACK_SAMPLE_MS = 7,
+    RECOVERY_FIRST_MS = 8, RECOVERY_MAX_MS = 64, RECOVERY_TOLERANCE = 7
+};
 typedef enum { TRACK, DOWN_EARLY, DOWN_LATE, UP_EARLY, UP_LATE, UNBIASED } ExpressionPhase;
 
 typedef struct {
@@ -13,7 +16,8 @@ typedef struct {
     McExpressionFilter filter;
     McExpressionPresence presence;
     McExpressionProbe probe;
-    uint32_t phase_at, last_sample;
+    uint32_t phase_at, last_sample, recovery_at;
+    uint16_t before_probe;
     ExpressionPhase phase;
 } ExpressionInput;
 
@@ -46,10 +50,17 @@ static void track(McController *mc, unsigned index, uint32_t now, ExpressionInpu
         mc_controller_expression(mc, index, value);
 }
 
+static bool recovered(unsigned index, const ExpressionInput *input, uint32_t age) {
+    if (!input->presence.present || age >= RECOVERY_MAX_MS) return true;
+    const int change = (int)mc_board_expression_raw(index) - input->before_probe;
+    return change >= -RECOVERY_TOLERANCE && change <= RECOVERY_TOLERANCE;
+}
+
 static void poll_input(McController *mc, unsigned index, uint32_t now) {
     /* A floating input may take tens of milliseconds to charge. Sample it twice under each pull. */
     static const uint8_t settle_ms[] = {
-        [DOWN_EARLY] = 24, [DOWN_LATE] = 8, [UP_EARLY] = 24, [UP_LATE] = 8, [UNBIASED] = 8
+        [DOWN_EARLY] = 24, [DOWN_LATE] = 8, [UP_EARLY] = 24, [UP_LATE] = 8,
+        [UNBIASED] = RECOVERY_FIRST_MS
     };
     ExpressionInput *input = &inputs[index];
     const unsigned pin = expression_pins[index];
@@ -63,9 +74,16 @@ static void poll_input(McController *mc, unsigned index, uint32_t now) {
         }
     }
     if (age < settle_ms[input->phase]) return;
+    if (input->phase == UNBIASED) {
+        /* Keep the pull-induced tail out of the filter. Bound the wait if the pedal moved. */
+        if (age < RECOVERY_MAX_MS && now - input->recovery_at < TRACK_SAMPLE_MS) return;
+        input->recovery_at = now;
+        if (!recovered(index, input, age)) return;
+    }
     input->phase_at = now;
     switch (input->phase) {
         case TRACK:
+            input->before_probe = mc_board_expression_raw(index);
             gpio_pull_down(pin);
             input->phase = DOWN_EARLY;
             break;
@@ -90,12 +108,12 @@ static void poll_input(McController *mc, unsigned index, uint32_t now) {
                 input->filter = (McExpressionFilter){0};
                 mc_controller_expression_lost(mc, index);
             }
+            input->recovery_at = now;
             input->phase = UNBIASED;
             break;
         }
         case UNBIASED:
             input->phase = TRACK;
-            if (input->presence.present) track(mc, index, now, input);
             break;
     }
 }
