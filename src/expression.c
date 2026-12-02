@@ -11,10 +11,12 @@ bool mc_expression_calibrated(McExpressionCalibration calibration) {
            distance(calibration.heel, calibration.toe) >= MIN_CALIBRATION_SPAN;
 }
 
-bool mc_expression_presence(McExpressionPresence *state, uint16_t pulled_down, uint16_t pulled_up) {
-    enum { MAX_DRIVEN_SWING = 2050, MIN_OPEN_SWING = 2460 };
-    const unsigned swing = distance(pulled_down, pulled_up);
-    if (swing >= MIN_OPEN_SWING || (!state->present && swing > MAX_DRIVEN_SWING)) {
+bool mc_expression_presence(McExpressionPresence *state, McExpressionProbe probe) {
+    enum { MAX_DRIVEN_SWING = 2050, MIN_OPEN_SWING = 2460, MIN_CHARGING_DELTA = 64 };
+    const unsigned swing = distance(probe.down_late, probe.up_late);
+    const bool charging = probe.down_early >= probe.down_late + MIN_CHARGING_DELTA &&
+                          probe.up_late >= probe.up_early + MIN_CHARGING_DELTA;
+    if (charging || swing >= MIN_OPEN_SWING || (!state->present && swing > MAX_DRIVEN_SWING)) {
         *state = (McExpressionPresence){0};
     } else if (!state->present && ++state->driven_samples == 2) {
         state->present = true;
@@ -47,8 +49,7 @@ bool mc_expression_sample(McExpressionFilter *filter, McExpressionCalibration ca
         filter->position = raw;
         return false;
     }
-    /* Keep the smoothing time near 50 ms at the 11 ms probe interval. */
-    filter->filtered_times_eight = (filter->filtered_times_eight * 4u + raw * 8u) / 5u;
+    filter->filtered_times_eight = (filter->filtered_times_eight * 7u + raw * 8u) / 8u;
     const uint16_t filtered = (uint16_t)(filter->filtered_times_eight / 8u);
     const bool calibrated = mc_expression_calibrated(calibration);
     unsigned hysteresis = DEFAULT_HYSTERESIS;

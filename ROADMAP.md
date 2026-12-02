@@ -15,7 +15,7 @@ The owner confirmed scene selection, stomp toggling, page switching, host-driven
 
 For 0.2.5, check the first performance boot after UF2 upload, the expression meter across both pedal inputs, and tap tempo alongside the existing tuner hold. Verify DIN and USB MIDI/SysEx forwarding on hardware.
 
-The owner confirmed that 0.2.6 expression calibration works on their unit. A separate report identified meter drift with both jacks unplugged. On 0.2.7, check the meter and MIDI with both jacks open, then connect one pedal at a time and verify that its saved range works. Also check page picker navigation, cancellation, and host LED feedback from the page-load CC.
+The owner confirmed that 0.2.6 expression calibration works on their unit. On 0.2.8, empty jacks still produced erratic percentages and CC1/CC7 while pressing a switch assigned to CC74. On 0.2.9, check that the meter stays hidden and CC1/CC7 stay silent with both jacks empty, including during switch presses. Then plug and unplug one pedal at a time to check detection and the saved calibration. Also check page picker navigation, cancellation, and host LED feedback from the page-load CC.
 
 ## Later
 

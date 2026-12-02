@@ -217,14 +217,10 @@ void mc_display_view(const McView *view) {
             snprintf(data, sizeof(data), "%u BPM", view->bpm);
             fitted_line(&frame, 183, 2, palette->accent, data);
         }
-        if (page->display_expression) {
+        if (page->display_expression && view->expression_input) {
             frame.expression_bar = true;
             frame.expression_percent = view->expression_value;
-            if (view->expression_input) {
-                snprintf(data, sizeof(data), "EXP %u  %u%%", view->expression_input, view->expression_value);
-            } else {
-                snprintf(data, sizeof(data), "EXP  --");
-            }
+            snprintf(data, sizeof(data), "EXP %u  %u%%", view->expression_input, view->expression_value);
             line(&frame, 194, 2, palette->secondary, data);
         }
         const unsigned footer_y = frame.expression_bar ? 227 : 217;

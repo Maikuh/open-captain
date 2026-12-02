@@ -1,6 +1,6 @@
 # FW5.17.1 compatibility
 
-Open Captain 0.2.8 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
+Open Captain 0.2.9 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
 
 ## What has been checked
 
@@ -9,7 +9,7 @@ Open Captain 0.2.8 targets SuperMode on the ten-switch RP2040 board. This includ
 | SuperMode | All 29 factory SuperMode pages and six example files parse. Controller tests cover switch events, MIDI feedback, tap tempo, and page picker preview, cancel, and load. | Scene selection, stomp toggling, page changes, and host-driven LED feedback passed in the owner’s real rig on 0.2.3. Check the 0.2.7 picker and its page-load notifications on hardware. |
 | Display | Simulated panel writes verify first-frame blanking, panel-on timing, the backlight ramp, palettes, expression, BPM, and switch and setup status. | The owner confirmed the 0.2.1 rotation fix on the tested pedal. A slow-motion capture showed a brief bright band across the upper display on 0.2.2. The owner confirmed that 0.2.3 starts cleanly on the tested pedal. Check the new display on the next update. |
 | USB setup | The host test exercises the actual RAM-backed FAT volume, including creation, upload, remount, page history, and track handling. | The persistent 0.2.1 build loaded the Stage page after normal power cycles on the tested pedal. The owner confirmed last-page recall with the two-page Scene/Stomp rig on 0.2.3. Broader host compatibility remains open. |
-| Expression | Tests cover calibration, reversed CC, persistence across FAT remounts, and loss and recovery of an input. | The owner confirmed 0.2.6 calibration on their unit. Check the 0.2.7 open-jack detection and both inputs with real pedals. |
+| Expression | Tests cover calibration, reversed CC, persistence across FAT remounts, and input detection under a modeled disturbance during a switch press. | The owner confirmed calibration on 0.2.6 and reported CC1/CC7 with empty jacks on 0.2.8. Check 0.2.9 with both jacks empty and with pedals connected. |
 | USB and wired MIDI | USB MIDI framing, running status, local feedback, and USB-to-DIN and DIN-to-USB CC and SysEx forwarding pass host tests. The firmware includes keyboard, mouse, and consumer HID. | The owner confirmed USB MIDI output using a browser MIDI tester during the RAM trial. The 0.2.3 Scene/Stomp rig confirmed USB MIDI output and incoming RGB feedback. Check DIN, HID, and additional MIDI input behavior on hardware. |
 | Kemper Player preset | The parser enables Player packets only for opted-in pages. Host tests cover rig name feedback, effect state and tuner packet handling. | Check the example with a physical Profiler Player and verify tuner calibration. |
 | Time Engine | Runs in SuperMode and supports recordings with resolved MIDI data. The storage test covers the factory end marker and round-trips MIDI and SysEx. | Compare imported, populated factory tracks with the OEM playback. |
@@ -42,6 +42,17 @@ picotool info -a build-rp2040/firmware/open_captain.uf2
 ```
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+
+## Verified 0.2.9 images
+
+Both images passed the Pico SDK 2.2.0 cross-build. Picotool identified version 0.2.9, and REA found zero missing or invalid blocks. An independent check confirmed that the persistent image ends before the setup volume and the RAM image loads only into SRAM, with no linked flash erase or program functions.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x200197ff`, 408 blocks | `83828dfa7f3158e2cd5a9bde48956c486c5112ff8dc06a23181a5a96fe7d9e12` |
+| `open_captain.uf2` | `0x10000000–0x10019dff`, 414 blocks | `a82651764cef25fc98f8cb2eb5ce90438357028779701e133ae8ac80b0424665` |
+
+The new host test runs the firmware's input driver with modeled ADC inputs, including slow charging, a stale first ADC conversion, and a shared transient during CC74 switch presses. It checks that those presses generate CC74 with no CC1/CC7 from modeled open jacks. A simulated panel verified that the expression row and bar disappear when the input is lost. The hardware response to the revised probe remains to be checked.
 
 ## Verified 0.2.8 images
 

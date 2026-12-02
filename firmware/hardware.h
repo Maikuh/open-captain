@@ -10,11 +10,15 @@ enum { MC_KEY_1 = 1u << 0, MC_KEY_2 = 1u << 1, MC_KEY_A = 1u << 5,
 void mc_board_init(void);
 uint16_t mc_board_keys(void);
 bool mc_board_encoder_pressed(void);
-uint16_t mc_board_expression_raw(unsigned input);
 void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]);
 void mc_board_poll(McController *mc, uint32_t now);
 void mc_board_midi(const uint8_t *data, unsigned length);
 void mc_board_show(void *context, const McView *view);
+
+void mc_expression_inputs_init(void);
+void mc_expression_inputs_prepare(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]);
+void mc_expression_inputs_poll(McController *mc, uint32_t now);
+uint16_t mc_board_expression_raw(unsigned input);
 
 void mc_display_init(void);
 void mc_display_view(const McView *view);

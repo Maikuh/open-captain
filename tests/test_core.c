@@ -442,16 +442,22 @@ static void test_expression_calibration(void) {
 
 static void test_expression_presence(void) {
     McExpressionPresence presence = {0};
+    const McExpressionProbe open = {100, 100, 4000, 4000};
+    const McExpressionProbe pedal = {1500, 1500, 1840, 1840};
+    const McExpressionProbe charging = {1160, 1020, 2240, 2420};
     for (unsigned drift = 0; drift < 1000; ++drift)
-        assert(!mc_expression_presence(&presence, (uint16_t)drift, 4000));
-    assert(!mc_expression_presence(&presence, 1500, 1840));
-    assert(!mc_expression_presence(&presence, 100, 4000));
-    assert(!mc_expression_presence(&presence, 1500, 1840));
-    assert(mc_expression_presence(&presence, 1530, 1870));
-    assert(mc_expression_presence(&presence, 1000, 3300));
-    assert(!mc_expression_presence(&presence, 100, 4000));
-    assert(!mc_expression_presence(&presence, 3900, 4070));
-    assert(mc_expression_presence(&presence, 3900, 4070));
+        assert(!mc_expression_presence(&presence, (McExpressionProbe){drift, drift, 4000, 4000}));
+    assert(!mc_expression_presence(&presence, pedal));
+    assert(!mc_expression_presence(&presence, open));
+    assert(!mc_expression_presence(&presence, pedal));
+    assert(!mc_expression_presence(&presence, charging));
+    assert(!mc_expression_presence(&presence, pedal));
+    assert(mc_expression_presence(&presence, pedal));
+    assert(mc_expression_presence(&presence, (McExpressionProbe){1000, 1000, 3300, 3300}));
+    assert(!mc_expression_presence(&presence, charging));
+    const McExpressionProbe at_toe = {3900, 3900, 4070, 4070};
+    assert(!mc_expression_presence(&presence, at_toe));
+    assert(mc_expression_presence(&presence, at_toe));
 
     memset(&fixture, 0, sizeof(fixture));
     const McPlatform platform = {.context = &fixture, .load_page = tempo_page, .midi = midi, .show = show};
