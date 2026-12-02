@@ -1,6 +1,12 @@
 # Open Captain roadmap
 
-## SuperMode bench work
+## Release validation
+
+- On the tested Gold, use the exact release candidate to check first boot, a preset save and reload, USB MIDI in both directions, and rollback to FW5.
+- On Blue and STD, check installation, cold boot, all ten switches and rings, and the recovery path. Verify wireless on Blue and wired DIN both ways on STD. On Windows, check USB Setup, eject, and MIDI and HID reconnection.
+- Track physical Kemper Player verification and the separate charging trial below.
+
+## SuperMode hardware validation
 
 The first RAM trial reached USB Setup and SuperMode on the tested pedal, and stock FW5 booted after power cycling. The owner confirmed that version 0.2.1 corrected the display orientation and that a browser-based MIDI tester received MIDI from the pedal over USB.
 

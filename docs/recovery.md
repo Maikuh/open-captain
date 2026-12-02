@@ -2,7 +2,7 @@
 
 ## Try Open Captain without replacing FW5
 
-The **RAM trial** targets RP2040 SRAM and uses a volatile setup disk. The chip can load this image over its BOOTSEL USB interface while keeping the existing flash contents. A complete power cycle discards the trial and boots the installed firmware. [RP2040 datasheet §2.8.4](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf#page=144)
+The **RAM trial** targets RP2040 SRAM and uses a volatile setup disk. The chip can load this image over its BOOTSEL USB interface while keeping the existing flash contents. A complete power cycle discards the trial and boots the installed firmware. [Build the RAM trial from source](../README.md#optional-builds) · [RP2040 datasheet §2.8.4](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf#page=144)
 
 1. While stock FW5 is still installed, hold **1** while powering on to open its configuration drive. Copy the entire drive to your Mac and keep the matching 10-switch factory UF2.
 2. Follow the update instructions in the PaintAudio archive to open `RPI-RP2`. The included `MIDICAPTAINBOOT.HTML` uses Chrome or Edge Web Serial to request a bootloader reset. The target is the **`RPI-RP2`** boot drive.
@@ -28,7 +28,7 @@ Once the UF2 has copied, let the pedal reboot with its switches and encoder rele
 
 - Hold a performance footswitch. Its segment just beneath the header should light, ordered **1–5**, then **A–E**. This tests local input independently of MIDI. If it lights, try a switch with a known assignment and check the MIDI host for its message.
 - **Check setup files** means a preset could not be loaded. The firmware tries other available pages and can run the built-in Programs page. To repair a preset, boot holding **1**, copy the page off `OPENCP`, and run the host checker to find the rejected line.
-- **Setup drive unavailable** means the performance build could not mount its Open Captain setup volume. Try USB Setup with **1** and check whether Finder or Explorer sees `OPENCP`. Use the **1 + E** initialization only when you intend to create a fresh setup volume.
+- **Setup drive unavailable** means the performance build could not mount its Open Captain setup volume. Try USB Setup with **1** and check whether Finder or Explorer sees `OPENCP`. To create a fresh setup volume, power on holding **1 + E** for two seconds. Use this after making a backup, since it formats the setup volume.
 
 If a press segment stays dark, record the page name or setup-screen text and whether it is the automatic reboot straight from `RPI-RP2` or a later cold boot.
 
@@ -42,7 +42,7 @@ You can use the RAM trial through the stock updater without opening the enclosur
 
 ## Restore stock after a persistent installation
 
-The persistent `open_captain.uf2` writes the boot and application image to flash. It is a bench build. Recovery remains conditional on reaching `RPI-RP2` and having the correct factory UF2 and your backup.
+The persistent `open_captain.uf2` writes the boot and application image to flash. Recovery requires access to `RPI-RP2`, the correct factory UF2, and your configuration backup.
 
 1. Copy any Open Captain pages, recordings, and calibration files you want to keep off `OPENCP`. Retain the original PaintAudio backup separately.
 2. Enter `RPI-RP2` using [footswitch 1 + encoder push at power-on](#enter-bootsel-from-open-captain), or use the physical BOOTSEL path. Copy the original **`MIDICaptain10S_FW5.17.1.uf2`** from your factory bundle to the boot drive and let the device reboot.

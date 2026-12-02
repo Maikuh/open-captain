@@ -7,13 +7,15 @@
 3. Use **Configuration text** for advanced or imported settings. Structured edits preserve other settings and comments. Export uses UTF-8 with LF line endings. The display preview illustrates the selected layout and palette.
 4. **Download page** saves the selected page. **Download all (.zip)** saves every open page. Extract the ZIP and copy its `supersetup/pageN.txt` files to `OPENCP/supersetup`. Use `page0.txt` through `page99.txt`, picking a free slot or replacing the intended page. See [USB Setup](#usb-setup) to return to play and try the changes.
 
-**Check page** runs the firmware's C parser in the browser. Select a diagnostic's line number to edit it. Errors block downloads. Unknown settings are warnings and stay in the exported text. For a terminal check, run `./build-host/captain_check /path/to/pageN.txt` after [building the host tools](../README.md#build).
+**Check page** runs the firmware's C parser in the browser. Select a diagnostic's line number to edit it. Errors block downloads. Unknown settings are warnings and stay in the exported text. For a terminal check, run `./build-host/captain_check /path/to/pageN.txt` after [building the host tools](../README.md#tests).
 
 **Check navigation** previews `[preset][N]`, `[preset][value_inc]`, and `[preset][value_dec]` for every open page. It follows each gesture's command list, skips empty slots, and wraps from 99 to 0 or from 0 to 99. Open all pages you intend to keep on the pedal for a matching preview. Missing destinations are warnings, and you can select a result to jump to its switch and gesture. When you move a page to a new slot, update any direct links to its old number and remove the old file from the setup drive if you no longer use it. Drafts are held in the open browser tab. Download them before closing it.
 
 Under **LED colors**, pick an idle or cycle step preset to set the whole ring. Choose **Custom hex** to enter one RGB value for the ring or up to three bracketed values for individual LEDs.
 
 The browser uses the included `validator-wasm.js`. After changing `src/config.c`, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
+
+In the configuration text, footswitch sections match the pedal labels, with `[key1]` through `[key5]` across the top and `[keyA]` through `[keyE]` across the bottom. Use `short_dwN`, `longN`, `short_upN`, and `long_upN` to assign gestures, with matching `_name` fields for display labels. Adjacent commands run in order. A long hold runs the down and long actions before long release. Assign `[preset][value_inc]` or `[preset][value_dec]` to step through presets.
 
 ### Learn a MIDI sequence
 
@@ -108,9 +110,9 @@ display_battery = [off]
 debug_power = [off]
 ```
 
-Choose `[amber]` for gold accents or `[classic]` for blue-green accents. The center readout uses the action or program automatically. Set `display_mode = [action]` or `[program]` to choose explicitly.
+Choose `[amber]` for gold accents or `[classic]` for blue-green accents. The palette also applies to the tuner. The header shows the page name. In `[auto]` mode, the center shows the last named action on a Control Change page, or a program number on a page with Program Change assignments or Kemper Player enabled. An action page waits for the first named action. When the Profiler Player sends a rig name, it takes precedence over the action label. Set `display_mode = [action]` or `[program]` to choose explicitly. Program formatting follows `display_number_ABC` and `display_bank_offset`.
 
-Set `display_battery = [on]` for a battery icon in the lower left. For charging diagnostics, enable `debug_power` to show the GP26 supply-sense and GP29 battery-sense estimates. These settings are independent.
+Set `display_battery = [on]` for a battery icon in the lower left. The fill follows the sensed voltage from 2.0 to 3.0 V. In a charging trial build, a lightning bolt indicates that the charger output is enabled. Independently enable `debug_power` to show the GP26 and GP29 voltage estimates, or use **Power readings (debug)** in the editor.
 
 The expression meter appears after a detected pedal moves and follows its position from 0–100%. When the displayed input is detected as unplugged, the meter returns to the other pedal if it has a position, or disappears. Inputs detected as open are excluded from expression MIDI. Set `display_expression = [off]` to hide the meter while retaining expression MIDI output. The assignments below send expression through CC11 and volume through CC7, both on channel 1. The min and max define the outgoing CC range. Swapping them reverses the CC without reversing the position meter.
 
@@ -161,7 +163,7 @@ Use the CC number your gear expects. For the existing Scene/Stomp setup, add or 
 | Use | Behavior |
 | --- | --- |
 | Send | Switch actions and expression assignments send to USB MIDI and the DIN output. A switch can send CC, Program Change, notes, SysEx, and other supported commands. |
-| Receive | USB and DIN each have their own input parser. With `externalmidicontrol = [on]`, the pedal accepts the [documented control CCs and LED RGB requests](../README.md#supermode-and-usb-setup). Kemper Player pages also interpret Player feedback. |
+| Receive | USB and DIN each have their own input parser. With `externalmidicontrol = [on]`, the pedal accepts the [control CCs and LED RGB requests](#external-midi-control). Kemper Player pages also interpret Player feedback. |
 | Forward | With `midithrough = [on]`, other incoming messages travel from USB to DIN or DIN to USB. The controller consumes matching local control and feedback messages. Leave thru off when a host already echoes between those ports to avoid a loop. |
 
 To send SysEx, put each seven-bit payload byte in brackets. Use decimal or `0x` hex notation. The command adds `F0` and `F7`; `[END]` terminates the assignment. Open Captain supports up to 64 bytes per complete message, including those two delimiters, in either direction.
@@ -171,6 +173,18 @@ short_dw1 = [SysEx][0x7E][0x7F][0x06][0x01][END]
 ```
 
 That assignment sends the universal Identity Request `F0 7E 7F 06 01 F7`. The [MIDI feedback example](../examples/midi-feedback/page0.txt) has the request on **1** and a CC test on **2**. With thru enabled, a DIN device's reply can reach the host over USB. [MIDI Association Universal SysEx table](https://midi.org/midi-1-0-universal-system-exclusive-messages)
+
+### External MIDI control
+
+External MIDI control uses CCs 1–10 for gestures, 16–19 for Time Engine, 20 for direct page selection, and 21–30 for cycle steps. Incoming CCs are filtered on `externalmidicontrolch`.
+
+PaintAudio RGB SysEx is channel-less. For example, send this message to set the three LEDs under **E** to amber.
+
+```text
+F0 00 04 10 0A 7F 50 00 7F 50 00 7F 50 00 F7
+```
+
+The message starts with the PaintAudio manufacturer ID `00 04 10`, then switch number 10 and three seven-bit red, green, and blue triplets. The firmware scales the decoded RGB levels by page brightness. The setting is volatile. See §11.5 of the English command specification in the factory archive. [PaintAudio firmware downloads](https://paintaudio.com/pages/surports)
 
 ### USB MIDI monitor
 
@@ -182,3 +196,7 @@ That assignment sends the universal Identity Request `F0 7E 7F 06 01 F7`. The [M
 **Pause input** keeps the current log while you inspect it. Clock and active sensing are hidden by default. Incoming messages longer than 256 bytes show the first 256 bytes and the length of the remainder.
 
 Use **Test switch** in the preset editor to open the monitor with the selected switch, external-control channel, and a uniform ring color filled in when available. **Tap tempo** sends two switch gestures separated by the interval for the target BPM. Select a switch with `ledmode = [tap]` and use the gesture it tracks, typically **Press** or **Short release**. The pedal shows the measured BPM. The [Tempo example](../examples/tap-tempo/page0.txt) is ready to test on **E**, using **Press** and external-control channel 16.
+
+## Kemper Profiler Player
+
+Copy the [Kemper Player example](../examples/kemper-player/page0.txt) to a free `supersetup/pageN.txt` slot. The `kemper_player = [on]` setting enables bidirectional Player feedback for that page. The example uses MIDI channel 1 and maps **1–5** to five slots, **A/B** to banks, **C/E** to effects, and **D** to tap tempo or tuner. Connect both MIDI directions for rig names, effect states, and tuner feedback.

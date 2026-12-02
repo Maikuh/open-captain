@@ -49,7 +49,7 @@ On the owner's Gold, the 0.2.20 trial displayed 3.1 V with USB connected and 2.4
 
 ### Charging trial
 
-Use the [standard flash build flags](../README.md#build) with `-B build-charging -DCAPTAIN_ENABLE_CHARGE=ON`. The output is `build-charging/firmware/open_captain_charge_trial.uf2`. Charging is off in the default flash and RAM builds.
+Use the [standard flash build flags](../README.md#build-from-source) with `-B build-charging -DCAPTAIN_ENABLE_CHARGE=ON`. The output is `build-charging/firmware/open_captain_charge_trial.uf2`. Charging is off in the default flash and RAM builds.
 
 The trial uses stock's per-page `battery_charge` switch, start window, sudden-drop check, and upper cutoff. It also deasserts the output when supply sense drops below 4.0 V, battery sense drops below 1.90 V, the page turns charging off, or the pedal enters USB Setup or expression calibration.
 
