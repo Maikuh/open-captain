@@ -1,6 +1,6 @@
 # FW5.17.1 compatibility
 
-Open Captain 0.2.16 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
+Open Captain targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
 
 ## What has been checked
 
@@ -13,7 +13,7 @@ Open Captain 0.2.16 targets SuperMode on the ten-switch RP2040 board. This inclu
 | USB and wired MIDI | USB MIDI framing, running status, local feedback, and USB-to-DIN and DIN-to-USB CC and SysEx forwarding pass host tests. The firmware includes keyboard, mouse, and consumer HID. | The owner confirmed USB MIDI output using a browser MIDI tester during the RAM trial. The 0.2.3 Scene/Stomp rig confirmed USB MIDI output and incoming RGB feedback. Check DIN, HID, and additional MIDI input behavior on hardware. |
 | Kemper Player preset | The parser enables Player packets only for opted-in pages. Host tests cover rig name feedback, effect state and tuner packet handling. | Check the example with a physical Profiler Player and verify tuner calibration. |
 | Time Engine | Runs in SuperMode and supports recordings with resolved MIDI data. The storage test covers the factory end marker and round-trips MIDI and SysEx. | Compare imported, populated factory tracks with the OEM playback. |
-| Optional hardware | The stock firmware's radio and charging paths were located. The default builds use wired MIDI and keep charging disabled. | See the [roadmap](../ROADMAP.md). |
+| Optional hardware | The experimental Gold flash image includes live radio switching. The standard builds use wired MIDI, and all published trial images keep charging disabled. | Follow the [Gold radio bench guide](gold-radio.md) and see the [roadmap](../ROADMAP.md) for charging. |
 
 The flash build uses a 512 KiB setup volume. The RAM trial uses a 64 KiB volatile drive and a smaller Time Engine playback buffer. A full power cycle returns control to the firmware installed in flash. See the [RAM trial and stock recovery guide](recovery.md).
 
@@ -42,6 +42,18 @@ picotool info -a build-rp2040/firmware/open_captain.uf2
 ```
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+
+## Verified 0.2.18 images
+
+All three images passed the Pico SDK 2.2.0 cross-build. The radio image was identified as **Open Captain Gold Radio Trial** by Picotool. Both flash images end before the setup volume. The RAM trial only targets SRAM.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x2001b7ff`, 440 blocks | `6eea4a04327349d37c7698d5a335893ab6c60aef43d44f105e85532b2bfa67e2` |
+| `open_captain.uf2` | `0x10000000–0x1001bfff`, 448 blocks | `0c0d9426881c0eba5a9ffe038227e158d9c53c00705c0cbc919b8772c8dc2cc2` |
+| `open_captain_gold_radio.uf2` | `0x10000000–0x1001c3ff`, 452 blocks | `05b38bc58e77a0526b2fcd5f67f31471ed657894c6a13e1421f58c766cf55948` |
+
+Host tests passed with and without AddressSanitizer and UndefinedBehaviorSanitizer. A UART and GPIO simulation checked the module setup frame, route changes, a changed pairing ID during setup, and isolation of bytes queued for the previous route. A panel simulation checked the Wireless MIDI menu, the pairing ID, and the RF indicator. The simulated controller sent SysEx to the selected route and accepted incoming RGB feedback over the radio path. Connection to a physical MIDI Mate is still a bench check.
 
 ## Verified 0.2.17 images
 

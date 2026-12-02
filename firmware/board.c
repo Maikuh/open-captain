@@ -19,6 +19,8 @@ typedef enum { WIRED, RADIO_SETTLE, RADIO_SEND, RADIO_RESTART, RADIO_READY } Rad
 static RadioState radio;
 static uint32_t radio_at;
 static uint8_t radio_id, radio_db;
+static bool queued_wireless;
+static uint8_t queued_radio_id, queued_radio_db;
 #endif
 static const uint8_t footswitch[] = {1, 25, 24, 23, 20, 9, 10, 11, 18, 19};
 static uint8_t tx_data[512];
@@ -98,7 +100,24 @@ void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSI
     while (uart_is_readable(uart0)) (void)uart_getc(uart0);
 }
 
-void mc_board_midi(const uint8_t *data, unsigned length) {
+static void sync_midi_output(const McView *view) {
+#if CAPTAIN_ENABLE_RADIO
+    const bool wireless = view->settings.wireless;
+    const McPage *page = view->page;
+    if (wireless == queued_wireless &&
+        (!wireless || (queued_radio_id == page->wireless_id && queued_radio_db == page->wireless_db))) return;
+    /* Bytes queued for the previous output or pairing ID belong to that route. */
+    tx_read = tx_write = 0;
+    queued_wireless = wireless;
+    queued_radio_id = page->wireless_id;
+    queued_radio_db = page->wireless_db;
+#else
+    (void)view;
+#endif
+}
+
+void mc_board_midi(const McView *view, const uint8_t *data, unsigned length) {
+    sync_midi_output(view);
     const unsigned room = (tx_read + sizeof(tx_data) - tx_write - 1u) % sizeof(tx_data);
     if (length > room) return;
     for (unsigned i = 0; i < length; ++i) {
@@ -109,17 +128,19 @@ void mc_board_midi(const uint8_t *data, unsigned length) {
 
 #if CAPTAIN_ENABLE_RADIO
 /* Gold uses the same UART for the selected wired or radio path. */
-static void radio_task(const McPage *page, uint32_t now) {
-    if (!page->wireless) {
+static bool radio_task(const McView *view, uint32_t now) {
+    if (!view->settings.wireless) {
         if (radio != WIRED) {
-            if ((uart_get_hw(uart0)->fr & UART_UARTFR_BUSY_BITS)) return;
+            if ((uart_get_hw(uart0)->fr & UART_UARTFR_BUSY_BITS)) return false;
             gpio_put(RADIO_MODE, true);
             gpio_put(MIDI_ROUTE, true);
             uart_set_baudrate(uart0, MIDI_BAUD);
+            while (uart_is_readable(uart0)) (void)uart_getc(uart0);
             radio = WIRED;
         }
-        return;
+        return true;
     }
+    const McPage *page = view->page;
     switch (radio) {
         case WIRED:
         case RADIO_READY:
@@ -157,6 +178,7 @@ static void radio_task(const McPage *page, uint32_t now) {
             if (now - radio_at >= 5) radio = RADIO_READY;
             break;
     }
+    return radio == RADIO_READY && radio_id == page->wireless_id && radio_db == page->wireless_db;
 }
 
 #endif
@@ -184,15 +206,14 @@ static void poll_encoder(McController *mc, uint32_t now) {
 }
 
 void mc_board_poll(McController *mc, uint32_t now) {
+    sync_midi_output(&mc->view);
 #if CAPTAIN_ENABLE_RADIO
-    radio_task(mc->view.page, now);
-    const bool radio_enabled = mc->view.page->wireless;
-    const bool ready = radio_enabled ? radio == RADIO_READY : radio == WIRED;
+    const bool ready = radio_task(&mc->view, now);
 #else
-    const bool radio_enabled = false, ready = true;
+    const bool ready = true;
 #endif
     if (ready) {
-        const McPort port = radio_enabled ? MC_RADIO : MC_DIN;
+        const McPort port = mc_view_midi_port(&mc->view);
         unsigned budget = 64;
         while (uart_is_readable(uart0) && budget--) mc_controller_midi(mc, port, (uint8_t)uart_getc(uart0));
         while (tx_read != tx_write && uart_is_writable(uart0)) {

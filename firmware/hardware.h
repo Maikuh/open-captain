@@ -14,7 +14,7 @@ void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSI
 void mc_board_enter_setup(void);
 void mc_board_sync_encoder(void);
 void mc_board_poll(McController *mc, uint32_t now);
-void mc_board_midi(const uint8_t *data, unsigned length);
+void mc_board_midi(const McView *view, const uint8_t *data, unsigned length);
 void mc_board_show(void *context, const McView *view);
 
 void mc_expression_inputs_init(void);

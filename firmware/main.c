@@ -8,7 +8,7 @@ static McController controller;
 static void send(void *context, McPort port, const uint8_t *data, unsigned length) {
     (void)context;
     if (port == MC_USB) mc_usb_midi(data, length);
-    else if (port == (controller.view.page->wireless ? MC_RADIO : MC_DIN)) mc_board_midi(data, length);
+    else if (port == mc_view_midi_port(&controller.view)) mc_board_midi(&controller.view, data, length);
 }
 
 static bool calibration_requested(uint16_t keys, bool encoder_pressed) {
@@ -114,6 +114,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
     mc_storage_init_pages();
     const unsigned page = preferred_page == MC_NO_PAGE ? mc_storage_recall_page() : preferred_page;
     const McPlatform platform = {
+        .radio_available = CAPTAIN_ENABLE_RADIO,
         .has_page = mc_storage_page_exists, .load_page = mc_storage_load_page,
         .remember_page = mc_storage_remember_page,
         .save_setting = mc_storage_save_setting,
@@ -122,15 +123,17 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
         .load_track = mc_storage_load_track, .save_track = mc_storage_save_track
     };
     const uint32_t local_beat_us = controller.clock.local_beat_us;
+    McSettings settings = mc_storage_load_settings();
+    settings.wireless = controller.view.settings.wireless;
     mc_controller_init(&controller, platform, page, mc_board_keys(),
                        to_ms_since_boot(get_absolute_time()));
     controller.clock.local_beat_us = local_beat_us;
-    mc_controller_set_settings(&controller, mc_storage_load_settings());
+    mc_controller_set_settings(&controller, settings);
     controller.encoder_pressed = mc_board_encoder_pressed();
     controller.view.setup_missing = !configured;
     if (configured && was_on_disk && !mc_storage_page_on_disk(page)) controller.view.page_error = true;
     if (!controller.view.page_error) mc_storage_remember_page(NULL, page);
-    mc_controller_notify_page(&controller, controller.view.page->wireless ? MC_RADIO : MC_DIN);
+    mc_controller_notify_page(&controller, mc_view_midi_port(&controller.view));
     mc_usb_init(false);
     for (;;) {
         poll_performance();

@@ -36,8 +36,7 @@ static void show_midi(McController *mc, const uint8_t *bytes, unsigned length) {
 static void out(McController *mc, const uint8_t *bytes, unsigned length) {
     if (!mc->platform.midi) return;
     mc->platform.midi(mc->platform.context, MC_USB, bytes, length);
-    mc->platform.midi(mc->platform.context, MC_DIN, bytes, length);
-    if (mc->view.page->wireless) mc->platform.midi(mc->platform.context, MC_RADIO, bytes, length);
+    mc->platform.midi(mc->platform.context, mc_view_midi_port(&mc->view), bytes, length);
     if (mc->command_midi) show_midi(mc, bytes, length);
     remember_recording(mc, bytes, length);
 }
@@ -55,6 +54,11 @@ static void show_clock_tempo(McController *mc, unsigned bpm) {
 }
 
 void mc_controller_set_settings(McController *mc, McSettings settings) {
+    settings.wireless = settings.wireless && mc->view.radio_available;
+    if (mc->view.settings.wireless != settings.wireless) {
+        mc_controller_midi_reset(mc, MC_DIN);
+        mc_controller_midi_reset(mc, MC_RADIO);
+    }
     if (mc->view.track_state == MC_TRACK_QUEUED &&
         (mc->clock.mode != settings.clock_mode || mc->view.settings.track_start != settings.track_start)) {
         mc->view.track_state = MC_TRACK_IDLE;
@@ -173,6 +177,11 @@ static bool choose_page(McController *mc, unsigned page) {
     if (!mc->platform.load_page ||
         !mc->platform.load_page(mc->platform.context, page, candidate)) return false;
 
+    const McPage *previous = mc->view.page;
+    if (previous && mc->view.settings.wireless &&
+        (previous->wireless_id != candidate->wireless_id || previous->wireless_db != candidate->wireless_db)) {
+        mc_controller_midi_reset(mc, MC_RADIO);
+    }
     mc->page_slot = (uint8_t)slot;
     mc->view.page = candidate;
     mc->view.page_index = page;
@@ -458,7 +467,7 @@ static void jobs(McController *mc) {
             if (mc->platform.remember_page) mc->platform.remember_page(mc->platform.context, target);
             uint8_t bytes[3];
             if (page_load_message(mc, bytes)) {
-                const McPort port = mc->view.page->wireless ? MC_RADIO : MC_DIN;
+                const McPort port = mc_view_midi_port(&mc->view);
                 mc->platform.midi(mc->platform.context, MC_USB, bytes, sizeof(bytes));
                 mc->platform.midi(mc->platform.context, port, bytes, sizeof(bytes));
                 show_midi(mc, bytes, sizeof(bytes));
@@ -608,6 +617,7 @@ void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
                         uint16_t held, uint32_t now) {
     memset(mc, 0, sizeof(*mc));
     mc->platform = platform;
+    mc->view.radio_available = platform.radio_available;
     mc->view.track = 1;
     mc->pending_page = MC_NO_PAGE;
     mc->now = now;
@@ -673,7 +683,7 @@ void mc_controller_poll(McController *mc, uint16_t keys, uint32_t now) {
         const bool connected = mc->kemper.connected;
         const unsigned length = mc_kemper_tick(&mc->kemper, now, message);
         if (length) {
-            const McPort port = mc->view.page->wireless ? MC_RADIO : MC_DIN;
+            const McPort port = mc_view_midi_port(&mc->view);
             mc->platform.midi(mc->platform.context, port, message, length);
             mc->platform.midi(mc->platform.context, MC_USB, message, length);
         }
@@ -739,15 +749,13 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
         return;
     }
     if (page->through && mc->platform.midi) {
-        for (unsigned p = 0; p < MC_PORTS; ++p) {
-            if (p != (unsigned)rx->port && (p != MC_RADIO || page->wireless))
-                mc->platform.midi(mc->platform.context, p, bytes, length);
-        }
+        const McPort target = rx->port == MC_USB ? mc_view_midi_port(&mc->view) : MC_USB;
+        mc->platform.midi(mc->platform.context, target, bytes, length);
     }
 }
 
 void mc_controller_midi(McController *mc, McPort port, uint8_t byte) {
-    if ((unsigned)port >= MC_PORTS) return;
+    if (port != MC_USB && port != mc_view_midi_port(&mc->view)) return;
     Receive receive = {mc, port};
     mc_midi_byte(&mc->midi_rx[port], byte, received, &receive);
 }
@@ -785,11 +793,20 @@ void mc_controller_expression(McController *mc, unsigned index, unsigned value) 
     }
 }
 
+unsigned mc_view_menu_count(const McView *view) {
+    return view->radio_available ? MC_MENU_COUNT : MC_MENU_WIRELESS;
+}
+
+McPort mc_view_midi_port(const McView *view) {
+    return view->settings.wireless ? MC_RADIO : MC_DIN;
+}
+
 McSetting mc_menu_setting(McMenuItem item) {
     switch (item) {
         case MC_MENU_MIDI_CLOCK: return MC_SETTING_CLOCK;
         case MC_MENU_TAP_LED: return MC_SETTING_TAP_LED;
         case MC_MENU_TRACK_START: return MC_SETTING_TRACK_START;
+        case MC_MENU_WIRELESS: return MC_SETTING_WIRELESS;
         default: return MC_SETTING_COUNT;
     }
 }
@@ -799,13 +816,15 @@ unsigned mc_setting_value(McSettings settings, McSetting setting) {
         case MC_SETTING_CLOCK: return (unsigned)settings.clock_mode;
         case MC_SETTING_TAP_LED: return (unsigned)settings.tap_led;
         case MC_SETTING_TRACK_START: return (unsigned)settings.track_start;
+        case MC_SETTING_WIRELESS: return settings.wireless;
         default: return 0;
     }
 }
 
 static void edit_setting(McController *mc, McSetting setting, int delta, bool click) {
     static const unsigned counts[] = { [MC_SETTING_CLOCK] = MC_CLOCK_MODE_COUNT,
-        [MC_SETTING_TAP_LED] = MC_TAP_LED_MODE_COUNT, [MC_SETTING_TRACK_START] = MC_TRACK_START_MODE_COUNT };
+        [MC_SETTING_TAP_LED] = MC_TAP_LED_MODE_COUNT, [MC_SETTING_TRACK_START] = MC_TRACK_START_MODE_COUNT,
+        [MC_SETTING_WIRELESS] = 2 };
     const unsigned count = counts[setting];
     if (delta) {
         const unsigned step = delta > 0 ? 1u : count - 1u;
@@ -818,7 +837,7 @@ static void edit_setting(McController *mc, McSetting setting, int delta, bool cl
     const unsigned choice = mc->view.setting_choice;
     McSettings next = mc->view.settings;
     if (choice != mc_setting_value(next, setting)) {
-        if (!mc->view.setup_missing && mc->platform.save_setting &&
+        if (setting != MC_SETTING_WIRELESS && !mc->view.setup_missing && mc->platform.save_setting &&
             !mc->platform.save_setting(mc->platform.context, setting, choice)) {
             mc->view.setting_save_failed = mc->dirty = true;
             return;
@@ -827,6 +846,7 @@ static void edit_setting(McController *mc, McSetting setting, int delta, bool cl
             case MC_SETTING_CLOCK: next.clock_mode = (McClockMode)choice; break;
             case MC_SETTING_TAP_LED: next.tap_led = (McTapLedMode)choice; break;
             case MC_SETTING_TRACK_START: next.track_start = (McTrackStart)choice; break;
+            case MC_SETTING_WIRELESS: next.wireless = choice != 0; break;
             default: return;
         }
         mc_controller_set_settings(mc, next);
@@ -860,8 +880,9 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
     }
     if (mc->view.menu_open) {
         if (delta) {
-            const unsigned step = delta > 0 ? 1u : MC_MENU_COUNT - 1u;
-            mc->view.menu_item = (McMenuItem)((mc->view.menu_item + step) % MC_MENU_COUNT);
+            const unsigned count = mc_view_menu_count(&mc->view);
+            const unsigned step = delta > 0 ? 1u : count - 1u;
+            mc->view.menu_item = (McMenuItem)((mc->view.menu_item + step) % count);
             mc->view.setup_sync_failed = false;
             mc->dirty = true;
         }

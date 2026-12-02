@@ -697,6 +697,62 @@ static void test_midi_routes(void) {
     assert(capture.count == 7 && capture.port == MC_USB && capture.bytes[1] == 81);
 }
 
+static void open_wireless_menu(void) {
+    mc_controller_encoder(&controller, 0, false);
+    mc_controller_encoder(&controller, 0, true);
+    mc_controller_encoder(&controller, -1, false);
+    assert(controller.view.menu_item == MC_MENU_WIRELESS);
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.setting_open);
+}
+
+static void test_wireless_menu_and_routes(void) {
+    MidiCapture capture = {0};
+    McPlatform platform = {.context = &capture, .load_page = thru_page, .midi = capture_route};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    mc_controller_set_settings(&controller, (McSettings){.wireless = true});
+    assert(!controller.view.settings.wireless && mc_view_menu_count(&controller.view) == MC_MENU_WIRELESS);
+
+    platform.radio_available = true;
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    assert(mc_view_midi_port(&controller.view) == MC_DIN);
+    open_wireless_menu();
+    assert(!controller.view.setting_choice);
+    mc_controller_encoder(&controller, 1, false);
+    mc_controller_encoder(&controller, 0, true);
+    assert(!controller.view.menu_open && mc_view_midi_port(&controller.view) == MC_RADIO);
+
+    set_keys(1, 10);
+    assert(capture.count == 2 && capture.port == MC_RADIO && capture.bytes[0] == 0xf0);
+    const uint8_t cc[] = {0xb0, 80, 127};
+    input(cc, sizeof(cc));
+    assert(capture.count == 3 && capture.port == MC_RADIO);
+    for (unsigned i = 0; i < sizeof(cc); ++i) mc_controller_midi(&controller, MC_DIN, cc[i]);
+    assert(capture.count == 3);
+    for (unsigned i = 0; i < sizeof(cc); ++i) mc_controller_midi(&controller, MC_RADIO, cc[i]);
+    assert(capture.count == 4 && capture.port == MC_USB && !memcmp(capture.bytes, cc, sizeof(cc)));
+    const uint8_t led[] = {0xf0, 0, 4, 0x10, 1, 127, 0, 0, 127, 0, 0, 127, 0, 0, 0xf7};
+    for (unsigned i = 0; i < sizeof(led); ++i) mc_controller_midi(&controller, MC_RADIO, led[i]);
+    assert(capture.count == 4 && controller.keys[0].rgb_override);
+
+    open_wireless_menu();
+    assert(controller.view.setting_choice == 1);
+    mc_controller_encoder(&controller, 1, false);
+    mc_controller_encoder(&controller, 0, true);
+    assert(!controller.view.menu_open && mc_view_midi_port(&controller.view) == MC_DIN);
+    input(cc, sizeof(cc));
+    assert(capture.count == 5 && capture.port == MC_DIN);
+
+    open_wireless_menu();
+    mc_controller_encoder(&controller, 1, false);
+    mc_controller_encoder(&controller, 0, true);
+    mc_controller_midi(&controller, MC_RADIO, 81);
+    mc_controller_midi(&controller, MC_RADIO, 127);
+    assert(capture.count == 5); /* Running status from the old route was cleared. */
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    assert(mc_view_midi_port(&controller.view) == MC_DIN);
+}
+
 static void test_clock_timing(void) {
     McClock clock = {.mode = MC_CLOCK_SEND_DIN};
     const uint32_t started = UINT32_MAX - 2000u;
@@ -977,6 +1033,7 @@ int main(void) {
     test_boot_fallback_expression_and_tempo();
     test_remote_tempo();
     test_midi_routes();
+    test_wireless_menu_and_routes();
     test_clock_timing();
     test_clock_pulse_width();
     test_global_clock();

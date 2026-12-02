@@ -28,5 +28,5 @@ For 0.2.17, compare and restore a backup on the physical `OPENCP` drive, then ve
 ## Later
 
 - **Battery charging** is disabled in the trial and default flash build. Confirm power and battery sensing, the GP6 charge-enable line, and cutoff behavior on each applicable board revision before enabling it by default. The battery voltage indicator can be checked separately.
-- **Gold 2.4 GHz MIDI** is a link to the separate PaintAudio MIDI Mate. Keep the default on wired MIDI until a Gold unit and MIDI Mate can be tested together.
+- **Gold 2.4 GHz MIDI** has a separate 0.2.18 flash trial with a menu toggle. Run the [Gold radio bench guide](docs/gold-radio.md) with a Gold unit and stock MIDI Mate. The standard builds use wired MIDI.
 - **GeekMode and LPSW** are outside the SuperMode scope. The stock archive's LPSW folder contains an `LP6` page with a vendor-specific `LPSWSystemExCH` setting. Its purpose has not been confirmed against a device or public protocol spec.
