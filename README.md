@@ -60,31 +60,30 @@ Portable C lives in `src/`, RP2040 drivers and USB/storage code in `firmware/`, 
 
 ### Tests
 
-The host tests and preset checker work without the embedded toolchain. The editor tests require Node.js.
+The host tests and preset checker work without the embedded toolchain. Use Bun to run the browser-tool tests.
 
 ```sh
 cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-host
 ctest --test-dir build-host --output-on-failure
 ./build-host/captain_check examples/supersetup/page0.txt
-node tests/test_editor_validator.cjs
-node tests/test_midi_monitor.cjs
+bun run test
 ```
 
 ### Docs and browser tools
 
-The VitePress site shares its navigation, search, and light and dark themes across the docs, Preset Editor, and MIDI Monitor. Use Node.js 22 or newer.
+The VitePress site shares its navigation, search, and light and dark themes across the docs, Preset Editor, and MIDI Monitor. Use the Bun version pinned in `package.json`.
 
 ```sh
-npm ci
-npm run dev
+bun install --frozen-lockfile
+bun run dev
 ```
 
-Run `npm run build` to generate the static site in `build-site/`. To preview it from a repository subpath, set the same prefix for both commands.
+Run `bun run build` to generate the static site in `build-site/`. To preview it from a repository subpath, set the same prefix for both commands.
 
 ```sh
-CAPTAIN_SITE_BASE=/open-captain/ npm run build
-CAPTAIN_SITE_BASE=/open-captain/ npm run preview
+CAPTAIN_SITE_BASE=/open-captain/ bun run build
+CAPTAIN_SITE_BASE=/open-captain/ bun run preview
 ```
 
 The first time you set up the repository on GitHub, select **Settings → Pages → Source → GitHub Actions**. Run **Publish Open Captain site** from the Actions tab for the first deployment. Subsequent site-related pushes to `main` publish automatically. The workflow reads the base path and repository URL from GitHub.
