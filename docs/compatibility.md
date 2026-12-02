@@ -1,6 +1,6 @@
 # FW5.17.1 compatibility
 
-Open Captain 0.2.11 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
+Open Captain 0.2.12 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
 
 ## What has been checked
 
@@ -42,6 +42,17 @@ picotool info -a build-rp2040/firmware/open_captain.uf2
 ```
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+
+## Verified 0.2.12 images
+
+Both images passed the Pico SDK 2.2.0 cross-build. Picotool identified version 0.2.12, and the UF2 block check confirmed that the RAM image loads only into SRAM and the persistent image ends before the setup volume.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x20019fff`, 416 blocks | `8c090799d2c319b51bcb805136e5be8a066c4decfae21317bad43ea049489b5e` |
+| `open_captain.uf2` | `0x10000000–0x1001a6ff`, 423 blocks | `ed53d27ffaf0479079c32527fa4f5828013cfb2429c83576c92453a9fef542e3` |
+
+Host tests verified rotary menu navigation, both menu items, and canceling without sending preset footswitch actions. The tests also passed with AddressSanitizer and UndefinedBehaviorSanitizer. The panel simulation rendered the menu and kept the BOOTSEL cue visible for one second at full brightness. A simulated power-on verified that the boot shortcut draws the cue before calling the boot ROM and that the other power-on shortcuts still dispatch to their expected modes.
 
 ## Verified 0.2.11 images
 

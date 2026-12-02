@@ -129,6 +129,7 @@ static unsigned glyph_row(unsigned char c, unsigned row) {
         case '-': return row == 3 ? 14 : 0;
         case '_': return row == 6 ? 31 : 0;
         case '+': return row == 3 ? 14 : row == 2 || row == 4 ? 4 : 0;
+        case '>': return ((const uint8_t[]){16, 8, 4, 2, 4, 8, 16})[row];
         case '.': return row >= 5 ? 6 : 0;
         case ':': return row == 2 || row == 4 ? 4 : 0;
         case '/': return 1u << (row * 5u / 7u);
@@ -165,20 +166,30 @@ void mc_display_view(const McView *view) {
     const McPage *page = view->page;
     frame.theme = page->display_theme;
     const Palette *palette = &palettes[frame.theme];
-    char data[40] = {0};
+    char data[40];
     if (view->picker_open) {
-        const bool calibration = view->picker_slot == MC_NO_PAGE;
-        fitted_line(&frame, 30, 3, palette->accent, "Page picker");
-        if (!calibration) {
-            snprintf(data, sizeof(data), "Page %02u%s", view->picker_slot,
-                     view->picker_slot == view->page_index ? " Current" : "");
-            fitted_line(&frame, 73, 2, palette->secondary, data);
-        }
+        fitted_line(&frame, 30, 3, palette->accent, "Page Picker");
+        snprintf(data, sizeof(data), "Page %02u%s", view->picker_slot,
+                 view->picker_slot == view->page_index ? " Current" : "");
+        fitted_line(&frame, 73, 2, palette->secondary, data);
         fitted_line(&frame, 119, 5, view->picker_valid ? palette->text : palette->warning,
                     *view->picker_name ? view->picker_name : data);
         fitted_line(&frame, 178, 2, palette->accent, "Turn knob to browse");
         fitted_line(&frame, 208, 2, palette->secondary,
-                    calibration ? "Push to open  E cancel" : "Push to load  E cancel");
+                    view->menu_open ? "Push to load  E back" : "Push to load  E cancel");
+    } else if (view->menu_open) {
+        static const char *const items[MC_MENU_COUNT] = {
+            [MC_MENU_PAGE_PICKER] = "Page Picker",
+            [MC_MENU_EXP_CALIBRATION] = "Exp Calibration"
+        };
+        fitted_line(&frame, 30, 3, palette->accent, "Menu");
+        for (unsigned i = 0; i < MC_MENU_COUNT; ++i) {
+            const bool selected = i == view->menu_item;
+            snprintf(data, sizeof(data), "%s%s", selected ? "> " : "", items[i]);
+            fitted_line(&frame, 89 + 39 * i, 2, selected ? palette->accent : palette->text, data);
+        }
+        fitted_line(&frame, 178, 2, palette->accent, "Turn knob to move");
+        fitted_line(&frame, 208, 2, palette->secondary, "Push to select  E back");
     } else if (view->tuner_active) {
         frame.tuner = true;
         frame.cents = view->cents;
@@ -251,6 +262,15 @@ void mc_display_setup(const char *title, const char *detail) {
     fitted_line(&requested, 30, 3, palette->accent, "Open Captain");
     line(&requested, 84, 3, palette->text, title);
     line(&requested, 140, 1, palette->secondary, detail);
+}
+
+void mc_display_bootsel(void) {
+    mc_display_setup("BOOTSEL", "");
+    const Palette *palette = &palettes[MC_THEME_CLASSIC];
+    fitted_line(&requested, 132, 3, palette->accent, "RPI-RP2");
+    fitted_line(&requested, 174, 2, palette->secondary, "Find in USB drives");
+    while (panel_state != PANEL_READY) mc_display_poll();
+    sleep_ms(1000);
 }
 
 void mc_display_calibration(const char *title, const char *prompt, const char *controls) {

@@ -12,6 +12,8 @@
 #endif
 #define MC_TRACK_ROWS CAPTAIN_TRACK_ROWS
 
+typedef enum { MC_MENU_PAGE_PICKER, MC_MENU_EXP_CALIBRATION, MC_MENU_COUNT } McMenuItem;
+
 typedef struct {
     const McPage *page;
     unsigned page_index, program, bank;
@@ -22,8 +24,9 @@ typedef struct {
     uint16_t held_keys;
     uint8_t expression_input, expression_value, picker_slot;
     int8_t cents;
+    McMenuItem menu_item;
     bool has_program, tuner_active, page_error, setup_missing, picker_open, picker_valid;
-    bool calibration_open;
+    bool menu_open, calibration_open;
 } McView;
 
 typedef struct {

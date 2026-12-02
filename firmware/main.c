@@ -93,8 +93,11 @@ int main(void) {
     sleep_ms(30);
     const uint16_t boot_keys = mc_board_keys();
     const bool boot_encoder = mc_board_encoder_pressed();
-    if ((boot_keys & MC_KEY_1) && boot_encoder) reset_usb_boot(0, 0);
     mc_display_init();
+    if ((boot_keys & MC_KEY_1) && boot_encoder) {
+        mc_display_bootsel();
+        reset_usb_boot(0, 0);
+    }
 
 #if CAPTAIN_RAM_TRIAL
     const bool calibrate = ram_setup();

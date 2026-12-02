@@ -15,11 +15,15 @@ Under **LED colors**, pick an idle or cycle step preset to set the whole ring. C
 
 The browser uses the included `validator-wasm.js`. After changing `src/config.c`, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
 
-## Page picker
+## Rotary menu
 
-**Press the rotary knob down** to open the picker. Turn it to preview installed pages by name, press it again to load the selection, or press **E** to cancel. The picker skips empty slots and includes **Calibrate expression** between the last and first pages. A file that fails preset validation appears as **Invalid page** and cannot be selected.
+**Press the rotary knob down** to open **Menu**. Turn to highlight **Page Picker** or **Exp Calibration**, then press the knob to open that item. Press **E** to go back.
 
-If you use the knob press to send the configured MIDI toggle, set `encoder_press = [midi]` in `[GlobalSetup]`, or choose **MIDI toggle** under **MIDI settings → Knob press**. Use `encoder_press = [page_picker]` to switch back. Turning the knob during performance still sends the configured encoder CC.
+If you use the knob press to send the configured MIDI toggle, set `encoder_press = [midi]` in `[GlobalSetup]`, or choose **MIDI toggle** under **MIDI settings → Knob press**. Choose **Menu** to restore menu access. The setting for **Menu** is `encoder_press = [page_picker]`, so existing presets keep working. Turning the knob during performance still sends the configured encoder CC.
+
+### Page Picker
+
+Turn the knob to preview installed pages by name and press it to load the selection. The picker skips empty slots and wraps through the pages. A file that fails preset validation appears as **Invalid page** and cannot be selected.
 
 You can also assign `[page_picker]` to a switch gesture. In the editor, select a switch and **Hold** under **Gesture**, then add **+ Page picker**. Put any short action for that switch on **Short release** to keep it separate from the hold.
 
@@ -65,7 +69,7 @@ exp2_max = [127]
 
 ### Calibrate an expression pedal
 
-1. Plug the pedal into **EXP 1** or **EXP 2**. In SuperMode, press the rotary knob to open the picker, turn to **Calibrate expression**, and press the knob to open it. The wizard pauses expression MIDI and uses the footswitches for calibration until you return to the preset.
+1. Plug the pedal into **EXP 1** or **EXP 2**. In SuperMode, press the rotary knob to open **Menu**, turn to **Exp Calibration**, and press the knob to open it. The wizard pauses expression MIDI and uses the footswitches for calibration until you return to the preset.
 2. Press **1** for EXP 1 or **2** for EXP 2. Set the pedal fully heel-down, hold it still, and press **A**. Set it fully toe-down and press **A** again. If the screen asks you to hold still or shows **Range too small**, settle the pedal or move farther before capturing again.
 3. When you see **Saved**, press **A** to calibrate the other input or **E** to play. To cancel a capture, press **E** before saving. To restore the default range, select an already calibrated input, press **B** on the heel screen, then press **A** to confirm.
 

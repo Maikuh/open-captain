@@ -150,6 +150,7 @@ static bool choose_page(McController *mc, unsigned page) {
     mc->view.tuner_active = false;
     mc->view.page_error = false;
     mc->view.picker_open = false;
+    mc->view.menu_open = false;
     mc->tap_valid = false;
     mc_kemper_init(&mc->kemper, mc->now);
     mc->expressions[0] = candidate->expression[0];
@@ -182,11 +183,6 @@ static void picker_preview(McController *mc, unsigned slot) {
     const McPage *page = mc->view.page;
     mc->view.picker_slot = (uint8_t)slot;
     mc->view.picker_valid = true;
-    if (slot == MC_NO_PAGE) {
-        snprintf(mc->view.picker_name, sizeof(mc->view.picker_name), "Calibrate expression");
-        mc->dirty = true;
-        return;
-    }
     if (slot != mc->view.page_index) {
         McPage *candidate = &mc->pages[mc->page_slot ^ 1u];
         mc->view.picker_valid = mc->platform.load_page &&
@@ -198,30 +194,21 @@ static void picker_preview(McController *mc, unsigned slot) {
     mc->dirty = true;
 }
 
+static void disarm_keys(McController *mc) {
+    for (unsigned i = 0; i < MC_KEYS; ++i) mc->keys[i].eligible = false;
+}
+
 static void picker_open(McController *mc) {
     if (mc->view.picker_open || mc->view.calibration_open) return;
     mc->view.picker_open = true;
-    for (unsigned i = 0; i < MC_KEYS; ++i) mc->keys[i].eligible = false;
+    disarm_keys(mc);
     picker_preview(mc, mc->view.page_index);
 }
 
 static void picker_close(McController *mc) {
     mc->view.picker_open = false;
-    for (unsigned i = 0; i < MC_KEYS; ++i) mc->keys[i].eligible = false;
+    disarm_keys(mc);
     mc->dirty = true;
-}
-
-static unsigned picker_step(const McController *mc, int delta) {
-    const int direction = delta > 0 ? 1 : -1;
-    int slot = mc->view.picker_slot == MC_NO_PAGE ? (int)MC_PAGES : mc->view.picker_slot;
-    for (;;) {
-        slot += direction;
-        if (slot < 0) slot = (int)MC_PAGES;
-        if (slot > (int)MC_PAGES) slot = 0;
-        if (slot == (int)MC_PAGES) return MC_NO_PAGE;
-        if ((unsigned)slot == mc->view.page_index || (mc->platform.has_page &&
-            mc->platform.has_page(mc->platform.context, (unsigned)slot))) return (unsigned)slot;
-    }
 }
 
 static void track_action(McController *mc, McValueOp op, unsigned value) {
@@ -458,9 +445,12 @@ static void scan(McController *mc, uint16_t keys) {
             if (state->stable) {
                 state->down_since = mc->now;
                 state->held = false;
-                state->eligible = !mc->view.picker_open;
+                state->eligible = !mc->view.picker_open && !mc->view.menu_open;
                 if (state->eligible) action(mc, i, MC_DOWN);
-                else if (i == MC_KEYS - 1u) picker_close(mc);
+                else if (i == MC_KEYS - 1u) {
+                    if (mc->view.picker_open) picker_close(mc);
+                    else mc->view.menu_open = false;
+                }
             } else if (state->eligible) {
                 action(mc, i, state->held ? MC_LONG_UP : MC_UP);
                 state->eligible = false;
@@ -738,18 +728,41 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
     mc->encoder_pressed = pressed;
     if (mc->view.calibration_open) return;
     if (mc->view.picker_open) {
-        if (delta) picker_preview(mc, picker_step(mc, delta));
+        if (delta) {
+            const McValueOp direction = delta > 0 ? MC_INC : MC_DEC;
+            const unsigned slot = mc_page_target(mc->view.picker_slot, direction, 0,
+                                                 mc->platform.has_page, mc->platform.context);
+            if (slot != MC_NO_PAGE) picker_preview(mc, slot);
+        }
         if (click && mc->view.picker_valid) {
+            mc->view.menu_open = false;
             picker_close(mc);
-            if (mc->view.picker_slot == MC_NO_PAGE) mc->view.calibration_open = true;
-            else if (mc->view.picker_slot != mc->view.page_index)
+            if (mc->view.picker_slot != mc->view.page_index)
                 request_page(mc, MC_SET, mc->view.picker_slot);
+        }
+        return;
+    }
+    if (mc->view.menu_open) {
+        if (delta) {
+            const unsigned step = delta > 0 ? 1u : MC_MENU_COUNT - 1u;
+            mc->view.menu_item = (McMenuItem)((mc->view.menu_item + step) % MC_MENU_COUNT);
+            mc->dirty = true;
+        }
+        if (click && mc->view.menu_item == MC_MENU_PAGE_PICKER) {
+            picker_open(mc);
+        } else if (click && mc->view.menu_item == MC_MENU_EXP_CALIBRATION) {
+            mc->view.menu_open = false;
+            mc->view.calibration_open = true;
+            mc->dirty = true;
         }
         return;
     }
     const McPage *page = mc->view.page;
     if (click && !page->encoder_press_midi) {
-        picker_open(mc);
+        mc->view.menu_open = true;
+        mc->view.menu_item = MC_MENU_PAGE_PICKER;
+        disarm_keys(mc);
+        mc->dirty = true;
         return;
     }
     if (delta && page->encoder_ch) {

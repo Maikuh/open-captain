@@ -318,16 +318,21 @@ static void test_page_picker(void) {
 
     mc_controller_encoder(&controller, 0, true);
     poll(0, 1);
-    assert(fixture.view.picker_open && fixture.view.picker_slot == 0 && fixture.midi_count == 1);
+    assert(fixture.view.menu_open && !fixture.view.picker_open);
+    assert(fixture.view.menu_item == MC_MENU_PAGE_PICKER && fixture.midi_count == 1);
     mc_controller_encoder(&controller, 0, false);
     mc_controller_encoder(&controller, 0, true);
     poll(0, 2);
-    assert(!fixture.view.picker_open && fixture.midi_count == 1);
+    assert(fixture.view.picker_open && fixture.view.picker_slot == 0 && fixture.midi_count == 1);
+    mc_controller_encoder(&controller, 0, false);
+    mc_controller_encoder(&controller, 0, true);
+    poll(0, 3);
+    assert(!fixture.view.menu_open && !fixture.view.picker_open && fixture.midi_count == 1);
     mc_controller_encoder(&controller, 0, false);
 
     set_keys(1u << 4, 10);
     poll(1u << 4, 1030);
-    assert(fixture.view.picker_open && fixture.view.picker_slot == 0);
+    assert(!fixture.view.menu_open && fixture.view.picker_open && fixture.view.picker_slot == 0);
     assert(!strcmp(fixture.view.picker_name, "Scene"));
     set_keys(0, 1040);
     mc_controller_encoder(&controller, 1, false);
@@ -349,8 +354,7 @@ static void test_page_picker(void) {
     poll(1u << 4, 2170);
     assert(fixture.view.picker_open);
     mc_controller_encoder(&controller, -1, false);
-    assert(controller.view.picker_slot == MC_NO_PAGE);
-    mc_controller_encoder(&controller, -1, false);
+    assert(controller.view.picker_slot == 4);
     mc_controller_encoder(&controller, 0, true);
     poll(1u << 4, 2180);
     assert(!fixture.view.picker_open && fixture.view.page_index == 4 && fixture.page == 4);
@@ -360,7 +364,7 @@ static void test_page_picker(void) {
     mc_controller_encoder(&controller, 1, false);
     assert(fixture.midi_count == 3 && fixture.midi[2][1] == 43);
     mc_controller_encoder(&controller, 0, true);
-    assert(!controller.view.picker_open && fixture.midi_count == 4 &&
+    assert(!controller.view.menu_open && !controller.view.picker_open && fixture.midi_count == 4 &&
            !memcmp(fixture.midi[3], "\xb0\x28\x7f", 3));
 
     const uint8_t select_page[] = {0xbf, 20, 0};
@@ -408,14 +412,21 @@ static void test_runtime_calibration_and_midi_feedback(void) {
     assert(!fixture.view.midi_feedback[0]);
 
     mc_controller_encoder(&controller, 0, true);
-    mc_controller_encoder(&controller, -1, false);
-    assert(controller.view.picker_slot == MC_NO_PAGE && controller.view.picker_valid);
-    mc_controller_encoder(&controller, 1, false);
-    assert(controller.view.picker_slot == 0);
-    mc_controller_encoder(&controller, 1, false);
-    assert(controller.view.picker_slot == MC_NO_PAGE);
+    mc_controller_encoder(&controller, 0, false);
     mc_controller_encoder(&controller, 0, true);
-    assert(controller.view.calibration_open && !controller.view.picker_open);
+    mc_controller_encoder(&controller, 1, false);
+    assert(controller.view.picker_open && controller.view.picker_slot == 0);
+    set_keys(1u << 9, 3410);
+    assert(controller.view.menu_open && !controller.view.picker_open && fixture.midi_count == 4);
+    set_keys(0, 3430);
+    mc_controller_encoder(&controller, -1, false);
+    assert(controller.view.menu_item == MC_MENU_EXP_CALIBRATION);
+    mc_controller_encoder(&controller, 1, false);
+    assert(controller.view.menu_item == MC_MENU_PAGE_PICKER);
+    mc_controller_encoder(&controller, 1, false);
+    assert(controller.view.menu_item == MC_MENU_EXP_CALIBRATION);
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.calibration_open && !controller.view.picker_open && !controller.view.menu_open);
     mc_controller_expression(&controller, 0, 0);
     mc_controller_encoder(&controller, 1, false);
     set_keys(1u << 5, 3450);
@@ -428,6 +439,12 @@ static void test_runtime_calibration_and_midi_feedback(void) {
     assert(fixture.midi_count == 5 && !strcmp(fixture.view.midi_feedback, "CC80 127 / Ch 1"));
     set_keys(0, 3610);
     assert(fixture.midi_count == 6 && !strcmp(fixture.view.midi_feedback, "CC80 0 / Ch 1"));
+
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.menu_open);
+    set_keys(1u << 9, 3640);
+    set_keys(0, 3680);
+    assert(!controller.view.menu_open && !controller.view.picker_open && fixture.midi_count == 6);
 }
 
 static bool tempo_page(void *context, unsigned page, McPage *target) {

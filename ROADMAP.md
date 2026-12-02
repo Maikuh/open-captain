@@ -15,7 +15,7 @@ The owner confirmed scene selection, stomp toggling, page switching, host-driven
 
 For 0.2.5, check the first performance boot after UF2 upload, the expression meter across both pedal inputs, and tap tempo alongside the existing tuner hold. Verify DIN and USB MIDI/SysEx forwarding on hardware.
 
-The owner confirmed expression calibration on 0.2.6 and confirmed the 0.2.10 heel jitter fix. On 0.2.11, verify calibration from the rotary picker, including a canceled capture and pressing E to return to the same preset. Compare the short on-screen MIDI feedback with the USB MIDI monitor for CC, Program Change, and SysEx.
+The owner confirmed expression calibration on 0.2.6 and confirmed the 0.2.10 heel jitter fix. On 0.2.12, verify both entries in the rotary menu, a canceled capture, and pressing E to go back. Compare the short on-screen MIDI feedback with the USB MIDI monitor for CC, Program Change, and SysEx. Verify that the BOOTSEL cue appears before the `RPI-RP2` drive mounts and that switch 1 alone still opens USB Setup.
 
 ## Later
 

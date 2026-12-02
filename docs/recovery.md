@@ -18,7 +18,7 @@ To try expression calibration in RAM, eject `OPENCP`, then hold **footswitch 2 +
 
 1. Eject `OPENCP` if it is mounted and power the pedal fully off.
 2. Hold **footswitch 1** and **press the rotary encoder knob down**. Keep both controls held while powering on.
-3. Release both when **`RPI-RP2`** appears in Finder. If `OPENCP` appears, power off and try again with the encoder button pressed before power-on.
+3. Open Captain briefly shows **BOOTSEL** and **RPI-RP2**, then hands over to the RP2040 boot ROM. The screen may go dark at that point. Release both controls when **`RPI-RP2`** appears in Finder. If `OPENCP` appears, power off and try again with the encoder button pressed before power-on.
 
 Use this shortcut for an Open Captain update or stock rollback. Footswitch **1** by itself opens the configuration drive. PaintAudio's HTML updater uses the stock firmware's USB serial interface.
 

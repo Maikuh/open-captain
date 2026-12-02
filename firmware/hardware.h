@@ -27,6 +27,7 @@ uint16_t mc_board_expression_raw(unsigned input);
 void mc_display_init(void);
 void mc_display_view(const McView *view);
 void mc_display_setup(const char *title, const char *detail);
+void mc_display_bootsel(void);
 void mc_display_calibration(const char *title, const char *prompt, const char *controls);
 void mc_display_poll(void);
 void mc_calibration_run(McExpressionCalibration calibration[MC_EXPRESSION_INPUTS], bool writable,
