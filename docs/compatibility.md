@@ -1,6 +1,6 @@
 # FW5.17.1 compatibility
 
-Open Captain 0.2.5 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
+Open Captain 0.2.6 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
 
 ## What has been checked
 
@@ -9,6 +9,7 @@ Open Captain 0.2.5 targets SuperMode on the ten-switch RP2040 board. This includ
 | SuperMode | All 29 factory SuperMode pages and four examples parse. Controller tests exercise the four switch events, key cycles, CC/PC/Note/SysEx, delays, external MIDI, tap tempo, and page changes. | Scene selection, stomp toggling, page changes, and host-driven LED feedback passed in the owner’s real rig on 0.2.3. Tap and expression behavior remain separate bench checks. |
 | Display | Simulated panel writes verify first-frame blanking, panel-on timing, the backlight ramp, palettes, expression, BPM, and switch and setup status. | The owner confirmed the 0.2.1 rotation fix on the tested pedal. A slow-motion capture showed a brief bright band across the upper display on 0.2.2. The owner confirmed that 0.2.3 starts cleanly on the tested pedal. Check the new display on the next update. |
 | USB setup | The host test exercises the actual RAM-backed FAT volume, including creation, upload, remount, page history, and track handling. | The persistent 0.2.1 build loaded the Stage page after normal power cycles on the tested pedal. The owner confirmed last-page recall with the two-page Scene/Stomp rig on 0.2.3. Broader host compatibility remains open. |
+| Expression calibration | Tests cover both ADC directions, small-range rejection, endpoint settling, reversed CC, persistence across FAT remounts, and fallback when the newest record is damaged. | Check both jacks and a power cycle on the pedal. |
 | USB and wired MIDI | USB MIDI framing, running status, local feedback, and USB-to-DIN and DIN-to-USB CC and SysEx forwarding pass host tests. The firmware includes keyboard, mouse, and consumer HID. | The owner confirmed USB MIDI output using a browser MIDI tester during the RAM trial. The 0.2.3 Scene/Stomp rig confirmed USB MIDI output and incoming RGB feedback. Check DIN, HID, and additional MIDI input behavior on hardware. |
 | Kemper Player preset | The parser enables Player packets only for opted-in pages. Host tests cover rig name feedback, effect state and tuner packet handling. | Check the example with a physical Profiler Player and verify tuner calibration. |
 | Time Engine | Runs in SuperMode and supports recordings with resolved MIDI data. The storage test covers the factory end marker and round-trips MIDI and SysEx. | Compare imported, populated factory tracks with the OEM playback. |
@@ -41,6 +42,17 @@ picotool info -a build-rp2040/firmware/open_captain.uf2
 ```
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+
+## Verified 0.2.6 images
+
+Both RP2040 builds passed with Pico SDK 2.2.0 and were identified as 0.2.6 by picotool. REA found zero missing or invalid UF2 blocks. An independent check verified each block's address, confirmed the flash image ends before the setup volume, and confirmed the RAM ELF load ranges lie in SRAM with no linked flash erase or program functions.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x20018cff`, 397 blocks | `77d5d297afd39e0c4719bdc98bc71a6f66e6b968d9b4a778c68044d740ff860a` |
+| `open_captain.uf2` | `0x10000000–0x100192ff`, 403 blocks | `b8bce9b5c41a10700d96403f026112326373b39d6a3753f43594af88c611f3ee` |
+
+The host suites passed with AddressSanitizer and UndefinedBehaviorSanitizer. A simulated calibration session covered the held boot controls, noisy and short captures, reversed polarity, cancel, reset, and save failure. The ADC sampler uses the board's existing 12-bit expression inputs. [Raspberry Pi Pico SDK ADC documentation](https://www.raspberrypi.com/documentation/pico-sdk/hardware.html#hardware_adc)
 
 ## Verified 0.2.5 images
 

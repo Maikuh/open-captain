@@ -12,6 +12,8 @@ The **RAM trial** targets RP2040 SRAM and uses a volatile setup disk. The chip c
 
 The USB setup drive in the trial is 64 KiB. Upload a page or two for the test. The flash persistence check belongs to the separate flash build. See the [PaintAudio firmware download](https://paintaudio.com/pages/surports).
 
+To try expression calibration in RAM, eject `OPENCP`, then hold **footswitch 2 + encoder push** for about one second. Follow the [expression setup steps](supermode.md#calibrate-an-expression-pedal). A power cycle discards the trial calibration.
+
 ## Enter BOOTSEL from Open Captain
 
 1. Eject `OPENCP` if it is mounted and power the pedal fully off.
@@ -42,7 +44,7 @@ You can use the RAM trial through the stock updater without opening the enclosur
 
 The persistent `open_captain.uf2` writes the boot and application image to flash. It is a bench build. Recovery remains conditional on reaching `RPI-RP2` and having the correct factory UF2 and your backup.
 
-1. Copy any Open Captain pages or recordings you want to keep off `OPENCP`. Retain the original PaintAudio backup separately.
+1. Copy any Open Captain pages, recordings, and calibration files you want to keep off `OPENCP`. Retain the original PaintAudio backup separately.
 2. Enter `RPI-RP2` using [footswitch 1 + encoder push at power-on](#enter-bootsel-from-open-captain), or use the physical BOOTSEL path. Copy the original **`MIDICaptain10S_FW5.17.1.uf2`** from your factory bundle to the boot drive and let the device reboot.
 3. Follow the factory update instructions to restore your matching configuration backup to the factory setup drive. Verify a normal boot, the display, and a known-good MIDI message. [PaintAudio firmware downloads](https://paintaudio.com/pages/surports)
 

@@ -1,4 +1,5 @@
 #include "captain/controller.h"
+#include "captain/expression.h"
 
 #ifdef NDEBUG
 #undef NDEBUG
@@ -295,6 +296,48 @@ static bool tempo_page(void *context, unsigned page, McPage *target) {
         "[keyD]\nledmode=[tap]\nshort_up1=[1][CC][80][127]\nlong1=[1][CC][81][127]\n");
 }
 
+static void test_expression_calibration(void) {
+    const McExpressionCalibration uncalibrated = {0};
+    const McExpressionCalibration increasing = {650, 3200};
+    const McExpressionCalibration decreasing = {2000, 1744};
+    assert(!mc_expression_calibrated(uncalibrated));
+    assert(!mc_expression_calibrated((McExpressionCalibration){2000, 1745}));
+    assert(!mc_expression_calibrated((McExpressionCalibration){4100, 3000}));
+    assert(mc_expression_calibrated(increasing) && mc_expression_calibrated(decreasing));
+    assert(mc_expression_value(uncalibrated, 32) == 0);
+    assert(mc_expression_value(uncalibrated, 2048) == 64);
+    assert(mc_expression_value(uncalibrated, 4063) == 127);
+    assert(mc_expression_value(increasing, 400) == 0);
+    assert(mc_expression_value(increasing, 1925) == 64);
+    assert(mc_expression_value(increasing, 3300) == 127);
+    assert(mc_expression_value(decreasing, 2000) == 0);
+    assert(mc_expression_value(decreasing, 1872) == 64);
+    assert(mc_expression_value(decreasing, 1744) == 127);
+    assert(mc_expression_value(decreasing, 1750) == 127);
+
+    McExpressionFilter input = {0};
+    unsigned value;
+    assert(!mc_expression_sample(&input, decreasing, 2000, &value));
+    for (unsigned i = 0; i < 30; ++i)
+        assert(!mc_expression_sample(&input, decreasing, 1997 + i % 7, &value));
+    for (unsigned i = 0; i < 80; ++i) mc_expression_sample(&input, decreasing, 1744, &value);
+    assert(input.moved && value == 127);
+
+    memset(&fixture, 0, sizeof(fixture));
+    const McPlatform platform = {.context = &fixture, .load_page = tempo_page, .midi = midi, .show = show};
+    mc_controller_init(&controller, platform, 1, 0, 0);
+    mc_controller_expression(&controller, 0, value);
+    poll(0, 1);
+    assert(fixture.view.expression_input == 1 && fixture.view.expression_value == 100);
+    assert(fixture.midi_count == 1 && fixture.midi[0][2] == 0);
+    for (unsigned i = 0; i < 80; ++i) mc_expression_sample(&input, decreasing, 2000, &value);
+    assert(value == 0);
+    mc_controller_expression(&controller, 0, value);
+    poll(0, 2);
+    assert(fixture.view.expression_input == 1 && fixture.view.expression_value == 0);
+    assert(fixture.midi_count == 2 && fixture.midi[1][2] == 127);
+}
+
 static void test_boot_fallback_expression_and_tempo(void) {
     memset(&fixture, 0, sizeof(fixture));
     const McPlatform platform = {.context = &fixture, .has_page = page_exists, .load_page = tempo_page,
@@ -390,6 +433,7 @@ int main(void) {
     test_kemper();
     test_player_preset();
     test_display_settings();
+    test_expression_calibration();
     test_boot_fallback_expression_and_tempo();
     test_midi_routes();
     puts("Controller checks passed");

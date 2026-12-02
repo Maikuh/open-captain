@@ -1,4 +1,4 @@
-add_executable(open_captain main.c board.c display.c diskio_adapter.c storage.c usb.c)
+add_executable(open_captain main.c board.c calibration.c display.c diskio_adapter.c storage.c usb.c)
 option(CAPTAIN_ENABLE_CHARGE "Enable OEM-style battery charging control on verified hardware" OFF)
 option(CAPTAIN_ENABLE_RADIO "Enable the experimental Gold MIDI Mate radio" OFF)
 if(CAPTAIN_RAM_TRIAL)

@@ -2,9 +2,16 @@
 #define CAPTAIN_HARDWARE_H
 
 #include "captain/controller.h"
+#include "captain/expression.h"
+
+enum { MC_KEY_1 = 1u << 0, MC_KEY_2 = 1u << 1, MC_KEY_A = 1u << 5,
+       MC_KEY_B = 1u << 6, MC_KEY_E = 1u << 9 };
 
 void mc_board_init(void);
 uint16_t mc_board_keys(void);
+bool mc_board_encoder_pressed(void);
+uint16_t mc_board_expression_raw(unsigned input);
+void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]);
 void mc_board_poll(McController *mc, uint32_t now);
 void mc_board_midi(const uint8_t *data, unsigned length);
 void mc_board_show(void *context, const McView *view);
@@ -12,7 +19,9 @@ void mc_board_show(void *context, const McView *view);
 void mc_display_init(void);
 void mc_display_view(const McView *view);
 void mc_display_setup(const char *title, const char *detail);
+void mc_display_calibration(const char *title, const char *prompt, const char *controls);
 void mc_display_poll(void);
+void mc_calibration_run(McExpressionCalibration calibration[MC_EXPRESSION_INPUTS], bool writable);
 
 void mc_usb_init(bool setup);
 void mc_usb_stop(void);
@@ -29,6 +38,8 @@ bool mc_storage_load_page(void *context, unsigned page, McPage *target);
 void mc_storage_remember_page(void *context, unsigned page);
 unsigned mc_storage_recall_page(void);
 void mc_storage_poll(uint32_t now);
+void mc_storage_load_calibration(McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]);
+bool mc_storage_save_calibration(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]);
 bool mc_storage_track_exists(void *context, unsigned track);
 bool mc_storage_load_track(void *context, unsigned track, McTrackRow *rows, unsigned *length);
 bool mc_storage_save_track(void *context, unsigned track, const McTrackRow *rows,

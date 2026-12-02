@@ -15,6 +15,8 @@ The owner confirmed scene selection, stomp toggling, page switching, host-driven
 
 For 0.2.5, check the first performance boot after UF2 upload, the expression meter across both pedal inputs, and tap tempo alongside the existing tuner hold. Verify DIN and USB MIDI/SysEx forwarding on hardware.
 
+For 0.2.6, capture heel and toe on both expression inputs. Check the meter and a standard or reversed CC range in the RAM trial, then verify both calibrations survive a power cycle on the installed build.
+
 ## Later
 
 - **Battery charging** is disabled in the trial and default flash build. Confirm power and battery sensing, the GP6 charge-enable line, and cutoff behavior on each applicable board revision before enabling it by default. The battery voltage indicator can be checked separately.

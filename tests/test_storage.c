@@ -20,6 +20,42 @@ static void upload(const char *path, const char *contents) {
     assert(f_close(&file) == FR_OK);
 }
 
+static void test_calibration(void) {
+    McExpressionCalibration loaded[MC_EXPRESSION_INPUTS];
+    McExpressionCalibration wanted[MC_EXPRESSION_INPUTS] = {{550, 3150}, {0}};
+    mc_storage_load_calibration(loaded);
+    assert(!loaded[0].heel && !loaded[0].toe && !loaded[1].heel && !loaded[1].toe);
+    assert(mc_storage_save_calibration(wanted));
+    assert(f_mkdir("EXPCAL1.BIN") == FR_OK);
+    wanted[1] = (McExpressionCalibration){3890, 640};
+    assert(!mc_storage_save_calibration(wanted));
+    mc_storage_load_calibration(loaded);
+    assert(loaded[0].heel == 550 && loaded[0].toe == 3150 && !loaded[1].heel);
+    assert(f_unlink("EXPCAL1.BIN") == FR_OK);
+    assert(mc_storage_save_calibration(wanted));
+
+    mc_storage_unmount();
+    assert(!mc_storage_save_calibration(wanted));
+    assert(mc_storage_mount());
+    mc_storage_load_calibration(loaded);
+    assert(loaded[0].heel == 550 && loaded[0].toe == 3150);
+    assert(loaded[1].heel == 3890 && loaded[1].toe == 640);
+    /* An exact-length record with a bad checksum falls back to the older data. */
+    FIL file;
+    UINT written;
+    const uint8_t damaged = 0;
+    assert(f_open(&file, "EXPCAL1.BIN", FA_WRITE) == FR_OK);
+    assert(f_lseek(&file, 10) == FR_OK);
+    assert(f_write(&file, &damaged, 1, &written) == FR_OK && written == 1);
+    assert(f_close(&file) == FR_OK);
+    mc_storage_load_calibration(loaded);
+    assert(loaded[0].heel == 550 && loaded[0].toe == 3150 && !loaded[1].heel);
+    wanted[0] = (McExpressionCalibration){0};
+    assert(mc_storage_save_calibration(wanted));
+    mc_storage_load_calibration(loaded);
+    assert(!loaded[0].heel && !loaded[0].toe && loaded[1].heel == 3890 && loaded[1].toe == 640);
+}
+
 int main(void) {
     assert(!mc_storage_mount());
     assert(mc_disk_blocks() == 128);
@@ -49,6 +85,9 @@ int main(void) {
     assert(mc_storage_mount());
     mc_storage_init_pages();
     assert(mc_storage_recall_page() == 0);
+    test_calibration();
+    mc_storage_init_pages();
+    assert(mc_storage_recall_page() == 0 && mc_storage_page_exists(NULL, 8));
 
     unsigned length = MC_TRACK_ROWS;
     assert(mc_storage_load_track(NULL, 2, track, &length));

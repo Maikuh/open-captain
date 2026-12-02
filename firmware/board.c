@@ -20,7 +20,7 @@ static uint32_t radio_at;
 static uint8_t radio_id, radio_db;
 #endif
 static const uint8_t footswitch[] = {1, 25, 24, 23, 20, 9, 10, 11, 18, 19};
-static const uint8_t expression_pins[] = {27, 28};
+static const uint8_t expression_pins[MC_EXPRESSION_INPUTS] = {27, 28};
 static uint8_t tx_data[512];
 static unsigned tx_read, tx_write;
 static unsigned pixel_sm;
@@ -29,8 +29,8 @@ static uint32_t last_analog, last_battery, encoder_changed;
 static unsigned encoder_state;
 static int encoder_accumulator;
 static bool encoder_raw, encoder_stable;
-static unsigned expression_filtered[2], expression_previous[2];
-static bool expression_initialized[2], expression_moved[2];
+static McExpressionCalibration expression_calibration[MC_EXPRESSION_INPUTS];
+static McExpressionFilter expression_filter[MC_EXPRESSION_INPUTS];
 
 static void output(unsigned pin, bool level) {
     gpio_init(pin);
@@ -52,8 +52,6 @@ void mc_board_init(void) {
     input(ENCODER_PUSH);
     input(ENCODER_A);
     input(ENCODER_B);
-    encoder_state = encoder_position();
-    encoder_raw = encoder_stable = !gpio_get(ENCODER_PUSH);
     output(MIDI_ROUTE, true);
     output(RADIO_MODE, true);
     output(CHARGER_ENABLE, false);
@@ -64,7 +62,7 @@ void mc_board_init(void) {
     adc_init();
     adc_gpio_init(SUPPLY_ADC);
     adc_gpio_init(BATTERY_ADC);
-    for (unsigned i = 0; i < 2; ++i) adc_gpio_init(expression_pins[i]);
+    for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) adc_gpio_init(expression_pins[i]);
 
     pixel_sm = pio_claim_unused_sm(pio0, true);
     const unsigned offset = pio_add_program(pio0, &captain_pixels_program);
@@ -86,6 +84,21 @@ uint16_t mc_board_keys(void) {
         if (!gpio_get(footswitch[i])) keys |= (uint16_t)(1u << i);
     }
     return keys;
+}
+
+bool mc_board_encoder_pressed(void) { return !gpio_get(ENCODER_PUSH); }
+
+uint16_t mc_board_expression_raw(unsigned input) {
+    adc_select_input(expression_pins[input] - 26u);
+    return adc_read();
+}
+
+void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]) {
+    encoder_state = encoder_position();
+    encoder_accumulator = 0;
+    encoder_raw = encoder_stable = mc_board_encoder_pressed();
+    memcpy(expression_calibration, calibration, sizeof(expression_calibration));
+    memset(expression_filter, 0, sizeof(expression_filter));
 }
 
 void mc_board_midi(const uint8_t *data, unsigned length) {
@@ -164,7 +177,7 @@ static void poll_encoder(McController *mc, uint32_t now) {
     encoder_state = position;
     const int step = encoder_accumulator / 4;
     encoder_accumulator %= 4;
-    const bool raw = !gpio_get(ENCODER_PUSH);
+    const bool raw = mc_board_encoder_pressed();
     if (raw != encoder_raw) {
         encoder_raw = raw;
         encoder_changed = now;
@@ -174,24 +187,12 @@ static void poll_encoder(McController *mc, uint32_t now) {
 }
 
 static void poll_expression(McController *mc) {
-    for (unsigned i = 0; i < 2; ++i) {
-        adc_select_input(expression_pins[i] - 26u);
-        const unsigned raw = adc_read();
-        const bool first = !expression_initialized[i];
-        expression_initialized[i] = true;
-        if (first) expression_filtered[i] = raw * 8u;
-        else expression_filtered[i] = (expression_filtered[i] * 7u + raw * 8u) / 8u;
-        const unsigned filtered = expression_filtered[i] / 8u;
-        const unsigned old = expression_previous[i];
-        if (first || (filtered > old ? filtered - old : old - filtered) >= 28) {
-            expression_previous[i] = filtered;
-            if (!first) expression_moved[i] = true;
+    for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
+        unsigned value;
+        if (mc_expression_sample(&expression_filter[i], expression_calibration[i],
+                                 mc_board_expression_raw(i), &value)) {
+            mc_controller_expression(mc, i, value);
         }
-        if (!expression_moved[i]) continue;
-        const unsigned settled = expression_previous[i];
-        const unsigned value = settled <= 32 ? 0 : settled >= 4063 ? 127
-                             : (settled * 127u + 2047u) / 4095u;
-        mc_controller_expression(mc, i, value);
     }
 }
 

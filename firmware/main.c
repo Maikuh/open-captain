@@ -1,10 +1,8 @@
 #include "hardware.h"
 
-#include "hardware/gpio.h"
 #include "pico/bootrom.h"
 #include "pico/stdlib.h"
 
-enum { KEY_1 = 1u << 0, KEY_E = 1u << 9 };
 static McController controller;
 
 static void send(void *context, McPort port, const uint8_t *data, unsigned length) {
@@ -13,12 +11,16 @@ static void send(void *context, McPort port, const uint8_t *data, unsigned lengt
     else if (port == (controller.view.page->wireless ? MC_RADIO : MC_DIN)) mc_board_midi(data, length);
 }
 
+static bool calibration_requested(uint16_t keys, bool encoder_pressed) {
+    return keys == MC_KEY_2 && encoder_pressed;
+}
+
 #if !CAPTAIN_RAM_TRIAL
 static void setup(bool configured, uint16_t boot_keys) {
-    if (!configured && (boot_keys & KEY_E)) {
+    if (!configured && (boot_keys & MC_KEY_E)) {
         mc_display_setup("Initialize drive", "Hold 1 and E to confirm");
         const uint32_t start = to_ms_since_boot(get_absolute_time());
-        while ((mc_board_keys() & (KEY_1 | KEY_E)) == (KEY_1 | KEY_E)) {
+        while ((mc_board_keys() & (MC_KEY_1 | MC_KEY_E)) == (MC_KEY_1 | MC_KEY_E)) {
             mc_display_poll();
             if (to_ms_since_boot(get_absolute_time()) - start >= 2000) {
                 configured = mc_storage_format();
@@ -41,7 +43,7 @@ static void setup(bool configured, uint16_t boot_keys) {
 }
 
 #else
-static void ram_setup(void) {
+static bool ram_setup(void) {
     if (!mc_storage_format()) {
         mc_display_setup("Setup failed", "Power cycle to return to stock");
         for (;;) mc_display_poll();
@@ -49,25 +51,31 @@ static void ram_setup(void) {
     mc_storage_unmount();
     mc_display_setup("RAM trial", "Eject drive, then hold E to play");
     mc_usb_init(true);
-    bool released = false, timer_set = false;
+    typedef enum { WAIT, PLAY, CALIBRATE } RamAction;
+    RamAction requested = WAIT;
+    bool released = false;
     uint32_t pressed_since = 0;
     for (;;) {
         mc_usb_poll(NULL);
         mc_display_poll();
-        if (!(mc_board_keys() & KEY_E)) {
+        const uint16_t keys = mc_board_keys();
+        const RamAction action = keys & MC_KEY_E ? PLAY :
+            calibration_requested(keys, mc_board_encoder_pressed()) ? CALIBRATE : WAIT;
+        if (action == WAIT) {
             released = true;
-            timer_set = false;
+            requested = WAIT;
         } else if (released) {
             const uint32_t now = to_ms_since_boot(get_absolute_time());
-            if (!timer_set) {
+            if (action != requested) {
                 pressed_since = now;
-                timer_set = true;
+                requested = action;
             } else if (now - pressed_since >= 700u && mc_disk_sync()) break;
         }
     }
     mc_usb_stop();
     mc_display_setup("SuperMode", "Loading RAM preset");
     sleep_ms(100);
+    return requested == CALIBRATE;
 }
 #endif
 
@@ -75,16 +83,22 @@ int main(void) {
     mc_board_init();
     sleep_ms(30);
     const uint16_t boot_keys = mc_board_keys();
-    if ((boot_keys & KEY_1) && !gpio_get(0)) reset_usb_boot(0, 0);
+    const bool boot_encoder = mc_board_encoder_pressed();
+    if ((boot_keys & MC_KEY_1) && boot_encoder) reset_usb_boot(0, 0);
     mc_display_init();
 
 #if CAPTAIN_RAM_TRIAL
-    ram_setup();
+    const bool calibrate = ram_setup();
     const bool configured = mc_storage_mount();
 #else
     const bool configured = mc_storage_mount();
-    if (boot_keys & KEY_1) setup(configured, boot_keys);
+    if (boot_keys & MC_KEY_1) setup(configured, boot_keys);
+    const bool calibrate = calibration_requested(boot_keys, boot_encoder);
 #endif
+    McExpressionCalibration calibration[MC_EXPRESSION_INPUTS];
+    mc_storage_load_calibration(calibration);
+    if (calibrate) mc_calibration_run(calibration, configured);
+    mc_board_prepare_play(calibration);
     mc_storage_init_pages();
     const unsigned page = mc_storage_recall_page();
     const McPlatform platform = {

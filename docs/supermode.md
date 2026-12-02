@@ -39,6 +39,16 @@ exp2_min = [0]
 exp2_max = [127]
 ```
 
+### Calibrate an expression pedal
+
+1. Plug the pedal into **EXP 1** or **EXP 2**. From a full power-off, hold **footswitch 2** and **press the rotary encoder knob down** while powering on. Release both when **Expression setup** appears. In the RAM trial, eject `OPENCP` and hold the same controls for about one second to enter calibration.
+2. Press **1** for EXP 1 or **2** for EXP 2. Set the pedal fully heel-down, hold it still, and press **A**. Set it fully toe-down and press **A** again. If the screen asks you to hold still or shows **Range too small**, settle the pedal or move farther before capturing again.
+3. When you see **Saved**, press **A** to calibrate the other input or **E** to play. To cancel a capture, press **E** before saving. To restore the default range, select an already calibrated input, press **B** on the heel screen, then press **A** to confirm.
+
+Calibration applies to the physical input across all presets. Heel reads 0% and toe reads 100% regardless of pedal polarity. Each preset maps that travel through its own CC range. An uncalibrated input uses the default range.
+
+The installed firmware needs an initialized `OPENCP` drive to save calibration across power cycles. Include both `EXPCAL0.BIN` and `EXPCAL1.BIN`, when present, in your setup-drive backup. The RAM trial retains captures for the current session.
+
 ## Tap tempo
 
 Add `ledmode = [tap]` to a tap switch section. The first tap starts timing. The second shows BPM and starts the LED pulse when the taps are 120 ms to 3 seconds apart. A tap assigned to short release is counted on short release, so a long hold for a separate action such as tuner does not count as a tap.

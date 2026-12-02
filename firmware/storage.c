@@ -63,6 +63,93 @@ bool mc_storage_format(void) {
     return valid;
 }
 
+/* Keep an older copy while writing the next calibration record. */
+enum { CAL_RECORD_BYTES = 20, CAL_SEQUENCE = 4, CAL_ENDPOINTS = 8, CAL_CHECKSUM = 16 };
+static const char *const calibration_path[] = {"EXPCAL0.BIN", "EXPCAL1.BIN"};
+static const uint8_t calibration_magic[] = {'E', 'X', 'P', 1};
+
+static uint32_t read_le(const uint8_t *bytes, unsigned count) {
+    uint32_t value = 0;
+    for (unsigned i = 0; i < count; ++i) value |= (uint32_t)bytes[i] << (i * 8u);
+    return value;
+}
+
+static void write_le(uint8_t *bytes, unsigned count, uint32_t value) {
+    for (unsigned i = 0; i < count; ++i) bytes[i] = (uint8_t)(value >> (i * 8u));
+}
+
+static uint32_t calibration_crc(const uint8_t *data) {
+    uint32_t crc = UINT32_MAX;
+    for (unsigned i = 0; i < CAL_CHECKSUM; ++i) {
+        crc ^= data[i];
+        for (unsigned bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ (crc & 1u ? 0xedb88320u : 0u);
+    }
+    return ~crc;
+}
+
+static McExpressionCalibration calibration_at(const uint8_t *record, unsigned input) {
+    const uint8_t *endpoint = record + CAL_ENDPOINTS + input * 4u;
+    return (McExpressionCalibration){(uint16_t)read_le(endpoint, 2), (uint16_t)read_le(endpoint + 2, 2)};
+}
+
+static bool valid_calibration(McExpressionCalibration calibration) {
+    return (!calibration.heel && !calibration.toe) || mc_expression_calibrated(calibration);
+}
+
+static bool read_calibration(unsigned slot, uint8_t *record) {
+    FIL file;
+    UINT size = 0;
+    if (f_open(&file, calibration_path[slot], FA_READ) != FR_OK) return false;
+    const FRESULT result = f_read(&file, record, CAL_RECORD_BYTES + 1u, &size);
+    if (f_close(&file) != FR_OK || result != FR_OK || size != CAL_RECORD_BYTES) return false;
+    if (memcmp(record, calibration_magic, sizeof(calibration_magic)) ||
+        read_le(record + CAL_CHECKSUM, 4) != calibration_crc(record)) return false;
+    for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
+        if (!valid_calibration(calibration_at(record, i))) return false;
+    }
+    return true;
+}
+
+static int latest_calibration(uint8_t (*records)[CAL_RECORD_BYTES + 1u]) {
+    if (!valid) return -1;
+    const bool first = read_calibration(0, records[0]);
+    const bool second = read_calibration(1, records[1]);
+    if (!first) return second ? 1 : -1;
+    if (!second) return 0;
+    const uint32_t first_sequence = read_le(records[0] + CAL_SEQUENCE, 4);
+    const uint32_t second_sequence = read_le(records[1] + CAL_SEQUENCE, 4);
+    const uint32_t age = second_sequence - first_sequence;
+    return age && age < UINT32_C(0x80000000) ? 1 : 0;
+}
+
+void mc_storage_load_calibration(McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]) {
+    uint8_t records[2][CAL_RECORD_BYTES + 1u];
+    const int latest = latest_calibration(records);
+    for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
+        calibration[i] = latest < 0 ? (McExpressionCalibration){0} : calibration_at(records[latest], i);
+    }
+}
+
+bool mc_storage_save_calibration(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]) {
+    if (!valid) return false;
+    uint8_t record[CAL_RECORD_BYTES];
+    memcpy(record, calibration_magic, sizeof(calibration_magic));
+    for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
+        if (!valid_calibration(calibration[i])) return false;
+        uint8_t *endpoint = record + CAL_ENDPOINTS + i * 4u;
+        write_le(endpoint, 2, calibration[i].heel);
+        write_le(endpoint + 2, 2, calibration[i].toe);
+    }
+    uint8_t records[2][CAL_RECORD_BYTES + 1u];
+    const int latest = latest_calibration(records);
+    if (latest >= 0 && !memcmp(record + CAL_ENDPOINTS, records[latest] + CAL_ENDPOINTS,
+                              CAL_CHECKSUM - CAL_ENDPOINTS)) return mc_disk_sync();
+    const uint32_t sequence = latest < 0 ? 0 : read_le(records[latest] + CAL_SEQUENCE, 4) + 1u;
+    write_le(record + CAL_SEQUENCE, 4, sequence);
+    write_le(record + CAL_CHECKSUM, 4, calibration_crc(record));
+    return write_file(calibration_path[latest == 0 ? 1 : 0], record, sizeof(record)) && mc_disk_sync();
+}
+
 static int numbered_file(const char *name, const char *prefix, unsigned limit) {
     const size_t size = strlen(prefix);
     if (strncasecmp(name, prefix, size) || name[size] < '0' || name[size] > '9') return -1;

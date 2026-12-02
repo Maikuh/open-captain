@@ -243,6 +243,15 @@ void mc_display_setup(const char *title, const char *detail) {
     line(&requested, 140, 1, palette->secondary, detail);
 }
 
+void mc_display_calibration(const char *title, const char *prompt, const char *controls) {
+    memset(&requested, 0, sizeof(requested));
+    const Palette *palette = &palettes[MC_THEME_CLASSIC];
+    fitted_line(&requested, 30, 3, palette->accent, "Expression setup");
+    fitted_line(&requested, 91, 4, palette->text, title);
+    fitted_line(&requested, 140, 2, palette->secondary, prompt);
+    fitted_line(&requested, 180, 2, palette->accent, controls);
+}
+
 static void pixel(unsigned x, unsigned row, uint16_t color) {
     const unsigned panel_x = WIDTH - 1u - x;
     const unsigned offset = (row * WIDTH + panel_x) * 2u;
