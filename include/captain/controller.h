@@ -35,7 +35,7 @@ unsigned mc_setting_value(McSettings settings, McSetting setting);
 typedef struct {
     const McPage *page;
     unsigned page_index, program, bank;
-    unsigned track, bpm, battery_mv;
+    unsigned track, bpm, battery_mv, supply_mv;
     McTrackState track_state;
     uint32_t leds[MC_KEYS][3];
     char action[32], remote_name[32], tuner[12];
@@ -120,6 +120,6 @@ void mc_controller_expression(McController *mc, unsigned index, unsigned value);
 void mc_controller_expression_lost(McController *mc, unsigned index);
 void mc_controller_encoder(McController *mc, int delta, bool pressed);
 void mc_controller_close_calibration(McController *mc, uint16_t keys, bool encoder_pressed);
-void mc_controller_battery(McController *mc, unsigned millivolts, bool charging);
+void mc_controller_power(McController *mc, unsigned supply_mv, unsigned battery_mv, bool charging);
 
 #endif

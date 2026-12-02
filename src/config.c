@@ -365,7 +365,7 @@ static Field global_settings(McPage *page, const char *key, char *value) {
         {"ledselectlowlight", offsetof(McPage, dim_selection), 0},
         {"wireless_2.4g", offsetof(McPage, wireless), 0},
         PAGE_FIELD(battery_charge, 0), PAGE_FIELD(kemper_player, 0),
-        PAGE_FIELD(display_battery, 0), PAGE_FIELD(display_expression, 0)
+        PAGE_FIELD(display_battery, 0), PAGE_FIELD(display_expression, 0), PAGE_FIELD(debug_power, 0)
     };
     unsigned n;
     if (!strncmp(key, "pc_group_", 9) && number(key + 9, 9, &n))

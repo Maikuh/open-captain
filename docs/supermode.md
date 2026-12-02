@@ -105,9 +105,12 @@ display_theme = [classic]
 display_mode = [auto]
 display_expression = [on]
 display_battery = [off]
+debug_power = [off]
 ```
 
 Choose `[amber]` for gold accents or `[classic]` for blue-green accents. The center readout uses the action or program automatically. Set `display_mode = [action]` or `[program]` to choose explicitly.
+
+Set `display_battery = [on]` for a battery icon in the lower left. For charging diagnostics, enable `debug_power` to show the GP26 supply-sense and GP29 battery-sense estimates. These settings are independent.
 
 The expression meter appears after a detected pedal moves and follows its position from 0–100%. When the displayed input is detected as unplugged, the meter returns to the other pedal if it has a position, or disappears. Inputs detected as open are excluded from expression MIDI. Set `display_expression = [off]` to hide the meter while retaining expression MIDI output. The assignments below send expression through CC11 and volume through CC7, both on channel 1. The min and max define the outgoing CC range. Swapping them reverses the CC without reversing the position meter.
 

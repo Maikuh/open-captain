@@ -924,9 +924,13 @@ void mc_controller_encoder(McController *mc, int delta, bool pressed) {
     }
 }
 
-void mc_controller_battery(McController *mc, unsigned millivolts, bool charging) {
+void mc_controller_power(McController *mc, unsigned supply_mv, unsigned battery_mv, bool charging) {
+    const McPage *page = mc->view.page;
+    const bool battery_changed = mc->view.battery_mv != battery_mv;
     if (mc->view.charging != charging ||
-        (mc->view.page->display_battery && mc->view.battery_mv != millivolts)) mc->dirty = true;
-    mc->view.battery_mv = millivolts;
+        ((charging || page->display_battery) && battery_changed) ||
+        (page->debug_power && (battery_changed || mc->view.supply_mv != supply_mv))) mc->dirty = true;
+    mc->view.supply_mv = supply_mv;
+    mc->view.battery_mv = battery_mv;
     mc->view.charging = charging;
 }

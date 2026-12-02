@@ -278,13 +278,15 @@ static void test_display_settings(void) {
     static McPage page;
     assert(load_text(&page, "[GlobalSetup]\npage_name=[Scene]\n"));
     assert(page.display_mode == MC_DISPLAY_AUTO && page.display_theme == MC_THEME_CLASSIC &&
-           !page.display_battery && page.display_expression);
+           !page.display_battery && page.display_expression && !page.debug_power);
     assert(load_text(&page, "[GlobalSetup]\ndisplay_mode=[Action]\ndisplay_theme=[Amber]\n"
                             "display_battery=[on]\ndisplay_expression=[off]\n"));
     assert(page.display_mode == MC_DISPLAY_ACTION && page.display_theme == MC_THEME_AMBER &&
            page.display_battery && !page.display_expression);
     assert(load_text(&page, "[GlobalSetup]\ndisplay_mode=[program]\n"));
     assert(page.display_mode == MC_DISPLAY_PROGRAM);
+    assert(load_text(&page, "[GlobalSetup]\ndisplay_battery=[off]\ndebug_power=[on]\n"));
+    assert(!page.display_battery && page.debug_power);
     const char *invalid = "[GlobalSetup]\ndisplay_mode=[label]\ndisplay_theme=[blue]\n";
     McParseReport report;
     assert(!mc_page_parse(&page, string_byte, &invalid, &report) && report.errors == 2);
@@ -1037,8 +1039,35 @@ static void test_charge_control(void) {
     assert(mc_charge_update(&charge, true, 5000, 1900));
 }
 
+static void test_power_display_updates(void) {
+    static McPage page;
+    mc_page_defaults(&page);
+    controller.view = (McView){.page = &page};
+    controller.dirty = false;
+    mc_controller_power(&controller, 0, 2400, false);
+    assert(!controller.dirty && controller.view.battery_mv == 2400);
+
+    mc_controller_power(&controller, 5000, 2400, true);
+    assert(controller.dirty && controller.view.charging);
+    controller.dirty = false;
+    mc_controller_power(&controller, 5000, 2500, true);
+    assert(controller.dirty && controller.view.charging);
+    controller.dirty = false;
+    mc_controller_power(&controller, 5000, 2500, false);
+    assert(controller.dirty && !controller.view.charging);
+
+    page.debug_power = true;
+    controller.dirty = false;
+    mc_controller_power(&controller, 4900, 2500, false);
+    assert(controller.dirty && controller.view.supply_mv == 4900);
+    controller.dirty = false;
+    mc_controller_power(&controller, 4900, 2500, false);
+    assert(!controller.dirty);
+}
+
 int main(void) {
     test_charge_control();
+    test_power_display_updates();
     test_gestures();
     test_remote_and_page();
     test_values_and_track();

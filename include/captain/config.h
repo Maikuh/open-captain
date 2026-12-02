@@ -51,7 +51,7 @@ typedef struct {
     uint8_t group_size, pc_bank_select, bank_offset, display_group;
     uint8_t wireless_id, wireless_db;
     bool through, external, dim_selection, wireless, battery_charge, kemper_player;
-    bool display_battery, display_expression, encoder_press_midi;
+    bool display_battery, display_expression, debug_power, encoder_press_midi;
     McDisplayMode display_mode;
     McDisplayTheme display_theme;
     McPageLoadCc page_load_cc;

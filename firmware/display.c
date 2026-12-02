@@ -11,7 +11,7 @@
 
 enum { WIDTH = 240, HEIGHT = 240, ROW_OFFSET = 80, ROWS = 4 };
 enum { EXP_LEFT = 16, EXP_WIDTH = 208, EXP_TOP = 210, EXP_HEIGHT = 8 };
-enum { BAT_LEFT = 16, BAT_TOP = 3, BAT_WIDTH = 12, BAT_HEIGHT = 8, BAT_SCALE = 2 };
+enum { BAT_LEFT = 16, BAT_TOP = 220, BAT_WIDTH = 12, BAT_HEIGHT = 8, BAT_SCALE = 2 };
 enum { BAT_FILL_LEFT = BAT_LEFT + 3, BAT_FILL_WIDTH = 14 };
 enum { BAT_EMPTY_MV = 2000, BAT_FULL_MV = 3000 };
 enum { TFT_PWM = 8, TFT_DC = 12, TFT_CS = 13, TFT_CLK = 14, TFT_MOSI = 15 };
@@ -256,7 +256,8 @@ void mc_display_view(const McView *view) {
         line(&frame, 185, 2, palette->text, data);
     } else {
         frame.held_keys = view->held_keys;
-        frame.battery_icon = view->charging || (page->display_battery && view->battery_mv);
+        const bool battery_in_range = view->battery_mv >= 1900u && view->battery_mv <= 3500u;
+        frame.battery_icon = view->charging || (page->display_battery && battery_in_range);
         frame.charging = view->charging;
         if (frame.battery_icon && view->battery_mv > BAT_EMPTY_MV) {
             const unsigned span = BAT_FULL_MV - BAT_EMPTY_MV;
@@ -320,15 +321,17 @@ void mc_display_view(const McView *view) {
             line(&frame, 194, 2, palette->secondary, data);
         }
         const unsigned footer_y = frame.expression_bar ? 227 : 217;
-        const unsigned footer_scale = frame.expression_bar ? 1 : 2;
+        const unsigned footer_scale = frame.expression_bar || frame.battery_icon ? 1 : 2;
         if (view->page_error) {
             line(&frame, footer_y, footer_scale, palette->warning, "Check setup files");
         } else if (view->setup_missing) {
             line(&frame, footer_y, 1, palette->warning, "Setup drive unavailable");
-        } else if (page->display_battery && view->battery_mv) {
-            snprintf(data, sizeof(data), "BAT %u.%u V EST", view->battery_mv / 1000u,
-                     view->battery_mv / 100u % 10u);
-            line(&frame, footer_y, footer_scale, palette->secondary, data);
+        } else if (page->debug_power) {
+            const unsigned supply = (view->supply_mv + 50u) / 100u;
+            const unsigned battery = (view->battery_mv + 50u) / 100u;
+            snprintf(data, sizeof(data), "GP26 %u.%uV  GP29 %u.%uV", supply / 10u, supply % 10u,
+                     battery / 10u, battery % 10u);
+            line(&frame, 225, 1, palette->secondary, data);
         }
     }
     requested = frame;

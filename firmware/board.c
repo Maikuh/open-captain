@@ -204,18 +204,18 @@ static void poll_power(McController *mc, uint32_t now) {
     if (!requested && charge.enabled) {
         gpio_put(CHARGER_ENABLE, false);
         charge.enabled = false;
-        mc_controller_battery(mc, mc->view.battery_mv, false);
+        mc_controller_power(mc, mc->view.supply_mv, mc->view.battery_mv, false);
     }
 #endif
     if (now - last_battery < POWER_POLL_MS) return;
     last_battery = now;
     const uint16_t battery = read_voltage(BATTERY_ADC);
+    const uint16_t supply = CAPTAIN_ENABLE_CHARGE || mc->view.page->debug_power ? read_voltage(SUPPLY_ADC) : 0;
 #if CAPTAIN_ENABLE_CHARGE
-    charging = mc_charge_update(&charge, requested, read_voltage(SUPPLY_ADC), battery);
+    charging = mc_charge_update(&charge, requested, supply, battery);
     gpio_put(CHARGER_ENABLE, charging);
 #endif
-    const unsigned displayed = battery >= 1900 && battery <= 3500 ? (battery + 25u) / 50u * 50u : 0;
-    mc_controller_battery(mc, displayed, charging);
+    mc_controller_power(mc, supply, battery, charging);
 }
 
 static void poll_encoder(McController *mc, uint32_t now) {
