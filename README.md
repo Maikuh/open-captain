@@ -34,6 +34,14 @@ ctest --test-dir build-host --output-on-failure
 ./build-host/captain_check examples/supersetup/page0.txt
 ```
 
+### Bench packages
+
+**Open Captain bench build** runs on pushes and pull requests to `main` and can also be started from the **Actions** tab. It runs the C and editor tests, checks example presets, and verifies the RP2040 UF2 block headers and addresses. The persistent image must end before the setup volume, and the RAM trial must fit in SRAM.
+
+Download and extract `open-captain-bench.zip` from a successful run's **Artifacts** section. It contains both UF2s in `firmware/`, their SHA-256 checksums in `SHA256SUMS.txt`, the offline editor at `editor/index.html`, example presets, and the [recovery guide](docs/recovery.md). In a public repository, configure the assigned `CAPTAIN_USB_VID` and `CAPTAIN_USB_PID` as GitHub Actions repository variables, each as `0x` followed by four hex digits. Public runs without the pair still build and verify both UF2s and upload `open-captain-editor.zip` with the editor and guides. Private repositories can use the default test pair for their bench artifacts.
+
+To reproduce the packages locally, install Node.js and Python 3 alongside the build tools above and run `PICO_SDK_PATH="$PWD/pico-sdk" bash scripts/build-bench.sh`. The script writes both ZIPs under `build-bench/`. With the default USB IDs, use the firmware for private bench testing.
+
 ## Firmware updates
 
 While stock FW5 is installed, use PaintAudio's HTML updater to enter `RPI-RP2`. Once Open Captain is installed, power off, hold **footswitch 1 + encoder push**, and power on with both held. See the [BOOTSEL and rollback steps](docs/recovery.md#enter-bootsel-from-open-captain).
