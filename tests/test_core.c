@@ -489,8 +489,9 @@ static bool tempo_page(void *context, unsigned page, McPage *target) {
 static bool remote_tempo_page(void *context, unsigned page, McPage *target) {
     (void)context;
     return page == 0 && load_text(target,
-        "[GlobalSetup]\nexternalmidicontrol=[on]\nexternalmidicontrolch=[16]\n"
-        "[keyE]\nledmode=[tap]\nshort_up1=[1][CC][80][127]\n");
+        "[GlobalSetup]\nexternalmidicontrol=[on]\nexternalmidicontrolch=[16]\nledbright=[100]\n"
+        "[keyE]\nledmode=[tap]\nledcolor0=[0x804020]\nledcolor1=[0x804020]\n"
+        "short_up1=[1][CC][80][127]\n");
 }
 
 static void test_remote_tempo(void) {
@@ -508,6 +509,12 @@ static void test_remote_tempo(void) {
     poll(0, 1510);
     assert(fixture.view.bpm == 120 && fixture.midi_count == 2);
     assert(!memcmp(fixture.midi[1], "\xb0\x50\x7f", 3));
+    poll(0, 1599);
+    assert(fixture.view.leds[9][0] == 0x804020);
+    poll(0, 1600);
+    assert(fixture.view.leds[9][0] == 0x0f0703);
+    poll(0, 2000);
+    assert(fixture.view.leds[9][0] == 0x804020 && fixture.midi_count == 2);
 }
 
 static void test_expression_calibration(void) {
@@ -713,6 +720,29 @@ static void test_clock_timing(void) {
     mc_clock_receive(&clock, 0xfa);
     mc_clock_receive(&clock, 0xf8);
     assert(mc_clock_beat_lit(&clock));
+    const uint32_t beat = clock.now_us;
+    mc_clock_poll(&clock, beat + 80000u);
+    assert(mc_clock_beat_lit(&clock));
+    mc_clock_poll(&clock, beat + 80001u);
+    assert(!mc_clock_beat_lit(&clock));
+}
+
+static void test_clock_pulse_width(void) {
+    assert(mc_tempo_pulse_us(0) == 0);
+    assert(mc_tempo_pulse_us(3000000) == 100000);
+    assert(mc_tempo_pulse_us(500000) == 100000);
+    assert(mc_tempo_pulse_us(250000) == 50000);
+    assert(mc_tempo_pulse_us(120000) == 25000);
+
+    McClock clock = {.mode = MC_CLOCK_SEND_DIN, .local_beat_us = 250000};
+    mc_clock_poll(&clock, 0);
+    mc_clock_poll(&clock, 49999);
+    assert(mc_clock_beat_lit(&clock));
+    mc_clock_poll(&clock, 50000);
+    assert(!mc_clock_beat_lit(&clock));
+    clock.local_beat_us = 500000;
+    mc_clock_poll(&clock, 70000);
+    assert(!mc_clock_beat_lit(&clock));
 }
 
 typedef struct {
@@ -830,6 +860,7 @@ int main(void) {
     test_remote_tempo();
     test_midi_routes();
     test_clock_timing();
+    test_clock_pulse_width();
     test_global_clock();
     puts("Controller checks passed");
     return 0;

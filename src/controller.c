@@ -550,8 +550,12 @@ static void display(McController *mc) {
         if (key->light_mode == MC_TAP && mc->view.bpm) {
             if (mc->clock.mode != MC_CLOCK_OFF) {
                 if (!mc_clock_beat_lit(&mc->clock)) light /= 8u;
-            } else if (state->tap_at && (mc->now - state->tap_at) % (60000u / mc->view.bpm) >= 65) {
-                light /= 8u;
+            } else if (state->tap_at) {
+                const uint32_t beat_ms = mc->clock.local_beat_us / 1000u;
+                if (beat_ms) {
+                    const uint32_t phase_us = ((mc->now - state->tap_at) % beat_ms) * 1000u;
+                    if (phase_us >= mc_tempo_pulse_us(mc->clock.local_beat_us)) light /= 8u;
+                }
             }
         }
         if (mc->view.page->kemper_player && mc->kemper.effect_known) {

@@ -10,10 +10,10 @@ typedef enum {
 
 typedef struct {
     McClockMode mode;
-    uint32_t now_us, local_beat_us, beat_at_us;
+    uint32_t now_us, local_beat_us, beat_at_us, pulse_us;
     uint32_t next_tick_us, last_input_us, sample_start_us, input_period_us;
     uint8_t fraction, phase, samples;
-    bool sending, input_seen, beat_seen;
+    bool sending, input_seen;
 } McClock;
 
 unsigned mc_clock_outputs(McClockMode mode);
@@ -24,5 +24,6 @@ void mc_clock_receive(McClock *clock, uint8_t status);
 bool mc_clock_poll(McClock *clock, uint32_t now_us);
 unsigned mc_clock_bpm(const McClock *clock);
 bool mc_clock_beat_lit(const McClock *clock);
+uint32_t mc_tempo_pulse_us(uint32_t beat_us);
 
 #endif

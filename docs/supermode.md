@@ -105,6 +105,8 @@ The installed firmware needs an initialized `OPENCP` drive to save calibration a
 
 Add `ledmode = [tap]` to a tap switch section. The first tap starts timing. The second shows BPM and starts the LED pulse when the taps are 120 ms to 3 seconds apart. A tap assigned to short release is counted on short release, so a long hold for a separate action such as tuner does not count as a tap.
 
+The tap ring stays dim between beats and pulses at the page's configured brightness on the beat. The bright part lasts one fifth of the beat, with a minimum of 25 ms and a maximum of 100 ms. This timing applies to local tap tempo and MIDI Clock Send and Follow modes.
+
 ```text
 [keyE]
 ledmode = [tap]

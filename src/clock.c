@@ -24,15 +24,31 @@ void mc_clock_set_mode(McClock *clock, McClockMode mode) {
 }
 
 void mc_clock_input_lost(McClock *clock) {
-    clock->input_seen = clock->beat_seen = false;
+    clock->input_seen = false;
+    clock->pulse_us = 0;
     clock->input_period_us = 0;
     clock->phase = clock->samples = 0;
+}
+
+static uint32_t local_beat(const McClock *clock) {
+    return clock->local_beat_us ? clock->local_beat_us : DEFAULT_BEAT_US;
+}
+
+static uint32_t beat_period(const McClock *clock) {
+    return mc_clock_outputs(clock->mode) ? local_beat(clock) : clock->input_period_us * TICKS_PER_BEAT;
+}
+
+uint32_t mc_tempo_pulse_us(uint32_t beat_us) {
+    const uint32_t duration = beat_us / 5u;
+    if (!beat_us) return 0;
+    if (duration < 25000u) return 25000u;
+    return duration > 100000u ? 100000u : duration;
 }
 
 static void beat_tick(McClock *clock) {
     if (!clock->phase) {
         clock->beat_at_us = clock->now_us;
-        clock->beat_seen = true;
+        clock->pulse_us = mc_tempo_pulse_us(beat_period(clock));
     }
     clock->phase = (uint8_t)((clock->phase + 1u) % TICKS_PER_BEAT);
 }
@@ -63,10 +79,6 @@ void mc_clock_receive(McClock *clock, uint8_t status) {
     beat_tick(clock);
 }
 
-static uint32_t local_beat(const McClock *clock) {
-    return clock->local_beat_us ? clock->local_beat_us : DEFAULT_BEAT_US;
-}
-
 bool mc_clock_poll(McClock *clock, uint32_t now_us) {
     clock->now_us = now_us;
     if (clock->input_seen && now_us - clock->last_input_us >= INPUT_TIMEOUT_US)
@@ -91,11 +103,10 @@ bool mc_clock_poll(McClock *clock, uint32_t now_us) {
 }
 
 unsigned mc_clock_bpm(const McClock *clock) {
-    const uint32_t beat = mc_clock_outputs(clock->mode) ? local_beat(clock) :
-                          clock->input_period_us * TICKS_PER_BEAT;
+    const uint32_t beat = beat_period(clock);
     return beat ? (60000000u + beat / 2u) / beat : 0;
 }
 
 bool mc_clock_beat_lit(const McClock *clock) {
-    return clock->beat_seen && clock->now_us - clock->beat_at_us < 65000u;
+    return clock->now_us - clock->beat_at_us < clock->pulse_us;
 }
