@@ -13,6 +13,7 @@
 enum { MIDI_TX = 16, MIDI_RX = 17, PIXELS = 7, ENCODER_PUSH = 0, ENCODER_A = 2, ENCODER_B = 3 };
 enum { MIDI_ROUTE = 4, RADIO_MODE = 5, CHARGER_ENABLE = 6, SUPPLY_ADC = 26, BATTERY_ADC = 29 };
 enum { MIDI_BAUD = 31250, RADIO_CONFIG_BAUD = 9600 };
+enum { ENCODER_EDGES_PER_DETENT = 2 };
 #if CAPTAIN_ENABLE_RADIO
 typedef enum { WIRED, RADIO_SETTLE, RADIO_SEND, RADIO_RESTART, RADIO_READY } RadioState;
 static RadioState radio;
@@ -171,8 +172,8 @@ static void poll_encoder(McController *mc, uint32_t now) {
     if ((encoder_state ^ position) == 3) encoder_accumulator = 0;
     else encoder_accumulator += transition[encoder_state * 4u + position];
     encoder_state = position;
-    const int step = encoder_accumulator / 4;
-    encoder_accumulator %= 4;
+    const int step = encoder_accumulator / ENCODER_EDGES_PER_DETENT;
+    encoder_accumulator %= ENCODER_EDGES_PER_DETENT;
     const bool raw = mc_board_encoder_pressed();
     if (raw != encoder_raw) {
         encoder_raw = raw;
