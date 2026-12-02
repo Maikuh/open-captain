@@ -1,0 +1,87 @@
+#ifndef CAPTAIN_CONTROLLER_H
+#define CAPTAIN_CONTROLLER_H
+
+#include "captain/config.h"
+#include "captain/midi.h"
+#include "captain/kemper.h"
+
+#define MC_QUEUE 64u
+#define MC_TRACKS 99u
+#ifndef CAPTAIN_TRACK_ROWS
+#define CAPTAIN_TRACK_ROWS 512u
+#endif
+#define MC_TRACK_ROWS CAPTAIN_TRACK_ROWS
+
+typedef struct {
+    const McPage *page;
+    unsigned page_index, program, bank;
+    unsigned track, track_state, bpm, battery_mv;
+    uint32_t leds[MC_KEYS][3];
+    char action[32], remote_name[32], tuner[12];
+    uint16_t held_keys;
+    uint8_t expression_input, expression_value;
+    int8_t cents;
+    bool has_program, tuner_active, page_error, setup_missing;
+} McView;
+
+typedef struct {
+    uint32_t at;
+    uint8_t size, bytes[MC_MIDI_MAX];
+} McTrackRow;
+
+typedef struct {
+    void *context;
+    bool (*has_page)(void *context, unsigned page);
+    bool (*load_page)(void *context, unsigned page, McPage *target);
+    void (*remember_page)(void *context, unsigned page);
+    void (*midi)(void *context, McPort port, const uint8_t *bytes, unsigned length);
+    bool (*hid)(void *context, McHidOp op, const uint8_t *data, unsigned length);
+    void (*show)(void *context, const McView *view);
+    bool (*has_track)(void *context, unsigned track);
+    bool (*load_track)(void *context, unsigned track, McTrackRow *rows, unsigned *length);
+    bool (*save_track)(void *context, unsigned track, const McTrackRow *rows,
+                       unsigned length, uint32_t duration);
+} McPlatform;
+
+typedef struct {
+    uint32_t raw_since, down_since, tap_at;
+    uint8_t step, displayed_step;
+    bool raw, stable, held, eligible, triggered, rgb_override;
+    uint32_t override[3];
+} McKeyState;
+
+typedef struct {
+    McPlatform platform;
+    McPage pages[2];
+    McView view;
+    McKeyState keys[MC_KEYS];
+    McMidiParser midi_rx[MC_PORTS];
+    McKemper kemper;
+    McExpression expressions[2];
+    uint8_t expression_position[2], last_exp[2], encoder_value, encoder_pressed;
+    bool encoder_toggle;
+    uint16_t program[16];
+    uint8_t cc[16][128];
+    uint8_t toggle[16][128 / 8];
+    uint16_t song_position;
+    uint8_t song;
+    int8_t selected[6];
+    uint32_t now, resume_at, tap_at, track_started;
+    bool dirty, delay_pending, tap_valid;
+    uint16_t jobs[MC_QUEUE];
+    uint8_t read_job, write_job;
+    uint8_t pending_page, page_slot;
+    McTrackRow track_rows[MC_TRACK_ROWS];
+    unsigned track_size, track_cursor, dropped_jobs;
+} McController;
+
+void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
+                        uint16_t held_keys, uint32_t now);
+void mc_controller_poll(McController *mc, uint16_t keys, uint32_t now);
+void mc_controller_midi(McController *mc, McPort port, uint8_t byte);
+void mc_controller_midi_reset(McController *mc, McPort port);
+void mc_controller_expression(McController *mc, unsigned index, unsigned value);
+void mc_controller_encoder(McController *mc, int delta, bool pressed);
+void mc_controller_battery(McController *mc, unsigned millivolts);
+
+#endif

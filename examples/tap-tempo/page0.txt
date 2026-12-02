@@ -1,0 +1,24 @@
+[GlobalSetup]
+page_name = [Tempo]
+display_theme = [amber]
+display_expression = [on]
+tapcountMIN = [40]
+tapcountMAX = [240]
+exp1_CH = [1]
+exp1_CC = [11]
+exp2_CH = [1]
+exp2_CC = [7]
+
+# E sends a fixed tap pulse on every press and displays the interval after two taps.
+[keyE]
+ledmode = [tap]
+ledcolor0 = [0xD7791C]
+ledcolor1 = [0xD7791C]
+short_dw1_name = [Tap tempo]
+short_dw1 = [1][CC][30][127]
+
+# A sends a value scaled across tapcountMIN..tapcountMAX after two taps.
+[keyA]
+ledcolor0 = [0x36CC98]
+short_dw1_name = [Scaled tempo]
+short_dw1 = [1][CC][31][autotap]

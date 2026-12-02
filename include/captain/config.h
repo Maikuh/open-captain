@@ -1,0 +1,73 @@
+#ifndef CAPTAIN_CONFIG_H
+#define CAPTAIN_CONFIG_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define MC_KEYS 10u
+#define MC_STEPS 10u
+#define MC_PAGES 100u
+#define MC_COMMANDS 768u
+#define MC_PAYLOAD 8192u
+#define MC_LINE 2048u
+#define MC_MIDI_MAX 64u
+#define MC_NO_PAGE 255u
+
+/* Switch order is 1–5 across the top and A–E across the bottom. */
+typedef enum { MC_DOWN, MC_HOLD, MC_UP, MC_LONG_UP, MC_EVENTS } McEvent;
+typedef enum { MC_NORMAL, MC_TAP, MC_SELECT, MC_SELECT1, MC_SELECT2,
+               MC_SELECT3, MC_SELECT4, MC_SELECT5 } McLightMode;
+typedef enum {
+    MC_CMD_MIDI, MC_CMD_PC, MC_CMD_CC, MC_CMD_TOGGLE, MC_CMD_PAGE, MC_CMD_TRACK,
+    MC_CMD_HID, MC_CMD_WAIT, MC_CMD_SONG_POSITION, MC_CMD_SONG_SELECT, MC_CMD_EXP
+} McOpcode;
+typedef enum { MC_SET, MC_INC, MC_DEC, MC_BANK_INC, MC_BANK_DEC, MC_AUTO,
+               MC_AUTO_TAP, MC_RESET, MC_PLAY, MC_STOP, MC_RECORD } McValueOp;
+typedef enum { MC_HID_SEND, MC_HID_PRESS, MC_HID_RELEASE, MC_HID_TEXT } McHidOp;
+typedef enum { MC_DISPLAY_AUTO, MC_DISPLAY_PROGRAM, MC_DISPLAY_ACTION } McDisplayMode;
+typedef enum { MC_THEME_CLASSIC, MC_THEME_AMBER } McDisplayTheme;
+
+/* Index zero is the end of a list. Payloads are owned by the current page. */
+typedef struct { uint16_t first, last, name; } McList;
+typedef struct {
+    uint16_t next, data, value;
+    uint8_t opcode, op, channel, number, size;
+} McCommand;
+typedef struct { uint8_t channel, cc, min, max; } McExpression;
+typedef struct {
+    McList events[MC_STEPS][MC_EVENTS];
+    uint32_t colors[MC_STEPS + 1][3];
+    uint16_t color_set;
+    uint8_t steps, light_mode;
+} McKeyConfig;
+typedef struct {
+    char name[32];
+    uint16_t long_ms, tap_min, tap_max, pc_open;
+    uint8_t led_brightness, screen_brightness, low_light;
+    uint8_t external_ch, encoder_ch, encoder_cc, encoder_toggle;
+    uint8_t group_size, pc_bank_select, bank_offset, display_group;
+    uint8_t wireless_id, wireless_db;
+    bool through, external, dim_selection, wireless, battery_charge, kemper_player;
+    bool display_battery, display_expression;
+    McDisplayMode display_mode;
+    McDisplayTheme display_theme;
+    McExpression expression[2];
+    McList pc_groups[10];
+    uint8_t cc_group[128];
+    McKeyConfig keys[MC_KEYS];
+    McCommand commands[MC_COMMANDS + 1];
+    uint8_t payload[MC_PAYLOAD];
+    uint16_t command_count, payload_used;
+} McPage;
+typedef struct { unsigned line, errors, unknown; char message[128]; } McParseReport;
+/* A reader returns 0..255 per byte, -1 at EOF, or -2 on I/O failure. */
+typedef int (*McReadByte)(void *context);
+
+void mc_page_defaults(McPage *page);
+void mc_page_demo(McPage *page, unsigned number);
+bool mc_page_parse(McPage *page, McReadByte read, void *context,
+                   McParseReport *report);
+int mc_key_number(char label);
+
+#endif

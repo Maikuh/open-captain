@@ -1,0 +1,655 @@
+#include "captain/controller.h"
+
+#include <stdio.h>
+#include <string.h>
+
+enum { TRACK_IDLE, TRACK_PLAYING, TRACK_RECORDING };
+enum { DEBOUNCE_MS = 15, TAP_TIMEOUT_MS = 3000 };
+
+static int clamp(int value, int low, int high) {
+    if (value < low) return low;
+    return value > high ? high : value;
+}
+
+static bool reached(uint32_t now, uint32_t deadline) {
+    return (uint32_t)(now - deadline) < UINT32_C(0x80000000);
+}
+
+static void remember_recording(McController *mc, const uint8_t *bytes, unsigned length) {
+    if (mc->view.track_state != TRACK_RECORDING) return;
+    if (mc->track_size == MC_TRACK_ROWS - 1u) {
+        snprintf(mc->view.action, sizeof(mc->view.action), "Track full");
+        mc->dirty = true;
+        return;
+    }
+    McTrackRow *row = &mc->track_rows[mc->track_size++];
+    row->at = mc->now - mc->track_started;
+    row->size = (uint8_t)length;
+    memcpy(row->bytes, bytes, length);
+}
+
+static void out(McController *mc, const uint8_t *bytes, unsigned length) {
+    if (!mc->platform.midi) return;
+    mc->platform.midi(mc->platform.context, MC_USB, bytes, length);
+    mc->platform.midi(mc->platform.context, MC_DIN, bytes, length);
+    if (mc->view.page->wireless) mc->platform.midi(mc->platform.context, MC_RADIO, bytes, length);
+    remember_recording(mc, bytes, length);
+}
+
+static void cc_out(McController *mc, unsigned channel, unsigned number, unsigned value) {
+    const uint8_t bytes[] = {(uint8_t)(0xb0u | (channel - 1u)), (uint8_t)number, (uint8_t)value};
+    out(mc, bytes, sizeof(bytes));
+}
+
+static void queue(McController *mc, unsigned command) {
+    if (!command) return;
+    const uint8_t next = (uint8_t)((mc->write_job + 1u) % MC_QUEUE);
+    if (next == mc->read_job) {
+        ++mc->dropped_jobs;
+        return;
+    }
+    mc->jobs[mc->write_job] = (uint16_t)command;
+    mc->write_job = next;
+}
+
+static void action(McController *mc, unsigned index, McEvent event) {
+    const McPage *page = mc->view.page;
+    McKeyState *state = &mc->keys[index];
+    const McKeyConfig *config = &page->keys[index];
+    const McList *list = &config->events[state->step][event];
+    if (event == MC_DOWN || list->first) {
+        state->triggered = true;
+        state->displayed_step = (uint8_t)(state->step + 1u);
+        state->rgb_override = false;
+        if (config->light_mode >= MC_SELECT) {
+            mc->selected[config->light_mode - MC_SELECT] = (int8_t)index;
+            for (unsigned i = 0; i < MC_KEYS; ++i) {
+                if (i != index && page->keys[i].light_mode == config->light_mode) {
+                    mc->keys[i].step = mc->keys[i].displayed_step = 0;
+                    mc->keys[i].triggered = false;
+                }
+            }
+        }
+    }
+    const McList *press = &config->events[state->step][MC_DOWN];
+    const McList *release = &config->events[state->step][MC_UP];
+    const McEvent tap_event = (press->first || press->name || !(release->first || release->name))
+                              ? MC_DOWN : MC_UP;
+    if (config->light_mode == MC_TAP && event == tap_event) {
+        const uint32_t elapsed = mc->now - state->tap_at;
+        if (state->tap_at && elapsed >= 120 && elapsed <= TAP_TIMEOUT_MS) mc->view.bpm = 60000u / elapsed;
+        state->tap_at = mc->now ? mc->now : 1;
+    }
+    if (list->name) {
+        snprintf(mc->view.action, sizeof(mc->view.action), "%s", page->payload + list->name);
+    }
+    queue(mc, list->first);
+    if (event == MC_UP || event == MC_LONG_UP) {
+        state->step = (uint8_t)((state->step + 1u) % config->steps);
+    }
+    mc->dirty = true;
+}
+
+static bool has_program(const McPage *page) {
+    if (page->kemper_player) return true;
+    for (unsigned i = 0; i < MC_KEYS; ++i) {
+        const McKeyConfig *key = &page->keys[i];
+        for (unsigned step = 0; step < key->steps; ++step) {
+            for (unsigned event = 0; event < MC_EVENTS; ++event) {
+                uint16_t command = key->events[step][event].first;
+                while (command) {
+                    if (page->commands[command].opcode == MC_CMD_PC) return true;
+                    command = page->commands[command].next;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+static bool choose_page(McController *mc, unsigned page) {
+    if (page >= MC_PAGES) return false;
+    const unsigned slot = mc->page_slot ^ 1u;
+    McPage *candidate = &mc->pages[slot];
+    if (!mc->platform.load_page ||
+        !mc->platform.load_page(mc->platform.context, page, candidate)) return false;
+
+    mc->page_slot = (uint8_t)slot;
+    mc->view.page = candidate;
+    mc->view.page_index = page;
+    mc->view.program = candidate->pc_open;
+    mc->view.has_program = has_program(candidate);
+    mc->view.bank = candidate->pc_open / candidate->group_size;
+    mc->view.bpm = 0;
+    mc->view.action[0] = 0;
+    mc->view.remote_name[0] = 0;
+    mc->view.tuner_active = false;
+    mc->view.page_error = false;
+    mc->tap_valid = false;
+    mc_kemper_init(&mc->kemper, mc->now);
+    mc->expressions[0] = candidate->expression[0];
+    mc->expressions[1] = candidate->expression[1];
+    memset(mc->last_exp, 255, sizeof(mc->last_exp));
+    memset(mc->toggle, 0, sizeof(mc->toggle));
+    memset(mc->cc, 0, sizeof(mc->cc));
+    memset(mc->selected, -1, sizeof(mc->selected));
+    for (unsigned i = 0; i < 16; ++i) mc->program[i] = candidate->pc_open;
+    for (unsigned i = 0; i < MC_KEYS; ++i) {
+        McKeyState *key = &mc->keys[i];
+        key->step = key->displayed_step = 0;
+        key->tap_at = 0;
+        key->eligible = key->held = key->triggered = key->rgb_override = false;
+    }
+    mc->dirty = true;
+    return true;
+}
+
+static unsigned page_target(McController *mc, McValueOp op, unsigned value) {
+    if (op == MC_SET) {
+        return mc->platform.has_page(mc->platform.context, value) ? value : MC_NO_PAGE;
+    }
+    unsigned page = mc->pending_page == MC_NO_PAGE ? mc->view.page_index : mc->pending_page;
+    for (unsigned i = 0; i < MC_PAGES - 1; ++i) {
+        page = (page + (op == MC_INC ? 1 : MC_PAGES - 1)) % MC_PAGES;
+        if (mc->platform.has_page(mc->platform.context, page)) return page;
+    }
+    return MC_NO_PAGE;
+}
+
+static void request_page(McController *mc, McValueOp op, unsigned value) {
+    if (!mc->platform.has_page || value >= MC_PAGES) return;
+    const unsigned page = page_target(mc, op, value);
+    if (page != MC_NO_PAGE) {
+        mc->pending_page = page == mc->view.page_index ? MC_NO_PAGE : (uint8_t)page;
+    }
+}
+
+static void track_action(McController *mc, McValueOp op, unsigned value) {
+    if (mc->view.track_state == TRACK_RECORDING && op != MC_RECORD) {
+        if (!mc->platform.save_track ||
+            !mc->platform.save_track(mc->platform.context, mc->view.track, mc->track_rows,
+                                     mc->track_size, mc->now - mc->track_started)) {
+            snprintf(mc->view.action, sizeof(mc->view.action), "Track save failed");
+        }
+        mc->view.track_state = TRACK_IDLE;
+    }
+    switch (op) {
+        case MC_INC:
+        case MC_DEC: {
+            unsigned track = mc->view.track - 1;
+            for (unsigned i = 0; mc->platform.has_track && i < MC_TRACKS - 1; ++i) {
+                track = (track + (op == MC_INC ? 1 : MC_TRACKS - 1)) % MC_TRACKS;
+                if (mc->platform.has_track(mc->platform.context, track + 1)) {
+                    mc->view.track = track + 1;
+                    mc->view.track_state = TRACK_IDLE;
+                    break;
+                }
+            }
+            break;
+        }
+        case MC_SET:
+            if (value && value <= MC_TRACKS && mc->platform.has_track &&
+                mc->platform.has_track(mc->platform.context, value)) {
+                mc->view.track = value;
+                mc->view.track_state = TRACK_IDLE;
+            }
+            break;
+        case MC_PLAY:
+            mc->view.track_state = TRACK_IDLE;
+            if (mc->platform.load_track) {
+                unsigned size = MC_TRACK_ROWS;
+                if (mc->platform.load_track(mc->platform.context, mc->view.track, mc->track_rows, &size)
+                    && size && size <= MC_TRACK_ROWS) {
+                    mc->track_size = size;
+                    mc->track_cursor = 0;
+                    mc->track_started = mc->now;
+                    mc->view.track_state = TRACK_PLAYING;
+                } else {
+                    snprintf(mc->view.action, sizeof(mc->view.action), "Track unavailable");
+                }
+            }
+            break;
+        case MC_RECORD:
+            if (mc->view.track_state == TRACK_RECORDING) break;
+            mc->track_size = 0;
+            mc->track_started = mc->now;
+            mc->view.track_state = TRACK_RECORDING;
+            break;
+        case MC_STOP: mc->view.track_state = TRACK_IDLE; break;
+        default: break;
+    }
+    mc->dirty = true;
+}
+
+static int moved(McValueOp op, int current, int width, unsigned value) {
+    switch (op) {
+        case MC_INC: return current + 1;
+        case MC_DEC: return current - 1;
+        case MC_BANK_INC: return (current / width + 1) * width + current % width;
+        case MC_BANK_DEC: return (current / width - 1) * width + current % width;
+        case MC_AUTO: return current / width * width + (int)value;
+        default: return (int)value;
+    }
+}
+
+static void control_change(McController *mc, const McCommand *command);
+
+static void bank_messages(McController *mc, unsigned bank) {
+    const McPage *page = mc->view.page;
+    uint16_t index = page->pc_groups[bank].first;
+    while (index) {
+        const McCommand *command = &page->commands[index];
+        if (command->opcode == MC_CMD_CC || command->opcode == MC_CMD_TOGGLE) control_change(mc, command);
+        if (command->opcode == MC_CMD_MIDI) out(mc, page->payload + command->data, command->size);
+        index = command->next;
+    }
+}
+
+static void program(McController *mc, const McCommand *command) {
+    const McPage *page = mc->view.page;
+    const unsigned channel = command->channel - 1u;
+    int maximum = (page->pc_bank_select ? page->pc_bank_select : 1) * 128 - 1;
+    if (page->kemper_player) maximum = 623;
+    const int previous = mc->program[channel];
+    const unsigned value = (unsigned)clamp(moved(command->op, previous, page->group_size,
+                                                command->value), 0, maximum);
+    const unsigned bank = value / 128u;
+    mc->program[channel] = (uint16_t)value;
+    mc->view.program = value;
+    mc->view.bank = value / page->group_size;
+    if (bank != (unsigned)previous / 128u) {
+        if (bank < 10 && page->pc_groups[bank].first) bank_messages(mc, bank);
+        else if (page->kemper_player) cc_out(mc, command->channel, 32, bank);
+    }
+    const uint8_t bytes[] = {(uint8_t)(0xc0u | channel), (uint8_t)(value & 127u)};
+    out(mc, bytes, sizeof(bytes));
+    mc->dirty = true;
+}
+
+static void control_change(McController *mc, const McCommand *command) {
+    const unsigned channel = command->channel - 1u, number = command->number;
+    int value = command->value;
+    if (command->opcode == MC_CMD_TOGGLE) {
+        const int effect = mc->view.page->kemper_player ? mc_kemper_effect_for_cc(number) : -1;
+        if (effect >= 0 && (mc->kemper.effect_known & (1u << effect))) {
+            const uint8_t mask = (uint8_t)(1u << effect);
+            mc->kemper.effect_enabled ^= mask;
+            value = mc->kemper.effect_enabled & mask ? 127 : 0;
+            mc->dirty = true;
+            mc->cc[channel][number] = (uint8_t)value;
+            cc_out(mc, command->channel, number, (unsigned)value);
+            return;
+        }
+        uint8_t *toggles = &mc->toggle[channel][number / 8];
+        const unsigned bit = 1u << (number % 8);
+        if (*toggles & bit) value = value ? 0 : 127;
+        *toggles ^= (uint8_t)bit;
+    } else if (command->op == MC_AUTO_TAP) {
+        const McPage *page = mc->view.page;
+        const uint32_t elapsed = mc->now - mc->tap_at;
+        const bool valid = mc->tap_valid;
+        mc->tap_at = mc->now;
+        mc->tap_valid = true;
+        if (!valid || elapsed < 120 || elapsed > TAP_TIMEOUT_MS) return;
+        mc->view.bpm = 60000u / elapsed;
+        mc->dirty = true;
+        const int low = page->tap_min, high = page->tap_max;
+        if (high <= low) return;
+        const int range = high - low;
+        value = ((clamp((int)mc->view.bpm, low, high) - low) * 127 + range / 2) / range;
+    } else {
+        const unsigned width = mc->view.page->cc_group[number];
+        value = moved(command->op, mc->cc[channel][number], width ? (int)width : 1, command->value);
+    }
+    value = clamp(value, 0, 127);
+    mc->cc[channel][number] = (uint8_t)value;
+    cc_out(mc, command->channel, number, (unsigned)value);
+}
+
+static void system_common(McController *mc, const McCommand *command) {
+    const bool spp = command->opcode == MC_CMD_SONG_POSITION;
+    const uint16_t previous = spp ? mc->song_position : mc->song;
+    if (command->op == MC_RESET) {
+        if (spp) mc->song_position = 0;
+        else mc->song = 0;
+        return;
+    }
+    const unsigned value = (unsigned)clamp(moved(command->op, previous, 1, command->value),
+                                           0, spp ? 16383 : 127);
+    if (spp) mc->song_position = (uint16_t)value;
+    else mc->song = (uint8_t)value;
+    const uint8_t bytes[] = {spp ? 0xf2 : 0xf3, (uint8_t)(value & 127u), (uint8_t)(value >> 7)};
+    out(mc, bytes, spp ? 3 : 2);
+}
+
+static bool command_run(McController *mc, const McCommand *command) {
+    const uint8_t *data = mc->view.page->payload + command->data;
+    switch (command->opcode) {
+        case MC_CMD_MIDI: out(mc, data, command->size); break;
+        case MC_CMD_PC: program(mc, command); break;
+        case MC_CMD_CC:
+        case MC_CMD_TOGGLE: control_change(mc, command); break;
+        case MC_CMD_PAGE: request_page(mc, command->op, command->value); break;
+        case MC_CMD_TRACK: track_action(mc, command->op, command->value); break;
+        case MC_CMD_HID:
+            if (mc->platform.hid &&
+                !mc->platform.hid(mc->platform.context, command->op, data, command->size)) return false;
+            break;
+        case MC_CMD_WAIT:
+            mc->resume_at = mc->now + command->value;
+            mc->delay_pending = true;
+            break;
+        case MC_CMD_SONG_POSITION:
+        case MC_CMD_SONG_SELECT: system_common(mc, command); break;
+        case MC_CMD_EXP:
+            mc->expressions[command->number] = (McExpression){data[0], data[1], data[2], data[3]};
+            mc->last_exp[command->number] = 255;
+            break;
+    }
+    return true;
+}
+
+static void jobs(McController *mc) {
+    if (mc->delay_pending && !reached(mc->now, mc->resume_at)) return;
+    mc->delay_pending = false;
+    unsigned budget = 32;
+    while (mc->read_job != mc->write_job && budget-- && !mc->delay_pending) {
+        uint16_t *job = &mc->jobs[mc->read_job];
+        const McCommand *command = &mc->view.page->commands[*job];
+        if (!command_run(mc, command)) break;
+        *job = command->next;
+        if (!*job) mc->read_job = (uint8_t)((mc->read_job + 1u) % MC_QUEUE);
+    }
+    if (mc->read_job == mc->write_job && !mc->delay_pending && mc->pending_page != MC_NO_PAGE) {
+        const unsigned target = mc->pending_page;
+        mc->pending_page = MC_NO_PAGE;
+        if (choose_page(mc, target)) {
+            if (mc->platform.remember_page) mc->platform.remember_page(mc->platform.context, target);
+        } else {
+            mc->view.page_error = true;
+            mc->dirty = true;
+        }
+    }
+}
+
+static void scan(McController *mc, uint16_t keys) {
+    for (unsigned i = 0; i < MC_KEYS; ++i) {
+        McKeyState *state = &mc->keys[i];
+        const bool down = (keys & (1u << i)) != 0;
+        if (state->raw != down) {
+            state->raw = down;
+            state->raw_since = mc->now;
+        }
+        if (state->stable != state->raw && mc->now - state->raw_since >= DEBOUNCE_MS) {
+            state->stable = state->raw;
+            mc->view.held_keys ^= (uint16_t)(1u << i);
+            mc->dirty = true;
+            if (state->stable) {
+                state->down_since = mc->now;
+                state->held = false;
+                state->eligible = true;
+                action(mc, i, MC_DOWN);
+            } else if (state->eligible) {
+                action(mc, i, state->held ? MC_LONG_UP : MC_UP);
+                state->eligible = false;
+            }
+        }
+        if (state->stable && state->eligible && !state->held &&
+            mc->now - state->down_since >= mc->view.page->long_ms) {
+            state->held = true;
+            action(mc, i, MC_HOLD);
+        }
+    }
+}
+
+static uint32_t scaled(uint32_t rgb, unsigned percent) {
+    const uint32_t red = ((rgb >> 16) & 255u) * percent / 100u;
+    const uint32_t green = ((rgb >> 8) & 255u) * percent / 100u;
+    const uint32_t blue = (rgb & 255u) * percent / 100u;
+    return red << 16 | green << 8 | blue;
+}
+
+static int key_effect(const McPage *page, unsigned index) {
+    const McKeyConfig *key = &page->keys[index];
+    for (unsigned event = 0; event < MC_EVENTS; ++event) {
+        uint16_t id = key->events[0][event].first;
+        while (id) {
+            const McCommand *command = &page->commands[id];
+            if (command->opcode == MC_CMD_CC || command->opcode == MC_CMD_TOGGLE) {
+                const int effect = mc_kemper_effect_for_cc(command->number);
+                if (effect >= 0) return effect;
+            }
+            id = command->next;
+        }
+    }
+    return -1;
+}
+
+static void show_kemper(McController *mc) {
+    static const char *const notes[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    const McKemper *k = &mc->kemper;
+    mc->view.tuner_active = k->tuner;
+    mc->view.cents = k->cents;
+    snprintf(mc->view.tuner, sizeof(mc->view.tuner), "%s", k->note < 12 ? notes[k->note] : "-");
+    snprintf(mc->view.remote_name, sizeof(mc->view.remote_name), "%s", k->name);
+    if (k->rig_known) {
+        mc->view.program = k->rig;
+        mc->view.bank = k->rig / mc->view.page->group_size;
+    }
+    mc->dirty = true;
+}
+
+static void display(McController *mc) {
+    const McPage *page = mc->view.page;
+    bool changed = mc->dirty;
+    for (unsigned i = 0; i < MC_KEYS; ++i) {
+        const McKeyConfig *key = &page->keys[i];
+        const McKeyState *state = &mc->keys[i];
+        unsigned step = state->triggered ? state->displayed_step : 0;
+        unsigned light = page->led_brightness;
+        if (key->light_mode >= MC_SELECT &&
+            mc->selected[key->light_mode - MC_SELECT] != (int)i) {
+            if (page->dim_selection && page->low_light) {
+                light /= page->low_light;
+                step = 1;
+            } else light = 0;
+        }
+        if (key->light_mode == MC_TAP && mc->view.bpm && state->tap_at) {
+            if ((mc->now - state->tap_at) % (60000u / mc->view.bpm) >= 65) light /= 8u;
+        }
+        if (mc->view.page->kemper_player && mc->kemper.effect_known) {
+            int effect = key_effect(page, i);
+            if (effect >= 0 && (mc->kemper.effect_known & (1u << effect))) {
+                if (mc->kemper.effect_enabled & (1u << effect)) step = 1;
+                else light /= 10;
+            }
+        }
+        if (!(key->color_set & (1u << step))) step = 0;
+        for (unsigned led = 0; led < 3; ++led) {
+            const uint32_t color = state->rgb_override ? scaled(state->override[led], page->led_brightness)
+                                                      : scaled(key->colors[step][led], light);
+            changed |= mc->view.leds[i][led] != color;
+            mc->view.leds[i][led] = color;
+        }
+    }
+    if (changed && mc->platform.show) mc->platform.show(mc->platform.context, &mc->view);
+    mc->dirty = false;
+}
+
+void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
+                        uint16_t held, uint32_t now) {
+    memset(mc, 0, sizeof(*mc));
+    mc->platform = platform;
+    mc->view.track = 1;
+    mc->pending_page = MC_NO_PAGE;
+    mc->now = now;
+    mc->encoder_value = 64;
+    memset(mc->expression_position, 255, sizeof(mc->expression_position));
+    memset(mc->selected, -1, sizeof(mc->selected));
+    const bool requested_page_loaded = choose_page(mc, page);
+    if (!requested_page_loaded && page != 0) choose_page(mc, 0);
+    for (unsigned i = 1; !mc->view.page && platform.has_page && i < MC_PAGES; ++i) {
+        if (i != page && platform.has_page(platform.context, i)) choose_page(mc, i);
+    }
+    if (!mc->view.page) {
+        mc_page_demo(&mc->pages[0], 0);
+        mc->view.page = &mc->pages[0];
+        mc->view.has_program = has_program(mc->view.page);
+        mc->expressions[0] = mc->view.page->expression[0];
+        mc->expressions[1] = mc->view.page->expression[1];
+        memset(mc->last_exp, 255, sizeof(mc->last_exp));
+    }
+    mc->view.page_error = !requested_page_loaded;
+    mc->view.held_keys = held;
+    for (unsigned i = 0; i < MC_KEYS; ++i) {
+        mc->keys[i].raw = mc->keys[i].stable = (held & (1u << i)) != 0;
+    }
+    mc->dirty = true;
+}
+
+static void play_track(McController *mc) {
+    unsigned budget = 16;
+    while (mc->view.track_state == TRACK_PLAYING && budget--) {
+        if (mc->track_cursor == mc->track_size) {
+            mc->view.track_state = TRACK_IDLE;
+            mc->dirty = true;
+            break;
+        }
+        const McTrackRow *row = &mc->track_rows[mc->track_cursor];
+        if (mc->now - mc->track_started < row->at) break;
+        ++mc->track_cursor;
+        if (!row->size) continue;
+        if (row->bytes[0] >= 0x80) out(mc, row->bytes, row->size);
+        else if (row->size == 3 && row->bytes[0] < MC_KEYS &&
+                 row->bytes[1] < MC_EVENTS && row->bytes[2] < MC_STEPS) {
+            const unsigned index = row->bytes[0];
+            mc->keys[index].step = (uint8_t)(row->bytes[2] % mc->view.page->keys[index].steps);
+            action(mc, index, row->bytes[1]);
+        }
+    }
+}
+
+void mc_controller_poll(McController *mc, uint16_t keys, uint32_t now) {
+    mc->now = now;
+    scan(mc, keys);
+    play_track(mc);
+    jobs(mc);
+    if (mc->view.page->kemper_player && mc->platform.midi) {
+        uint8_t message[13];
+        const bool connected = mc->kemper.connected;
+        const unsigned length = mc_kemper_tick(&mc->kemper, now, message);
+        if (length) {
+            const McPort port = mc->view.page->wireless ? MC_RADIO : MC_DIN;
+            mc->platform.midi(mc->platform.context, port, message, length);
+            mc->platform.midi(mc->platform.context, MC_USB, message, length);
+        }
+        if (connected && !mc->kemper.connected) show_kemper(mc);
+    }
+    display(mc);
+}
+
+typedef struct { McController *mc; McPort port; } Receive;
+
+static bool remote_cc(McController *mc, unsigned cc, unsigned value) {
+    if (cc >= 1 && cc <= MC_KEYS && value >= 1 && value <= 4) {
+        static const McEvent event[] = {MC_DOWN, MC_HOLD, MC_UP, MC_LONG_UP};
+        action(mc, cc - 1u, event[value - 1u]);
+    } else if (cc >= 16 && cc <= 18 && value == 127) {
+        static const McValueOp op[] = {MC_PLAY, MC_STOP, MC_RECORD};
+        track_action(mc, op[cc - 16u], 0);
+    } else if (cc == 19 && value) {
+        track_action(mc, MC_SET, value);
+    } else if (cc == 20 && value < MC_PAGES) {
+        request_page(mc, MC_SET, value);
+    } else if (cc >= 21 && cc <= 30 && value >= 1 && value <= MC_STEPS) {
+        const unsigned key = cc - 21u;
+        if (value <= mc->view.page->keys[key].steps) {
+            McKeyState *state = &mc->keys[key];
+            state->step = (uint8_t)(value - 1u);
+            state->displayed_step = (uint8_t)(value - 1u);
+            state->triggered = true;
+            state->rgb_override = false;
+            mc->dirty = true;
+        }
+    } else return false;
+    return true;
+}
+
+static bool remote_rgb(McController *mc, const uint8_t *bytes, unsigned length) {
+    if (length != 15 || memcmp(bytes, (const uint8_t[]){0xf0, 0x00, 0x04, 0x10}, 4) ||
+        bytes[4] < 1 || bytes[4] > MC_KEYS || bytes[14] != 0xf7) return false;
+    McKeyState *key = &mc->keys[bytes[4] - 1u];
+    for (unsigned i = 0; i < 3; ++i) {
+        const uint8_t *rgb = bytes + 5 + 3 * i;
+        key->override[i] = (uint32_t)rgb[0] << 17 | (uint32_t)rgb[1] << 9 | (uint32_t)rgb[2] << 1;
+    }
+    key->rgb_override = true;
+    mc->dirty = true;
+    return true;
+}
+
+static void received(void *context, const uint8_t *bytes, unsigned length) {
+    const Receive *rx = context;
+    McController *mc = rx->mc;
+    const McPage *page = mc->view.page;
+    if (page->external &&
+        ((length == 3 && bytes[0] == (0xb0u | (page->external_ch - 1u)) &&
+          remote_cc(mc, bytes[1], bytes[2])) || remote_rgb(mc, bytes, length))) return;
+    if (mc->view.page->kemper_player && mc_kemper_receive(&mc->kemper, bytes, length, mc->now)) {
+        show_kemper(mc);
+        return;
+    }
+    if (page->through && mc->platform.midi) {
+        for (unsigned p = 0; p < MC_PORTS; ++p) {
+            if (p != (unsigned)rx->port && (p != MC_RADIO || page->wireless))
+                mc->platform.midi(mc->platform.context, p, bytes, length);
+        }
+    }
+}
+
+void mc_controller_midi(McController *mc, McPort port, uint8_t byte) {
+    if ((unsigned)port >= MC_PORTS) return;
+    Receive receive = {mc, port};
+    mc_midi_byte(&mc->midi_rx[port], byte, received, &receive);
+}
+
+void mc_controller_midi_reset(McController *mc, McPort port) {
+    if ((unsigned)port < MC_PORTS) mc->midi_rx[port] = (McMidiParser){0};
+}
+
+void mc_controller_expression(McController *mc, unsigned index, unsigned value) {
+    if (index >= 2 || value > 127) return;
+    if (mc->expression_position[index] != value) {
+        mc->expression_position[index] = (uint8_t)value;
+        mc->view.expression_input = (uint8_t)(index + 1u);
+        mc->view.expression_value = (uint8_t)((value * 100u + 63u) / 127u);
+        if (mc->view.page->display_expression) mc->dirty = true;
+    }
+    const McExpression *expression = &mc->expressions[index];
+    if (!expression->channel) return;
+    const int scaled_value = expression->min + ((int)expression->max - expression->min) * (int)value / 127;
+    if (mc->last_exp[index] != (uint8_t)scaled_value) {
+        mc->last_exp[index] = (uint8_t)scaled_value;
+        cc_out(mc, expression->channel, expression->cc, (unsigned)scaled_value);
+    }
+}
+
+void mc_controller_encoder(McController *mc, int delta, bool pressed) {
+    const bool click = pressed && !mc->encoder_pressed;
+    mc->encoder_pressed = pressed;
+    const McPage *page = mc->view.page;
+    if (delta && page->encoder_ch) {
+        mc->encoder_value = (uint8_t)clamp(mc->encoder_value + delta, 0, 127);
+        cc_out(mc, page->encoder_ch, page->encoder_cc, mc->encoder_value);
+    }
+    if (click && page->encoder_ch) {
+        mc->encoder_toggle = !mc->encoder_toggle;
+        cc_out(mc, page->encoder_ch, page->encoder_toggle, mc->encoder_toggle ? 127 : 0);
+    }
+}
+
+void mc_controller_battery(McController *mc, unsigned millivolts) {
+    if (mc->view.battery_mv == millivolts) return;
+    mc->view.battery_mv = millivolts;
+    if (mc->view.page->display_battery) mc->dirty = true;
+}

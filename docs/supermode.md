@@ -1,0 +1,67 @@
+# SuperMode setup
+
+## Edit a page in your browser
+
+1. Open [`editor/index.html`](../editor/index.html) in your browser. It works offline with its adjacent JavaScript and CSS files.
+2. Open an existing `pageN.txt` or start a new page. Set the page slot, choose a footswitch, then choose its gesture and cycle step. Add an action name and one or more commands. The command buttons insert editable examples.
+3. Use **Configuration text** for advanced or imported settings. Structured edits preserve other settings and comments. Export uses UTF-8 with LF line endings. The display preview illustrates the selected layout and palette.
+4. Download the page and copy it to `OPENCP/supersetup`. Use `page0.txt` through `page99.txt`, picking a free slot or replacing the intended page. Eject the drive before restarting. On the RAM trial, hold **E** after ejecting instead.
+
+The editor checks the text structure. For full syntax and capacity validation with the firmware parser, run `./build-host/captain_check /path/to/pageN.txt` after [building the host tools](../README.md#build).
+
+## Display and expression
+
+These settings belong under `[GlobalSetup]` and apply per page.
+
+```text
+display_theme = [classic]
+display_mode = [auto]
+display_expression = [on]
+display_battery = [off]
+```
+
+Choose `[amber]` for gold accents or `[classic]` for blue-green accents. The center readout uses the action or program automatically. Set `display_mode = [action]` or `[program]` to choose explicitly.
+
+The expression meter starts empty and follows the last input to move. It shows pedal position from 0–100%. Set `display_expression = [off]` to hide it while retaining expression MIDI output. The assignments below send expression through CC11 and volume through CC7, both on channel 1. The min and max define the outgoing CC range. Swapping them reverses the CC without reversing the position meter.
+
+```text
+exp1_CH = [1]
+exp1_CC = [11]
+exp1_min = [0]
+exp1_max = [127]
+exp2_CH = [1]
+exp2_CC = [7]
+exp2_min = [0]
+exp2_max = [127]
+```
+
+## Tap tempo
+
+Add `ledmode = [tap]` to a tap switch section. The first tap starts timing. The second shows BPM and starts the LED pulse when the taps are 120 ms to 3 seconds apart. A tap assigned to short release is counted on short release, so a long hold for a separate action such as tuner does not count as a tap.
+
+```text
+[keyE]
+ledmode = [tap]
+ledcolor0 = [0xD7791C]
+ledcolor1 = [0xD7791C]
+short_up1_name = [Tap tempo]
+short_up1 = [1][CC][80][127]
+```
+
+Use the CC number your gear expects. For the existing Scene/Stomp setup, add or change only `ledmode = [tap]` under `[keyE]` on each page to retain your tap and tuner commands. The [Tempo example](../examples/tap-tempo/page0.txt) has a fixed tap pulse on **E** and a separate `autotap` assignment on **A**. The latter scales the measured BPM into a CC value between 0 and 127 using `tapcountMIN` and `tapcountMAX`.
+
+## Bidirectional MIDI and SysEx
+
+| Use | Behavior |
+| --- | --- |
+| Send | Switch actions and expression assignments send to USB MIDI and the DIN output. A switch can send CC, Program Change, notes, SysEx, and other supported commands. |
+| Receive | USB and DIN each have their own input parser. With `externalmidicontrol = [on]`, the pedal accepts the [documented control CCs and LED RGB requests](../README.md#supermode-and-usb-setup). Kemper Player pages also interpret Player feedback. |
+| Forward | With `midithrough = [on]`, other incoming messages travel from USB to DIN or DIN to USB. The controller consumes matching local control and feedback messages. Leave thru off when a host already echoes between those ports to avoid a loop. |
+
+To send SysEx, put each seven-bit payload byte in brackets. Use decimal or `0x` hex notation. The command adds `F0` and `F7`; `[END]` terminates the assignment. Open Captain supports up to 64 bytes per complete message, including those two delimiters, in either direction.
+
+```text
+short_dw1 = [SysEx][0x7E][0x7F][0x06][0x01][END]
+```
+
+That assignment sends the universal Identity Request `F0 7E 7F 06 01 F7`. The [MIDI feedback example](../examples/midi-feedback/page0.txt) has the request on **1** and a CC test on **2**. With thru enabled, a DIN device's reply can reach the host over USB. [MIDI Association Universal SysEx table](https://midi.org/midi-1-0-universal-system-exclusive-messages)

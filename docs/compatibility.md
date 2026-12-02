@@ -1,0 +1,82 @@
+# FW5.17.1 compatibility
+
+Open Captain 0.2.5 targets SuperMode on the ten-switch RP2040 board. This includes the Gold unit and the standard silver/STD layout. The RAM trial is for physical verification of both layouts before installing a flash build.
+
+## What has been checked
+
+| Area | Checked offline | Bench work |
+| --- | --- | --- |
+| SuperMode | All 29 factory SuperMode pages and four examples parse. Controller tests exercise the four switch events, key cycles, CC/PC/Note/SysEx, delays, external MIDI, tap tempo, and page changes. | Scene selection, stomp toggling, page changes, and host-driven LED feedback passed in the owner’s real rig on 0.2.3. Tap and expression behavior remain separate bench checks. |
+| Display | Simulated panel writes verify first-frame blanking, panel-on timing, the backlight ramp, palettes, expression, BPM, and switch and setup status. | The owner confirmed the 0.2.1 rotation fix on the tested pedal. A slow-motion capture showed a brief bright band across the upper display on 0.2.2. The owner confirmed that 0.2.3 starts cleanly on the tested pedal. Check the new display on the next update. |
+| USB setup | The host test exercises the actual RAM-backed FAT volume, including creation, upload, remount, page history, and track handling. | The persistent 0.2.1 build loaded the Stage page after normal power cycles on the tested pedal. The owner confirmed last-page recall with the two-page Scene/Stomp rig on 0.2.3. Broader host compatibility remains open. |
+| USB and wired MIDI | USB MIDI framing, running status, local feedback, and USB-to-DIN and DIN-to-USB CC and SysEx forwarding pass host tests. The firmware includes keyboard, mouse, and consumer HID. | The owner confirmed USB MIDI output using a browser MIDI tester during the RAM trial. The 0.2.3 Scene/Stomp rig confirmed USB MIDI output and incoming RGB feedback. Check DIN, HID, and additional MIDI input behavior on hardware. |
+| Kemper Player preset | The parser enables Player packets only for opted-in pages. Host tests cover rig name feedback, effect state and tuner packet handling. | Check the example with a physical Profiler Player and verify tuner calibration. |
+| Time Engine | Runs in SuperMode and supports recordings with resolved MIDI data. The storage test covers the factory end marker and round-trips MIDI and SysEx. | Compare imported, populated factory tracks with the OEM playback. |
+| Optional hardware | The stock firmware's radio and charging paths were located. The default builds use wired MIDI and keep charging disabled. | See the [roadmap](../ROADMAP.md). |
+
+The flash build uses a 512 KiB setup volume. The RAM trial uses a 64 KiB volatile drive and a smaller Time Engine playback buffer. A full power cycle returns control to the firmware installed in flash. See the [RAM trial and stock recovery guide](recovery.md).
+
+## Firmware evidence
+
+The reference was `MIDICaptain10S_FW5.17.1.uf2` from the PaintAudio 10-switch bundle. Its SHA-256 was `3e5c68df5e9c56eb66861132cbc9e10625a5558f4d4d4b500baf037d41ec2d47`.
+
+- REA 7.0.0 verified 5,505 RP2040 UF2 blocks, family `0xe48bff56`, and extracted the contiguous flash range `0x10000000–0x101580ff` with SHA-256 `883f9a1c6e6dadac3a6f3bef38702a064fd08c664471147467976f03834bd0b3`.
+- REA decoded the two Cortex-M0+ vector tables at `0x10000100` and `0x10003000`, with resets at `0x100001e2` and `0x100030e2`. Startup literals and the serial and TinyUSB diagnostic strings indicate a native Arduino-Pico 4.5.4 / C++ build. Open Captain uses the Pico C SDK and independent C source.
+- REA's Kuna adapter rejected headerless images. Kuna 1.1011 handled the REA-extracted bytes directly using its raw Thumb/Cortex target, the observed flash base, and the verified reset entries. Binary data remained outside the source tree.
+- The native parser at `0x1001f710` reads paired CC number and group width entries. A PC path near `0x1002eb12` bounds extended program values by `128 × PC_Bank_Select` and invokes configured CC messages when crossing a 128-program bank. The factory command specification and manual supplied the published syntax. [PaintAudio downloads](https://paintaudio.com/pages/surports) · [PaintAudio FW5 manual](https://device.report/manual/21025409)
+- Time Engine format strings at `0x1005f5bf` and `0x1005f5e0` and the parser at `0x10025e7c` identify record fields, key-action names, numeric MIDI commands and the end marker. The one nonempty factory track contains only the end-marker row.
+- Native startup at `0x10042e98` initializes the switch GPIOs and sets UART pins to GP16/17. The radio setup at `0x10042dd4` uses GP4/5, 9,600 baud for setup, 31,250 for MIDI, and a checksum over the first 17 bytes of the module frame. Battery monitoring at `0x10009468` reads GP26 and GP29 and sets GP6. The known STD10 display, LED and connector mappings were checked against public hardware references. [MIDI Captain MAX STD10 map](https://github.com/MC-Music-Workshop/midi-captain-max/blob/64c58fced71728423c20baad501078cd7f803ecd/firmware/dev/devices/std10.py) · [PySwitch STD10 map](https://github.com/goorguer/PySwitch/blob/817fa2dbe6afb369ffbbd5aaf34d059d067d7446/content/lib/pyswitch/hardware/devices/pa_midicaptain_10.py)
+- The Kemper implementation follows the observed public Player packet definitions. The tuner display converts the reported center value to an approximate ±50-cent scale. [Kemper MIDI parameter documentation](https://cdck-file-uploads-europe1.s3.dualstack.eu-west-1.amazonaws.com/flex017/uploads/electraone/original/2X/5/554852d1a4f562c1745150d36dcf83ce4402fe88.pdf) · [PySwitch Player protocol reference](https://github.com/goorguer/PySwitch/blob/817fa2dbe6afb369ffbbd5aaf34d059d067d7446/content/lib/pyswitch/clients/kemper/__init__.py)
+
+The firmware was written from the observed interfaces and public protocol references. The source tree contains original code, an original example page, and the attributed FatFs dependency.
+
+## Verify locally
+
+Run the host tests from the README. To check the factory pages, set `factory` to the `MIDICAPTAIN 10S FS文件` folder in the extracted bundle.
+
+```sh
+./build-host/captain_check "$factory/supersetup/"*.txt examples/*/page0.txt
+picotool info -a build-ram/firmware/open_captain_ram_trial.uf2
+picotool info -a build-rp2040/firmware/open_captain.uf2
+```
+
+The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+
+## Verified 0.2.5 images
+
+Both RP2040 builds passed with Pico SDK 2.2.0. REA found zero invalid or missing blocks. An independent UF2 check and ELF inspection confirmed that the RAM build stays in SRAM, has no linked flash erase or program functions, and that the persistent image ends before the setup volume.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x20017dff`, 382 blocks | `4bf657a89bf297c99192601f9eae9bb99b5e88334445031dfcc6645bc3e74f99` |
+| `open_captain.uf2` | `0x10000000–0x100184ff`, 389 blocks | `d984768797b366bd3be2dc16a09b5466e1179c67c1ea739b9f2b42849375430e` |
+
+The controller and storage suites passed with AddressSanitizer and UndefinedBehaviorSanitizer. The actual Scene/Stomp files passed through the RAM FAT store, controller, and simulated display. The first-boot symptom was reported on hardware after a prior flash and resolved on reboot. Its cause is unconfirmed. Version 0.2.5 initializes performance USB after loading the page, tries other presets after a load failure, and displays switch and setup diagnostics for a repeat test.
+
+## Verified 0.2.4 images
+
+Both RP2040 builds passed with Pico SDK 2.2.0. REA found zero invalid or missing blocks, and an independent check verified all UF2 addresses. All RAM trial ELF load ranges lie in SRAM, with no linked flash erase or program functions.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x200176ff`, 375 blocks | `0a34fbcf22045abceea22d0853a771e42cd4486f8e20ce7b20195a25ada71288` |
+| `open_captain.uf2` | `0x10000000–0x10017cff`, 381 blocks | `878002d46c804d6377c5868d9294326493b117ded3311fef5336459cc1361c66` |
+
+The host suites passed with AddressSanitizer and UndefinedBehaviorSanitizer. All 29 factory SuperMode pages, both examples, and the owner's Scene/Stomp pages parsed with zero unknown fields. A host run through the RAM-backed FAT store, controller, and simulated panel verified the large Scene/Stomp action labels, both palettes, the program override, the optional voltage, and the tuner. The existing rig's CC output, page changes, host LED feedback, and page recall also passed in that simulation.
+
+## Verified 0.2.3 images
+
+Both builds passed the RP2040 cross-build with Pico SDK 2.2.0. The host controller and RAM disk suites passed with AddressSanitizer and UndefinedBehaviorSanitizer. The parser accepted 29 factory SuperMode pages and both example presets with zero unknown fields.
+
+| Image | UF2 payload addresses, inclusive | SHA-256 |
+| --- | --- | --- |
+| `open_captain_ram_trial.uf2` | `0x20000000–0x200172ff`, 371 blocks | `d579a96ca61cb621c499e4134bf507ccee0901aec4529db838b363f0e9fd9915` |
+| `open_captain.uf2` | `0x10000000–0x100178ff`, 377 blocks | `9c2d19bbf08229b821cc1f3f40df54ab8957bc3980edd7598c63e9cc3eee9a77` |
+
+REA found no missing or invalid blocks in either image. An independent address check verified each UF2 block, and the RAM trial's ELF has only SRAM load ranges and no linked flash erase or program functions. The first RAM trial rendered USB Setup and SuperMode upside down on the tested pedal. Stock FW5 booted after power cycling. A host capture verified the corrected 180° pixel output for USB Setup, SuperMode, and the tuner. The owner subsequently confirmed the display rotation fix on the tested pedal.
+
+The 0.2.3 startup test runs the display driver with simulated SPI, PWM, and time, covering USB Setup, SuperMode, and a preset with zero brightness. The driver writes all 60 SPI strips with panel output blanked, enables scanout, keeps the backlight dark for another 100 ms, and ramps it over 50 ms. The timing runs in the display poll loop, so it adds no blocking delay to the MIDI loop. The owner confirmed that the revised sequence resolved the visible startup band on the tested pedal. [ST7789V display-off and display-on commands](https://files.seeedstudio.com/wiki/Grove-1.2inch-ips-display/ST7789V_SPEC_V1.2.pdf#page=192) · [Pimoroni ST7789 initialization](https://github.com/pimoroni/pimoroni-pico/blob/main/drivers/st7789/st7789.cpp#L998-L1015)
+
+After the persistent 0.2.1 test, the owner entered BOOTSEL with footswitch 1 and the encoder button and confirmed that stock FW5 booted again.
+
+The existing Scene/Stomp preset pair was checked with the compiled controller and RAM-backed FAT store. The test covered the first scene and stomp commands, UP navigation and its CC102 notification in both directions, incoming RGB SysEx, and STOMP recall after remount. The owner then confirmed the Scene/Stomp workflow, including page recall and host LED feedback, on the connected rig.

@@ -1,0 +1,16 @@
+[GlobalSetup]
+page_name = [MIDI I/O]
+midithrough = [on]
+externalmidicontrol = [on]
+externalmidicontrolch = [16]
+
+# F0 7E 7F 06 01 F7 is a universal Identity Request.
+[key1]
+ledcolor0 = [0x287BFF]
+short_dw1_name = [Identity request]
+short_dw1 = [SysEx][0x7E][0x7F][0x06][0x01][END]
+
+[key2]
+ledcolor0 = [0x36CC98]
+short_dw1_name = [CC test]
+short_dw1 = [1][CC][80][127]

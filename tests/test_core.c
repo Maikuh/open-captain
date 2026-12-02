@@ -1,0 +1,397 @@
+#include "captain/controller.h"
+
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct {
+    unsigned midi_count, hid_count, page, tracks_saved;
+    uint8_t midi[128][MC_MIDI_MAX];
+    unsigned length[128];
+    McView view;
+} Fixture;
+static McController controller;
+static Fixture fixture;
+
+static int string_byte(void *context) {
+    const char **text = context;
+    if (!**text) return -1;
+    return (unsigned char)*(*text)++;
+}
+
+static bool load_text(McPage *page, const char *text) {
+    mc_page_defaults(page);
+    McParseReport report;
+    const bool success = mc_page_parse(page, string_byte, &text, &report);
+    if (!success) fprintf(stderr, "%s\n", report.message);
+    return success;
+}
+
+static bool page_exists(void *context, unsigned page) {
+    (void)context;
+    return page <= 2;
+}
+
+static bool page_load(void *context, unsigned page, McPage *target) {
+    (void)context;
+    const char *source[] = {
+        "\xef\xbb\xbf[GlobalSetup]\r\npage_name = [Test]\r\n"
+        "externalmidicontrol = [on]\nexternalmidicontrolch = [16]\nledbright=[100]\n"
+        "CC_value_gropnumber=[14][3][15][2]\n"
+        "[key1]\nkeytimes=[2]\nledcolor0=[0x000000]\nledcolor1=[0xaabbcc]\n"
+        "ledcolor2=[0x123456]\nshort_dw1_name=[Test chord]\n"
+        "short_dw1=[1][NT][60][127] [1][NT][64][127]\n"
+        "short_up1=[1][NT][60][0] [1][NT][64][0]\n"
+        "long1=[1][CC][30][127]\nlong_up1=[1][CC][30][0]\n"
+        "short_dw2=[1][CC][12][127]\n"
+        "[key2]\nshort_dw1=[HID][delay][50][END] [HID][send][A][b][END] "
+        "[SysEX][01][02][END] [preset][value_inc] [1][PC][5][-]\n"
+        "[key3]\nshort_dw1=[1][CCT][40][127]\n"
+        "[key4]\nshort_dw1=[1][CC][14][bank_inc] [1][CC][14][auto1]\n"
+        "[key5]\nshort_dw1=[timeengine][record] [1][CC][70][2]\n"
+        "[keyA]\nshort_dw1=[timeengine][stop]\n"
+        "[keyB]\nshort_dw1=[timeengine][begin]\n",
+        "[GlobalSetup]\npage_name=[Page one]\nexternalmidicontrol=[on]\n"
+        "pc_open_num=[0]\ndisplay_number_ABC=[abc5]\ndisplay_bank_offset=[1]\n"
+        "display_theme=[amber]\n[key1]\nshort_dw1_name=[SCN1]\nshort_dw1=[1][CC][70][127]\n"
+        "short_dw2=[1][PC][5][-]\n",
+        "[key1]\ninvalid line\n"
+    };
+    return page <= 2 && load_text(target, source[page]);
+}
+
+static void page_remember(void *context, unsigned page) {
+    ((Fixture *)context)->page = page;
+}
+
+static void midi(void *context, McPort port, const uint8_t *bytes, unsigned length) {
+    Fixture *f = context;
+    if (port != MC_DIN) return;
+    assert(f->midi_count < 128);
+    f->length[f->midi_count] = length;
+    memcpy(f->midi[f->midi_count++], bytes, length);
+}
+
+static bool hid(void *context, McHidOp op, const uint8_t *data, unsigned length) {
+    Fixture *f = context;
+    assert(op == MC_HID_TEXT && length == 2 && !memcmp(data, "Ab", 2));
+    ++f->hid_count;
+    return true;
+}
+
+static void show(void *context, const McView *view) { ((Fixture *)context)->view = *view; }
+
+static bool load_track(void *context, unsigned track, McTrackRow *rows, unsigned *length) {
+    (void)context;
+    assert(track == 1 && *length >= 2);
+    rows[0] = (McTrackRow){.at = 5, .size = 3, .bytes = {0xb0, 7, 99}};
+    rows[1] = (McTrackRow){.at = 10};
+    *length = 2;
+    return true;
+}
+
+static bool save_track(void *context, unsigned track, const McTrackRow *rows,
+                       unsigned length, uint32_t duration) {
+    assert(track == 1 && length == 1 && duration > 0);
+    assert(rows[0].at == 0 && rows[0].size == 3 && rows[0].bytes[1] == 70);
+    ++((Fixture *)context)->tracks_saved;
+    return true;
+}
+
+static void start(unsigned held, uint32_t now) {
+    memset(&fixture, 0, sizeof(fixture));
+    const McPlatform platform = {.context = &fixture, .has_page = page_exists, .load_page = page_load,
+        .remember_page = page_remember, .midi = midi, .hid = hid, .show = show,
+        .load_track = load_track, .save_track = save_track};
+    mc_controller_init(&controller, platform, 0, (uint16_t)held, now);
+}
+
+static void poll(unsigned keys, uint32_t now) {
+    mc_controller_poll(&controller, (uint16_t)keys, now);
+}
+
+static void set_keys(unsigned keys, uint32_t now) {
+    poll(keys, now);
+    poll(keys, now + 16);
+}
+
+static void input(const uint8_t *bytes, unsigned size) {
+    for (unsigned i = 0; i < size; ++i) mc_controller_midi(&controller, MC_USB, bytes[i]);
+}
+
+static void test_gestures(void) {
+    start(1, 0);
+    poll(1, 0);
+    assert(fixture.view.held_keys == 1 && !fixture.midi_count);
+    set_keys(0, 10);
+    assert(!fixture.view.held_keys && !fixture.midi_count);
+    set_keys(1, 30);
+    assert(fixture.view.held_keys == 1);
+    assert(fixture.midi_count == 2);
+    assert(fixture.midi[0][0] == 0x90 && fixture.midi[1][1] == 64);
+    assert(!strcmp(fixture.view.action, "Test chord"));
+    assert(fixture.view.leds[0][2] == 0xaabbcc);
+    poll(1, 1046);
+    set_keys(0, 1050);
+    assert(fixture.midi_count == 4);
+    assert(fixture.midi[2][1] == 30 && fixture.midi[2][2] == 127);
+    assert(fixture.midi[3][1] == 30 && fixture.midi[3][2] == 0);
+    set_keys(1, 1080);
+    assert(fixture.midi_count == 5 && fixture.midi[4][1] == 12);
+    assert(fixture.view.leds[0][0] == 0x123456);
+    set_keys(0, 1110);
+    set_keys(1, 1140);
+    set_keys(0, 1170);
+    assert(fixture.midi_count == 9 && fixture.midi[8][2] == 0);
+}
+
+static void test_remote_and_page(void) {
+    start(0, 0);
+    poll(0, 0);
+    assert(fixture.view.has_program && fixture.view.page->display_theme == MC_THEME_CLASSIC);
+    const uint8_t rejected[] = {0xb0, 1, 1};
+    input(rejected, sizeof(rejected));
+    poll(0, 0);
+    assert(!fixture.midi_count);
+    const uint8_t rgb[] = {0xf0, 0, 4, 0x10, 0x0a, 0x7f, 0x50, 0, 0x7f, 0x50, 0, 0, 0, 0x55, 0xf7};
+    input(rgb, sizeof(rgb));
+    poll(0, 1);
+    assert(fixture.view.leds[9][0] == 0xfea000 && fixture.view.leds[9][2] == 0x0000aa);
+    const uint8_t step[] = {0xbf, 21, 2, 1, 1, 1, 3};
+    input(step, sizeof(step));
+    poll(0, 2);
+    assert(fixture.midi_count == 1 && fixture.midi[0][1] == 12);
+    set_keys(2, 10);
+    poll(2, 75);
+    assert(fixture.hid_count == 0);
+    poll(2, 76);
+    assert(fixture.hid_count == 1 && fixture.page == 1);
+    assert(fixture.midi[1][0] == 0xf0 && fixture.length[1] == 4);
+    assert(fixture.midi[2][0] == 0xc0 && fixture.midi[2][1] == 5);
+    assert(!fixture.view.has_program && fixture.view.page->display_theme == MC_THEME_AMBER);
+    const uint8_t invalid_page[] = {0xbf, 20, 2};
+    input(invalid_page, sizeof(invalid_page));
+    poll(2, 100);
+    assert(fixture.view.page_error && fixture.view.page_index == 1);
+}
+
+static void test_values_and_track(void) {
+    start(0, 0);
+    set_keys(4, 10);
+    set_keys(0, 29);
+    set_keys(4, 48);
+    assert(fixture.midi_count == 2 && fixture.midi[0][2] == 127 && fixture.midi[1][2] == 0);
+    set_keys(8, 70);
+    assert(fixture.midi_count == 4 && fixture.midi[2][2] == 3 && fixture.midi[3][2] == 4);
+    set_keys(16, 92);
+    set_keys(32, 114);
+    assert(fixture.tracks_saved == 1 && fixture.view.track_state == 0);
+    set_keys(64, 136);
+    poll(64, 157);
+    assert(fixture.midi_count == 6 && fixture.midi[5][2] == 99);
+    poll(64, 162);
+    assert(fixture.view.track_state == 0);
+}
+
+static void count_message(void *context, const uint8_t *bytes, unsigned length) {
+    midi(context, MC_DIN, bytes, length);
+}
+
+static void test_midi_framing(void) {
+    McMidiParser parser = {0};
+    memset(&fixture, 0, sizeof(fixture));
+    const uint8_t bytes[] = {1, 0x90, 63, 0xf8, 127, 65, 0, 0xf2, 1, 2, 46, 32,
+                              0xf0, 0x01, 0x02, 0xf8, 0xf7};
+    for (unsigned i = 0; i < sizeof(bytes); ++i) mc_midi_byte(&parser, bytes[i], count_message, &fixture);
+    assert(fixture.midi_count == 6 && fixture.midi[0][0] == 0xf8);
+    assert(fixture.midi[2][0] == 0x90 && fixture.midi[2][1] == 65 && fixture.midi[2][2] == 0);
+    assert(fixture.midi[3][0] == 0xf2 && fixture.length[3] == 3);
+    assert(fixture.midi[5][0] == 0xf0 && fixture.length[5] == 4);
+}
+
+static void test_usb_packets(void) {
+    uint8_t packets[MC_USB_PACKET_MAX][4];
+    const uint8_t clock[] = {0xf8};
+    assert(mc_midi_usb_packets(clock, sizeof(clock), packets) == 1);
+    assert(packets[0][0] == 0x0f && packets[0][1] == 0xf8 && !packets[0][2]);
+    const uint8_t sx[] = {0xf0, 0, 0x04, 0x10, 0x25, 0xf7};
+    assert(mc_midi_usb_packets(sx, sizeof(sx), packets) == 2);
+    assert(packets[0][0] == 4 && packets[0][1] == 0xf0 && packets[1][0] == 7 && packets[1][3] == 0xf7);
+    const uint8_t short_sx[] = {0xf0, 0x01, 2, 3, 0xf7};
+    assert(mc_midi_usb_packets(short_sx, sizeof(short_sx), packets) == 2);
+    assert(packets[1][0] == 6 && packets[1][2] == 0xf7 && !packets[1][3]);
+}
+
+static void test_kemper(void) {
+    McKemper k;
+    uint8_t beacon[13];
+    mc_kemper_init(&k, 100);
+    assert(mc_kemper_tick(&k, 100, beacon) == sizeof(beacon));
+    assert(beacon[4] == 2 && beacon[8] == 0x40 && beacon[10] == 0x23);
+    const uint8_t sense[] = {0xf0, 0, 0x20, 0x33, 0, 0, 0x7e, 0, 0x7f, 0xf7};
+    assert(mc_kemper_receive(&k, sense, sizeof(sense), 450) && k.connected);
+    const uint8_t effect[] = {0xf0, 0, 0x20, 0x33, 0, 0, 1, 0, 0x32, 3, 0, 1, 0xf7};
+    assert(mc_kemper_receive(&k, effect, sizeof(effect), 451) && k.effect_enabled == 1);
+    const uint8_t tuner[] = {0xf0, 0, 0x20, 0x33, 0, 0, 1, 0, 0x7f, 0x7e, 0, 1, 0xf7};
+    assert(mc_kemper_receive(&k, tuner, sizeof(tuner), 452) && k.tuner);
+    const uint8_t pitch[] = {0xf0, 0, 0x20, 0x33, 0, 0, 1, 0, 0x7d, 0x54, 0, 57, 0xf7};
+    assert(mc_kemper_receive(&k, pitch, sizeof(pitch), 453) && k.note == 9);
+    assert(mc_kemper_tick(&k, 1950, beacon) == sizeof(beacon));
+    assert(!k.connected && !k.tuner);
+}
+
+static bool player_page(void *context, unsigned number, McPage *page) {
+    (void)context;
+    return load_text(page, number == 0
+        ? "[GlobalSetup]\npage_name=[Player]\nkemper_player=[on]\n"
+          "externalmidicontrol=[on]\n[key1]\nshort_dw1=[preset][1]\n"
+        : "[GlobalSetup]\npage_name=[Regular MIDI]\n");
+}
+
+static void test_player_preset(void) {
+    memset(&fixture, 0, sizeof(fixture));
+    const McPlatform platform = {.context = &fixture, .has_page = page_exists, .load_page = player_page,
+        .midi = midi, .show = show};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    poll(0, 0);
+    assert(fixture.midi_count == 1 && fixture.midi[0][8] == 0x40 && fixture.view.page->kemper_player);
+    assert(fixture.view.has_program);
+    const uint8_t rig_name[] = {0xf0, 0, 0x20, 0x33, 2, 0x7f, 3, 0, 0, 1, 'T', 'e', 's', 't', 0, 0xf7};
+    input(rig_name, sizeof(rig_name));
+    poll(0, 2);
+    assert(!strcmp(fixture.view.remote_name, "Test"));
+    set_keys(1, 10);
+    assert(fixture.view.page_index == 1 && !fixture.view.page->kemper_player && !fixture.view.remote_name[0]);
+    input(rig_name, sizeof(rig_name));
+    poll(1, 6000);
+    assert(!fixture.view.remote_name[0] && fixture.midi_count == 1);
+}
+
+static void test_display_settings(void) {
+    static McPage page;
+    assert(load_text(&page, "[GlobalSetup]\npage_name=[Scene]\n"));
+    assert(page.display_mode == MC_DISPLAY_AUTO && page.display_theme == MC_THEME_CLASSIC &&
+           !page.display_battery && page.display_expression);
+    assert(load_text(&page, "[GlobalSetup]\ndisplay_mode=[Action]\ndisplay_theme=[Amber]\n"
+                            "display_battery=[on]\ndisplay_expression=[off]\n"));
+    assert(page.display_mode == MC_DISPLAY_ACTION && page.display_theme == MC_THEME_AMBER &&
+           page.display_battery && !page.display_expression);
+    assert(load_text(&page, "[GlobalSetup]\ndisplay_mode=[program]\n"));
+    assert(page.display_mode == MC_DISPLAY_PROGRAM);
+    const char *invalid = "[GlobalSetup]\ndisplay_mode=[label]\ndisplay_theme=[blue]\n";
+    McParseReport report;
+    assert(!mc_page_parse(&page, string_byte, &invalid, &report) && report.errors == 2);
+}
+
+static bool tempo_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    return page == 1 && load_text(target,
+        "[GlobalSetup]\npage_name=[Tempo]\nexp1_min=[127]\nexp1_max=[0]\n"
+        "[keyE]\nledmode=[tap]\nshort_dw1_name=[Tap tempo]\nshort_dw1=[1][CC][30][127]\n"
+        "[keyA]\nshort_dw1=[1][CC][31][autotap]\n"
+        "[keyD]\nledmode=[tap]\nshort_up1=[1][CC][80][127]\nlong1=[1][CC][81][127]\n");
+}
+
+static void test_boot_fallback_expression_and_tempo(void) {
+    memset(&fixture, 0, sizeof(fixture));
+    const McPlatform platform = {.context = &fixture, .has_page = page_exists, .load_page = tempo_page,
+        .midi = midi, .show = show};
+    mc_controller_init(&controller, platform, 2, 0, 0);
+    poll(0, 0);
+    assert(fixture.view.page_error && fixture.view.page_index == 1);
+    assert(!fixture.view.expression_input && !fixture.view.bpm);
+    mc_controller_expression(&controller, 0, 32);
+    poll(0, 1);
+    assert(fixture.view.expression_input == 1 && fixture.view.expression_value == 25);
+    assert(fixture.midi_count == 1 && fixture.midi[0][2] == 95);
+    mc_controller_expression(&controller, 1, 127);
+    mc_controller_expression(&controller, 0, 32);
+    poll(0, 2);
+    assert(fixture.view.expression_input == 2 && fixture.view.expression_value == 100);
+    assert(fixture.midi_count == 2);
+    set_keys(1u << 9, 10);
+    assert(fixture.view.bpm == 0 && fixture.midi[2][1] == 30);
+    set_keys(0, 45);
+    set_keys(1u << 9, 510);
+    assert(fixture.view.bpm == 120 && fixture.midi[3][1] == 30);
+    set_keys(0, 545);
+    set_keys(1u << 5, 1000);
+    set_keys(0, 1040);
+    assert(fixture.midi_count == 4);
+    set_keys(1u << 5, 1400);
+    assert(fixture.view.bpm == 150 && fixture.midi_count == 5 && fixture.midi[4][1] == 31);
+    set_keys(0, 1450);
+    set_keys(1u << 8, 1500);
+    set_keys(0, 1550);
+    assert(fixture.midi_count == 6 && fixture.midi[5][1] == 80);
+    set_keys(1u << 8, 2050);
+    assert(fixture.view.bpm == 150);
+    poll(1u << 8, 3066);
+    set_keys(0, 3100);
+    assert(fixture.view.bpm == 150 && fixture.midi_count == 7 && fixture.midi[6][1] == 81);
+}
+
+typedef struct { unsigned count, length; McPort port; uint8_t bytes[MC_MIDI_MAX]; } MidiCapture;
+
+static void capture_route(void *context, McPort port, const uint8_t *bytes, unsigned length) {
+    MidiCapture *capture = context;
+    ++capture->count;
+    capture->port = port;
+    capture->length = length;
+    memcpy(capture->bytes, bytes, length);
+}
+
+static bool thru_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    return page == 0 && load_text(target,
+        "[GlobalSetup]\nmidithrough=[on]\nexternalmidicontrol=[on]\n"
+        "[key1]\nshort_dw1=[SysEx][0x7e][0x7f][0x06][0x01][END]\n");
+}
+
+static void test_midi_routes(void) {
+    MidiCapture capture = {0};
+    const McPlatform platform = {.context = &capture, .load_page = thru_page, .midi = capture_route};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    const uint8_t sysex[] = {0xf0, 0x7e, 0x7f, 6, 1, 0xf7};
+    set_keys(1, 10);
+    assert(capture.count == 2 && capture.port == MC_DIN && capture.length == sizeof(sysex));
+    assert(!memcmp(capture.bytes, sysex, sizeof(sysex)));
+    for (unsigned i = 0; i < sizeof(sysex); ++i) mc_controller_midi(&controller, MC_DIN, sysex[i]);
+    assert(capture.count == 3 && capture.port == MC_USB && capture.length == sizeof(sysex));
+    assert(!memcmp(capture.bytes, sysex, sizeof(sysex)));
+    input(sysex, sizeof(sysex));
+    assert(capture.count == 4 && capture.port == MC_DIN);
+    const uint8_t cc[] = {0xb0, 80, 127};
+    input(cc, sizeof(cc));
+    assert(capture.count == 5 && capture.port == MC_DIN && !memcmp(capture.bytes, cc, sizeof(cc)));
+    for (unsigned i = 0; i < sizeof(cc); ++i) mc_controller_midi(&controller, MC_DIN, cc[i]);
+    assert(capture.count == 6 && capture.port == MC_USB && !memcmp(capture.bytes, cc, sizeof(cc)));
+    const uint8_t led[] = {0xf0, 0, 4, 0x10, 1, 127, 0, 0, 127, 0, 0, 127, 0, 0, 0xf7};
+    input(led, sizeof(led));
+    assert(capture.count == 6 && controller.keys[0].rgb_override);
+    const uint8_t running_data[] = {81, 127};
+    mc_controller_midi_reset(&controller, MC_USB);
+    input(running_data, sizeof(running_data));
+    assert(capture.count == 6);
+    for (unsigned i = 0; i < sizeof(running_data); ++i)
+        mc_controller_midi(&controller, MC_DIN, running_data[i]);
+    assert(capture.count == 7 && capture.port == MC_USB && capture.bytes[1] == 81);
+}
+
+int main(void) {
+    test_gestures();
+    test_remote_and_page();
+    test_values_and_track();
+    test_midi_framing();
+    test_usb_packets();
+    test_kemper();
+    test_player_preset();
+    test_display_settings();
+    test_boot_fallback_expression_and_tempo();
+    test_midi_routes();
+    puts("Controller checks passed");
+    return 0;
+}

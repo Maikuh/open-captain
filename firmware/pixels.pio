@@ -1,0 +1,11 @@
+.program captain_pixels
+.side_set 1
+; 800 kHz GRB output, ten PIO cycles per bit.
+.wrap_target
+bit_loop:
+    out x, 1            side 0 [2]
+    jmp !x send_zero         side 1 [2]
+    jmp bit_loop        side 1 [3]
+send_zero:
+    nop                 side 0 [3]
+.wrap

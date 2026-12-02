@@ -1,0 +1,573 @@
+#include "captain/config.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+
+typedef struct { char *rest; bool bad; } Tokens;
+
+static char *trim(char *text) {
+    while (isspace((unsigned char)*text)) ++text;
+    char *end = text + strlen(text);
+    while (end > text && isspace((unsigned char)end[-1])) *--end = 0;
+    return text;
+}
+
+static bool same(const char *left, const char *right) {
+    while (*left && tolower((unsigned char)*left) == tolower((unsigned char)*right)) {
+        ++left;
+        ++right;
+    }
+    return !*left && !*right;
+}
+
+static char *next_token(Tokens *tokens) {
+    char *start = trim(tokens->rest);
+    if (!*start || *start == '#' || *start == ';' || !strncmp(start, "//", 2)) return NULL;
+    char *end = *start == '[' ? strchr(start + 1, ']') : NULL;
+    if (!end) {
+        tokens->bad = true;
+        return NULL;
+    }
+    *end = 0;
+    tokens->rest = end + 1;
+    return trim(start + 1);
+}
+
+static bool number(const char *text, unsigned max, unsigned *value) {
+    if (!text || !isdigit((unsigned char)*text)) return false;
+    const int base = text[0] == '0' && (text[1] == 'x' || text[1] == 'X') ? 16 : 10;
+    char *end;
+    const unsigned long candidate = strtoul(text, &end, base);
+    if (*end || candidate > max) return false;
+    *value = (unsigned)candidate;
+    return true;
+}
+
+static bool boolean(const char *text, bool *value) {
+    if (same(text, "on") || same(text, "1")) *value = true;
+    else if (same(text, "off") || same(text, "0")) *value = false;
+    else return false;
+    return true;
+}
+
+int mc_key_number(char label) {
+    if (label >= '1' && label <= '5') return label - '1';
+    label = (char)toupper((unsigned char)label);
+    return label >= 'A' && label <= 'E' ? 5 + label - 'A' : -1;
+}
+
+void mc_page_defaults(McPage *page) {
+    memset(page, 0, sizeof(*page));
+    snprintf(page->name, sizeof(page->name), "MIDI");
+    page->command_count = 1;
+    page->payload_used = 1;
+    page->long_ms = 1000;
+    page->tap_min = 20;
+    page->tap_max = 256;
+    page->led_brightness = 45;
+    page->screen_brightness = 80;
+    page->display_expression = true;
+    page->low_light = 10;
+    page->external_ch = 16;
+    page->encoder_ch = 1;
+    page->encoder_cc = 43;
+    page->encoder_toggle = 40;
+    page->group_size = 5;
+    page->pc_bank_select = 1;
+    page->wireless_id = 8;
+    page->wireless_db = 6;
+    page->dim_selection = true;
+    page->expression[0] = (McExpression){1, 1, 0, 127};
+    page->expression[1] = (McExpression){1, 7, 0, 127};
+    for (unsigned i = 0; i < MC_KEYS; ++i) page->keys[i].steps = 1;
+}
+
+static uint16_t save(McPage *page, const void *data, size_t size) {
+    if (size > MC_PAYLOAD - page->payload_used) return 0;
+    const uint16_t offset = page->payload_used;
+    memcpy(page->payload + offset, data, size);
+    page->payload_used += (uint16_t)size;
+    return offset;
+}
+
+static bool append(McPage *page, McList *list, McCommand command) {
+    if (page->command_count > MC_COMMANDS) return false;
+    const uint16_t i = page->command_count++;
+    page->commands[i] = command;
+    if (list->last) page->commands[list->last].next = i;
+    else list->first = i;
+    list->last = i;
+    return true;
+}
+
+static bool value_op(const char *text, unsigned max, McCommand *command) {
+    unsigned value;
+    if (!text) return false;
+    if (number(text, max, &value)) command->value = (uint16_t)value;
+    else if (same(text, "value_inc")) command->op = MC_INC;
+    else if (same(text, "value_dec")) command->op = MC_DEC;
+    else if (same(text, "bank_inc")) command->op = MC_BANK_INC;
+    else if (same(text, "bank_dec")) command->op = MC_BANK_DEC;
+    else if (same(text, "autotap")) command->op = MC_AUTO_TAP;
+    else if (!strncasecmp(text, "auto", 4) && number(text + 4, 9, &value)) {
+        command->op = MC_AUTO;
+        command->value = (uint16_t)value;
+    } else return false;
+    return true;
+}
+
+static bool put_midi(McPage *page, McCommand *command, const uint8_t *bytes, unsigned size) {
+    command->opcode = MC_CMD_MIDI;
+    command->size = (uint8_t)size;
+    command->data = save(page, bytes, size);
+    return command->data != 0;
+}
+
+static bool channel_command(McPage *page, Tokens *tokens, unsigned channel, McCommand *command) {
+    const char *type = next_token(tokens);
+    const char *first = next_token(tokens);
+    const char *second = next_token(tokens);
+    unsigned number_a, number_b;
+    command->channel = (uint8_t)channel;
+    if (!type || !first || !second) return false;
+    if (same(type, "pc")) {
+        command->opcode = MC_CMD_PC;
+        return value_op(first, 16383, command) && command->op != MC_AUTO_TAP;
+    }
+    if (!number(first, 127, &number_a)) return false;
+    command->number = (uint8_t)number_a;
+    if (same(type, "cc") || same(type, "cct")) {
+        command->opcode = same(type, "cc") ? MC_CMD_CC : MC_CMD_TOGGLE;
+        return value_op(second, 127, command) &&
+               (command->opcode != MC_CMD_TOGGLE || command->op == MC_SET);
+    }
+    if (!same(type, "nt") || !number(second, 127, &number_b)) return false;
+    const uint8_t note[] = {(uint8_t)(0x90u | (channel - 1u)), (uint8_t)number_a, (uint8_t)number_b};
+    return put_midi(page, command, note, sizeof(note));
+}
+
+typedef struct { const char *name; uint8_t value; } NamedByte;
+
+static unsigned named_byte(const NamedByte *names, size_t count, const char *text) {
+    for (size_t i = 0; i < count; ++i) if (same(text, names[i].name)) return names[i].value;
+    return 0;
+}
+#define COUNT_OF(array) (sizeof(array) / sizeof((array)[0]))
+
+static bool hid_command(McPage *page, Tokens *tokens, McCommand *command) {
+    static const NamedByte modifiers[] = {
+        {"ctrl", 1}, {"shift", 2}, {"alt", 4}, {"option", 4}, {"windows", 8}, {"command", 8}
+    };
+    static const NamedByte keys[] = {
+        {"enter",40},{"esc",41},{"backspace",42},{"tab",43},{"space",44},{"minus",45},
+        {"plus",46},{"home",74},{"page_up",75},{"delete",76},{"end",77},{"page_down",78},
+        {"right",79},{"left",80},{"down",81},{"up",82},{"pn_/",84},{"pn_*",85},
+        {"pn_-",86},{"pn_+",87},{"pn_enter",88},{"pn_0",98},{"pn_point",99}
+    };
+    static const NamedByte controls[] = {
+        {"vol_up",0xe9},{"vol_down",0xea},{"play_pause",0xcd},{"stop",0xb7},
+        {"prev_track",0xb6},{"next_track",0xb5}
+    };
+    const char *operation = next_token(tokens);
+    if (!operation) return false;
+    const char *args[12];
+    unsigned count = 0;
+    const char *token;
+    while ((token = next_token(tokens)) && !same(token, "end")) {
+        if (count == COUNT_OF(args)) return false;
+        args[count++] = token;
+    }
+    if (!token || !count) return false;
+    if (same(operation, "delay")) {
+        unsigned delay;
+        if (count != 1 || !number(args[0], 60000, &delay)) return false;
+        command->opcode = MC_CMD_WAIT;
+        command->value = (uint16_t)delay;
+        return true;
+    }
+    command->opcode = MC_CMD_HID;
+    if (same(operation, "send")) command->op = MC_HID_SEND;
+    else if (same(operation, "press")) command->op = MC_HID_PRESS;
+    else if (same(operation, "release")) command->op = MC_HID_RELEASE;
+    else return false;
+    uint8_t packet[10] = {0}; /* modifiers, mouse buttons, consumer usage, and six key usages */
+    unsigned used = 0, letters = 0;
+    char text[7] = {0};
+    for (unsigned i = 0; i < count; ++i) {
+        const char *arg = args[i];
+        unsigned usage = named_byte(modifiers, COUNT_OF(modifiers), arg);
+        if (usage) {
+            packet[0] |= (uint8_t)usage;
+            continue;
+        }
+        if (same(arg, "mouse_l") || same(arg, "mouse_r")) {
+            packet[1] |= same(arg, "mouse_l") ? 1u : 2u;
+            continue;
+        }
+        usage = named_byte(controls, COUNT_OF(controls), arg);
+        if (usage) {
+            if (packet[2]) return false;
+            packet[2] = (uint8_t)usage;
+            continue;
+        }
+        usage = named_byte(keys, COUNT_OF(keys), arg);
+        unsigned n;
+        if (!usage && strlen(arg) == 1 && isalpha((unsigned char)*arg)) {
+            if (letters < 6) text[letters++] = *arg;
+            usage = 4u + (unsigned)(tolower((unsigned char)*arg) - 'a');
+        } else if (!usage && (arg[0] == 'f' || arg[0] == 'F') && number(arg + 1, 12, &n) && n) {
+            usage = 57 + n;
+        } else if (!usage && strlen(arg) == 4 && !strncasecmp(arg, "pn_", 3) &&
+                   number(arg + 3, 9, &n) && n) {
+            usage = 88 + n;
+        }
+        if (!usage || used == 6) return false;
+        packet[3 + used++] = (uint8_t)usage;
+        if (same(arg, "plus")) packet[0] |= 2u;
+    }
+    if (letters == count && command->op == MC_HID_SEND) {
+        command->op = MC_HID_TEXT;
+        command->data = save(page, text, count);
+        command->size = (uint8_t)count;
+    } else {
+        command->data = save(page, packet, 9);
+        command->size = 9;
+    }
+    return command->data != 0;
+}
+
+static bool system_command(McCommand *command, const char *type, const char *argument) {
+    const char *const names[] = {"songpp", "songppinc", "songppdec", "songppreset",
+                                 "songselect", "songselectinc", "songselectdec"};
+    const uint8_t ops[] = {MC_SET, MC_INC, MC_DEC, MC_RESET, MC_SET, MC_INC, MC_DEC};
+    for (unsigned i = 0; i < COUNT_OF(names); ++i) {
+        if (!same(type, names[i])) continue;
+        command->opcode = i < 4 ? MC_CMD_SONG_POSITION : MC_CMD_SONG_SELECT;
+        command->op = ops[i];
+        unsigned value = 0;
+        if (command->op == MC_SET && !number(argument, i < 4 ? 16383 : 127, &value)) return false;
+        command->value = (uint16_t)value;
+        return true;
+    }
+    return false;
+}
+
+static bool parse_command(McPage *page, Tokens *tokens, const char *type, McCommand *command) {
+    static const NamedByte realtime[] = {
+        {"start", 0xfa}, {"continue", 0xfb}, {"stop", 0xfc}, {"systemreset", 0xff},
+        {"clock", 0xf8}, {"activesense", 0xfe}
+    };
+    unsigned value;
+    if (number(type, 16, &value) && value) return channel_command(page, tokens, value, command);
+    if (same(type, "hid")) return hid_command(page, tokens, command);
+    if (same(type, "sysex")) {
+        uint8_t bytes[MC_MIDI_MAX] = {0xf0};
+        unsigned count = 1;
+        const char *arg;
+        while ((arg = next_token(tokens)) && !same(arg, "end")) {
+            if (count >= sizeof(bytes) - 1 || !number(arg, 127, &value)) return false;
+            bytes[count++] = (uint8_t)value;
+        }
+        if (!arg) return false;
+        bytes[count++] = 0xf7;
+        return put_midi(page, command, bytes, count);
+    }
+    const char *arg = next_token(tokens);
+    if (!arg) return false;
+    if (same(type, "preset") || same(type, "timeengine")) {
+        command->opcode = same(type, "preset") ? MC_CMD_PAGE : MC_CMD_TRACK;
+        if (command->opcode == MC_CMD_TRACK) {
+            if (same(arg, "begin")) command->op = MC_PLAY;
+            else if (same(arg, "stop")) command->op = MC_STOP;
+            else if (same(arg, "record")) command->op = MC_RECORD;
+            if (command->op) return true;
+        }
+        return value_op(arg, 99, command) && command->op <= MC_DEC;
+    }
+    if (same(type, "syscmn")) return system_command(command, arg, next_token(tokens));
+    if (same(type, "realtime")) {
+        const uint8_t byte = (uint8_t)named_byte(realtime, COUNT_OF(realtime), arg);
+        return byte && put_midi(page, command, &byte, 1);
+    }
+    if (same(type, "expccchange")) {
+        uint8_t data[4];
+        if (!same(arg, "exp1") && !same(arg, "exp2")) return false;
+        command->opcode = MC_CMD_EXP;
+        command->number = same(arg, "exp1") ? 0 : 1;
+        for (unsigned i = 0; i < COUNT_OF(data); ++i) {
+            if (!number(next_token(tokens), i == 0 ? 16 : 127, &value) || (i == 0 && !value))
+                return false;
+            data[i] = (uint8_t)value;
+        }
+        command->data = save(page, data, sizeof(data));
+        return command->data != 0;
+    }
+    return false;
+}
+
+static bool commands(McPage *page, McList *list, char *text) {
+    Tokens tokens = {text, false};
+    const char *type;
+    while ((type = next_token(&tokens))) {
+        McCommand command = {0};
+        if (!parse_command(page, &tokens, type, &command) || !append(page, list, command)) return false;
+    }
+    return !tokens.bad;
+}
+
+typedef enum { UNKNOWN, VALID, INVALID } Field;
+typedef struct { const char *name; size_t offset; unsigned max; } Setting;
+#define PAGE_FIELD(field, max) {#field, offsetof(McPage, field), max}
+
+static Field global_settings(McPage *page, const char *key, char *value) {
+    static const Setting integers[] = {
+        {"ledbright", offsetof(McPage, led_brightness), 100},
+        {"screenbright", offsetof(McPage, screen_brightness), 100},
+        {"lowlightlevel", offsetof(McPage, low_light), 100},
+        {"externalmidicontrolch", offsetof(McPage, external_ch), 16},
+        {"encoderch", offsetof(McPage, encoder_ch), 16},
+        {"encoderccnum", offsetof(McPage, encoder_cc), 127},
+        {"encoderkeycctoggle", offsetof(McPage, encoder_toggle), 127},
+        {"group_number", offsetof(McPage, group_size), 128},
+        {"display_bank_offset", offsetof(McPage, bank_offset), 127},
+        PAGE_FIELD(pc_bank_select, 10), PAGE_FIELD(wireless_id, 99), PAGE_FIELD(wireless_db, 14),
+    };
+    static const Setting switches[] = {
+        {"midithrough", offsetof(McPage, through), 0},
+        {"externalmidicontrol", offsetof(McPage, external), 0},
+        {"ledselectlowlight", offsetof(McPage, dim_selection), 0},
+        {"wireless_2.4g", offsetof(McPage, wireless), 0},
+        PAGE_FIELD(battery_charge, 0), PAGE_FIELD(kemper_player, 0),
+        PAGE_FIELD(display_battery, 0), PAGE_FIELD(display_expression, 0)
+    };
+    unsigned n;
+    if (!strncmp(key, "pc_group_", 9) && number(key + 9, 9, &n))
+        return commands(page, &page->pc_groups[n], value) ? VALID : INVALID;
+    Tokens tokens = {value, false};
+    const char *first = next_token(&tokens);
+    if (same(key, "cc_value_gropnumber") || same(key, "cc_value_groupnumber")) {
+        while (first) {
+            unsigned size;
+            if (!number(first, 127, &n) || !number(next_token(&tokens), 128, &size) || !size)
+                return INVALID;
+            page->cc_group[n] = (uint8_t)size;
+            first = next_token(&tokens);
+        }
+        return tokens.bad ? INVALID : VALID;
+    }
+    if (!first) return tokens.bad ? INVALID : UNKNOWN;
+    for (unsigned i = 0; i < COUNT_OF(integers); ++i) {
+        const Setting *field = &integers[i];
+        if (!same(key, field->name)) continue;
+        if (!number(first, field->max, &n) || (!n && (field->max == 16 || field->max == 128)))
+            return INVALID;
+        *((uint8_t *)page + field->offset) = (uint8_t)n;
+        return VALID;
+    }
+    for (unsigned i = 0; i < COUNT_OF(switches); ++i) {
+        if (same(key, switches[i].name))
+            return boolean(first, (bool *)((char *)page + switches[i].offset)) ? VALID : INVALID;
+    }
+    if (same(key, "page_name")) {
+        snprintf(page->name, sizeof(page->name), "%s", first);
+        return VALID;
+    }
+    if (same(key, "display_mode")) {
+        if (same(first, "auto")) page->display_mode = MC_DISPLAY_AUTO;
+        else if (same(first, "program")) page->display_mode = MC_DISPLAY_PROGRAM;
+        else if (same(first, "action")) page->display_mode = MC_DISPLAY_ACTION;
+        else return INVALID;
+        return VALID;
+    }
+    if (same(key, "display_theme")) {
+        if (same(first, "classic")) page->display_theme = MC_THEME_CLASSIC;
+        else if (same(first, "amber")) page->display_theme = MC_THEME_AMBER;
+        else return INVALID;
+        return VALID;
+    }
+    if (same(key, "long_press_timing")) {
+        const char *const seconds[] = {"1", "1.5", "2", "2.5", "3"};
+        for (unsigned i = 0; i < COUNT_OF(seconds); ++i) {
+            if (same(first, seconds[i])) {
+                page->long_ms = (uint16_t)(1000u + 500u * i);
+                return VALID;
+            }
+        }
+        return INVALID;
+    }
+    const bool pc_open = same(key, "pc_open_num") || same(key, "pc_opennum");
+    if (pc_open || same(key, "tapcountmin") || same(key, "tapcountmax")) {
+        if (!number(first, 16383, &n)) return INVALID;
+        if (pc_open) page->pc_open = (uint16_t)n;
+        else if (same(key, "tapcountmin")) page->tap_min = (uint16_t)n;
+        else page->tap_max = (uint16_t)n;
+        return VALID;
+    }
+    if (same(key, "display_number_abc")) {
+        page->display_group = !strncasecmp(first, "abc", 3) && number(first + 3, 10, &n)
+                            ? (uint8_t)n : 0;
+        return VALID;
+    }
+    if (!strncmp(key, "exp", 3) && (key[3] == '1' || key[3] == '2') && key[4] == '_') {
+        McExpression *exp = &page->expression[key[3] - '1'];
+        const char *field = key + 5;
+        if (same(field, "ch")) {
+            if (!number(first, 16, &n) || !n) return INVALID;
+            exp->channel = (uint8_t)n;
+        } else {
+            if (!number(first, 127, &n)) return INVALID;
+            if (same(field, "cc")) exp->cc = (uint8_t)n;
+            else if (same(field, "min")) exp->min = (uint8_t)n;
+            else if (same(field, "max")) exp->max = (uint8_t)n;
+            else return UNKNOWN;
+        }
+        return VALID;
+    }
+    return UNKNOWN;
+}
+
+static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char *value) {
+    static const char *const prefixes[] = {"short_dw", "long", "short_up", "long_up"};
+    static const char *const modes[] = {
+        "normal", "tap", "select", "select1", "select2", "select3", "select4", "select5"
+    };
+    Tokens tokens = {value, false};
+    unsigned n;
+    for (unsigned i = 0; i < MC_EVENTS; ++i) {
+        const size_t len = strlen(prefixes[i]);
+        if (strncmp(name, prefixes[i], len) || !isdigit((unsigned char)name[len])) continue;
+        char *tail;
+        const long step = strtol(name + len, &tail, 10);
+        if (step < 1 || step > (long)MC_STEPS) return INVALID;
+        McList *list = &key->events[step - 1][i];
+        if (!*tail) return commands(page, list, value) ? VALID : INVALID;
+        if (strcmp(tail, "_name")) return UNKNOWN;
+        const char *label = next_token(&tokens);
+        if (!label) return tokens.bad ? INVALID : VALID;
+        list->name = save(page, label, strlen(label) + 1);
+        return list->name ? VALID : INVALID;
+    }
+    const char *first = next_token(&tokens);
+    if (!first) return tokens.bad ? INVALID : UNKNOWN;
+    if (same(name, "keytimes")) {
+        if (!number(first, MC_STEPS, &n) || !n) return INVALID;
+        key->steps = (uint8_t)n;
+        return VALID;
+    }
+    if (same(name, "ledmode")) {
+        for (unsigned i = 0; i < COUNT_OF(modes); ++i) {
+            if (same(first, modes[i])) {
+                key->light_mode = (uint8_t)i;
+                return VALID;
+            }
+        }
+        return INVALID;
+    }
+    if (!strncmp(name, "ledcolor", 8) && number(name + 8, MC_STEPS, &n)) {
+        unsigned color;
+        if (!strncmp(first, "0x0x", 4)) first += 2;
+        if (!number(first, 0xffffff, &color)) return INVALID;
+        for (unsigned i = 0; i < 3; ++i) {
+            const char *token = i ? next_token(&tokens) : NULL;
+            if (token && !strncmp(token, "0x0x", 4)) token += 2;
+            if (token && !number(token, 0xffffff, &color)) return INVALID;
+            key->colors[n][i] = color;
+        }
+        key->color_set |= (uint16_t)(1u << n);
+        return tokens.bad ? INVALID : VALID;
+    }
+    return UNKNOWN;
+}
+
+static bool parse_line(McPage *page, char *line, int *section, McParseReport *report) {
+    if (report->line == 1 && !strncmp(line, "\xef\xbb\xbf", 3)) line += 3;
+    line = trim(line);
+    if (!*line || *line == '#' || *line == ';' || !strncmp(line, "//", 2)) return true;
+    if (*line == '[') {
+        char *end = strchr(line + 1, ']');
+        if (!end) return false;
+        *end = 0;
+        *section = -2;
+        if (same(line + 1, "globalsetup")) *section = -1;
+        else if (end - line == 5 && !strncasecmp(line + 1, "key", 3)) {
+            *section = mc_key_number(line[4]);
+            if (*section < 0) *section = -2;
+        }
+        return true;
+    }
+    char *equal = strchr(line, '=');
+    if (!equal) return false;
+    *equal = 0;
+    char *key = trim(line);
+    for (char *p = key; *p; ++p) *p = (char)tolower((unsigned char)*p);
+    Field result = UNKNOWN;
+    if (*section == -1) result = global_settings(page, key, equal + 1);
+    else if (*section >= 0) result = key_settings(page, &page->keys[*section], key, equal + 1);
+    if (result == UNKNOWN) ++report->unknown;
+    return result != INVALID;
+}
+
+bool mc_page_parse(McPage *page, McReadByte read, void *context, McParseReport *report) {
+    char line[MC_LINE];
+    size_t size = 0;
+    int section = -1, c;
+    bool too_long = false;
+    memset(report, 0, sizeof(*report));
+    do {
+        c = read(context);
+        if (c == -2) {
+            ++report->errors;
+            if (!report->message[0]) snprintf(report->message, sizeof(report->message), "Input read failed");
+            break;
+        }
+        if (c >= 0 && c != '\n') {
+            if (!c || size + 1 >= sizeof(line)) too_long = true;
+            else line[size++] = (char)c;
+            continue;
+        }
+        if (c == -1 && !size && !too_long) break;
+        ++report->line;
+        line[size] = 0;
+        if (too_long || !parse_line(page, line, &section, report)) {
+            if (!report->errors) {
+                snprintf(report->message, sizeof(report->message), "Line %u: invalid setting or capacity exceeded",
+                         report->line);
+            }
+            ++report->errors;
+        }
+        size = 0;
+        too_long = false;
+    } while (c >= 0);
+    return !report->errors;
+}
+
+void mc_page_demo(McPage *page, unsigned number) {
+    mc_page_defaults(page);
+    page->external = true;
+    page->screen_brightness = 70;
+    snprintf(page->name, sizeof(page->name), "%s", number ? "Effects" : "Programs");
+    for (unsigned i = 0; i < MC_KEYS; ++i) {
+        McKeyConfig *key = &page->keys[i];
+        const bool nav = i == 4 || i == 9;
+        McCommand command = {.channel = 1, .number = (uint8_t)(40u + i), .value = (uint16_t)i};
+        command.opcode = number ? MC_CMD_TOGGLE : MC_CMD_PC;
+        if (number) command.value = 127;
+        if (nav) command = (McCommand){.opcode = MC_CMD_PAGE, .op = i == 4 ? MC_INC : MC_DEC};
+        else if (!number) key->light_mode = MC_SELECT;
+        const uint32_t color = nav ? 0xcccccc : number ? 0x20d980 : 0x287bff;
+        for (unsigned led = 0; led < 3; ++led) {
+            key->colors[0][led] = color;
+            key->colors[1][led] = color;
+        }
+        key->color_set = 3;
+        McList *action = &key->events[0][MC_UP];
+        char label[16];
+        if (nav) snprintf(label, sizeof(label), "%s page", i == 4 ? "Next" : "Previous");
+        else snprintf(label, sizeof(label), number ? "Effect %u" : "Program %u", i);
+        action->name = save(page, label, strlen(label) + 1u);
+        append(page, action, command);
+    }
+}

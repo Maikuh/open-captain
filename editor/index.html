@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Preset Editor · Open Captain</title>
+  <link rel="stylesheet" href="editor.css">
+  <script defer src="editor.js"></script>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="toolbar-inner">
+      <span class="brand">Open Captain</span>
+      <div class="file-actions">
+        <button id="new-page" type="button">New page</button>
+        <button id="open-page" type="button">Open .txt</button>
+        <input id="page-file" type="file" accept=".txt,text/plain" hidden>
+        <button id="download" class="primary" type="button">Download page</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>Preset editor</h1>
+      <p>Build a SuperMode page, then copy it to <code>OPENCP/supersetup</code>.</p>
+    </div>
+    <div class="workspace">
+      <section class="page-panel" aria-labelledby="page-title">
+        <h2 id="page-title">Page settings</h2>
+        <div class="form-grid">
+          <label>Page name
+            <input data-setting="page_name" data-default="MIDI" maxlength="31" pattern="[^\[\]]*" required>
+          </label>
+          <label>Page slot
+            <input id="page-slot" type="number" min="0" max="99" step="1" value="0" required>
+          </label>
+        </div>
+        <div class="form-grid">
+          <label><span id="theme-label">Theme</span>
+            <select aria-labelledby="theme-label" data-setting="display_theme" data-default="classic" required><option value="classic">Classic</option><option value="amber">Amber</option></select>
+          </label>
+          <label><span id="readout-label">Center readout</span>
+            <select aria-labelledby="readout-label" data-setting="display_mode" data-default="auto" required><option value="auto">Automatic</option><option value="action">Action name</option><option value="program">Program number</option></select>
+          </label>
+          <label>Screen brightness
+            <input type="number" data-setting="screenbright" data-default="80" min="0" max="100" step="1" required>
+          </label>
+          <label>LED brightness
+            <input type="number" data-setting="ledbright" data-default="45" min="0" max="100" step="1" required>
+          </label>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" data-setting="display_expression" data-default="on"> Expression meter</label>
+          <label><input type="checkbox" data-setting="display_battery" data-default="off"> Voltage estimate</label>
+        </div>
+        <details>
+          <summary>MIDI settings</summary>
+          <div class="checks">
+            <label><input type="checkbox" data-setting="midithrough" data-default="off"> Forward USB ↔ DIN</label>
+            <label><input type="checkbox" data-setting="externalmidicontrol" data-default="off"> External control</label>
+          </div>
+          <div class="form-grid">
+            <label>Control channel
+              <input type="number" data-setting="externalmidicontrolch" data-default="16" min="1" max="16" step="1" required>
+            </label>
+          </div>
+        </details>
+        <figure class="preview">
+          <figcaption>Display preview</figcaption>
+          <div id="lcd" class="lcd" role="img">
+            <span id="lcd-page" aria-hidden="true"></span>
+            <strong id="lcd-action" aria-hidden="true"></strong>
+            <div id="lcd-expression" class="lcd-expression" aria-hidden="true">EXP <span></span></div>
+          </div>
+        </figure>
+      </section>
+      <section class="switch-panel" aria-labelledby="switch-title">
+        <div class="section-heading">
+          <h2 id="switch-title">Footswitches</h2>
+          <span id="switch-focus"></span>
+        </div>
+        <div id="switches" class="switches" role="group" aria-label="Pick a footswitch"></div>
+        <div class="form-grid switch-settings">
+          <label><span id="led-mode-label">LED mode</span>
+            <select id="led-mode" aria-labelledby="led-mode-label">
+              <option value="normal">Normal</option><option value="tap">Tap tempo</option><option value="select">Select</option>
+              <option value="select1">Select 1</option><option value="select2">Select 2</option><option value="select3">Select 3</option>
+              <option value="select4">Select 4</option><option value="select5">Select 5</option>
+            </select>
+          </label>
+          <label>Cycle length
+            <input id="key-times" type="number" min="1" max="10" step="1" required>
+          </label>
+          <label><span id="gesture-label">Gesture</span>
+            <select id="gesture" aria-labelledby="gesture-label">
+              <option value="short_dw">Press</option><option value="short_up">Short release</option>
+              <option value="long">Hold</option><option value="long_up">Long release</option>
+            </select>
+          </label>
+          <label><span id="cycle-step-label">Cycle step</span>
+            <select id="cycle-step" aria-labelledby="cycle-step-label"></select>
+          </label>
+        </div>
+        <label>Action name
+          <input id="action-name" maxlength="31" pattern="[^\[\]]*" placeholder="Clean, Tap tempo, Scene 1…">
+        </label>
+        <label>Commands
+          <textarea id="commands" rows="3" spellcheck="false" placeholder="[1][CC][80][127]" aria-describedby="command-help"></textarea>
+        </label>
+        <div class="snippets" role="group" aria-label="Append command examples">
+          <button type="button" data-command="[1][CC][80][127]">+ CC</button>
+          <button type="button" data-command="[1][PC][0][-]">+ PC</button>
+          <button type="button" data-command="[1][CC][30][autotap]">+ Tap tempo</button>
+          <button type="button" data-command="[SysEx][0x7E][0x7F][0x06][0x01][END]">+ SysEx</button>
+          <button type="button" data-command="[preset][value_inc]">+ Next page</button>
+        </div>
+        <p id="command-help" class="hint">Commands run left to right. The SysEx example sends an Identity Request.</p>
+        <details class="led-settings">
+          <summary>LED colors</summary>
+          <p class="hint">Use one RGB value for the ring, or three values for the individual LEDs.</p>
+          <div class="form-grid">
+            <label>Idle
+              <input id="led-idle" placeholder="[0x287BFF]" spellcheck="false" aria-label="Idle LED colors">
+            </label>
+            <label>Selected cycle step
+              <input id="led-step" placeholder="[0x287BFF][0xFFFFFF][0x287BFF]" spellcheck="false" aria-label="Selected step LED colors">
+            </label>
+          </div>
+        </details>
+      </section>
+    </div>
+    <details class="source-panel">
+      <summary>Configuration text</summary>
+      <p class="hint">Edit advanced settings or paste an existing page here.</p>
+      <textarea id="source" rows="12" aria-label="Configuration text" spellcheck="false"></textarea>
+    </details>
+    <footer>
+      <p id="status" role="status"></p>
+      <div class="examples">
+        <span>Examples</span>
+        <a href="../examples/supersetup/page0.txt" download="page0.txt">Stage</a>
+        <a href="../examples/tap-tempo/page0.txt" download="page0.txt">Tap tempo</a>
+        <a href="../examples/midi-feedback/page0.txt" download="page0.txt">MIDI feedback</a>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

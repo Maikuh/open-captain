@@ -1,0 +1,319 @@
+#include "hardware.h"
+
+#include "hardware/gpio.h"
+#include "hardware/pwm.h"
+#include "hardware/spi.h"
+#include "pico/stdlib.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+enum { WIDTH = 240, HEIGHT = 240, ROW_OFFSET = 80, ROWS = 4 };
+enum { EXP_LEFT = 16, EXP_WIDTH = 208, EXP_TOP = 210, EXP_HEIGHT = 8 };
+enum { TFT_PWM = 8, TFT_DC = 12, TFT_CS = 13, TFT_CLK = 14, TFT_MOSI = 15 };
+enum { PANEL_SETTLE_MS = 100, BACKLIGHT_FADE_MS = 50, PWM_STEPS_PER_PERCENT = 100 };
+
+typedef struct { uint16_t background, text, secondary, accent, divider, warning; } Palette;
+static const Palette palettes[] = {
+    [MC_THEME_CLASSIC] = {
+        .background = 0x0842, .text = 0xffff, .secondary = 0xbdd7,
+        .accent = 0x36ff, .divider = 0x226c, .warning = 0xf986
+    },
+    [MC_THEME_AMBER] = {
+        .background = 0x1041, .text = 0xffda, .secondary = 0xd5f0,
+        .accent = 0xfde6, .divider = 0x7288, .warning = 0xfb2c
+    }
+};
+typedef struct { char text[38]; unsigned x, y, scale; uint16_t ink; } Text;
+typedef struct {
+    Text lines[6];
+    unsigned count;
+    int cents;
+    uint16_t held_keys;
+    uint8_t expression_percent;
+    bool tuner, expression_bar;
+    McDisplayTheme theme;
+} Frame;
+
+static Frame requested, drawing;
+static unsigned current_row = HEIGHT;
+static unsigned backlight_target = 70 * PWM_STEPS_PER_PERCENT;
+static unsigned backlight_duty = UINT16_MAX;
+static uint32_t panel_on_ms;
+static enum { PANEL_LOADING, PANEL_STARTING, PANEL_READY } panel_state;
+static uint8_t rows[ROWS * WIDTH * 2];
+
+static void command(uint8_t code, const uint8_t *data, unsigned size) {
+    gpio_put(TFT_CS, 0);
+    gpio_put(TFT_DC, 0);
+    spi_write_blocking(spi1, &code, 1);
+    gpio_put(TFT_DC, 1);
+    if (size) spi_write_blocking(spi1, data, size);
+    gpio_put(TFT_CS, 1);
+}
+
+static void set_backlight_duty(unsigned duty) {
+    if (duty == backlight_duty) return;
+    pwm_set_gpio_level(TFT_PWM, (uint16_t)duty);
+    backlight_duty = duty;
+}
+
+static void poll_backlight(void) {
+    if (panel_state != PANEL_STARTING) return;
+    const uint32_t elapsed = to_ms_since_boot(get_absolute_time()) - panel_on_ms;
+    if (elapsed < PANEL_SETTLE_MS) return;
+    const uint32_t fade = elapsed - PANEL_SETTLE_MS;
+    if (fade >= BACKLIGHT_FADE_MS) {
+        panel_state = PANEL_READY;
+        set_backlight_duty(backlight_target);
+    } else {
+        set_backlight_duty(backlight_target * fade / BACKLIGHT_FADE_MS);
+    }
+}
+
+void mc_display_init(void) {
+    gpio_init(TFT_PWM);
+    gpio_put(TFT_PWM, 0);
+    gpio_set_dir(TFT_PWM, GPIO_OUT);
+    const unsigned slice = pwm_gpio_to_slice_num(TFT_PWM);
+    pwm_set_wrap(slice, 9999);
+    set_backlight_duty(0);
+    pwm_set_enabled(slice, true);
+    gpio_set_function(TFT_PWM, GPIO_FUNC_PWM);
+
+    spi_init(spi1, 32000000);
+    gpio_set_function(TFT_CLK, GPIO_FUNC_SPI);
+    gpio_set_function(TFT_MOSI, GPIO_FUNC_SPI);
+    gpio_init(TFT_DC);
+    gpio_set_dir(TFT_DC, GPIO_OUT);
+    gpio_init(TFT_CS);
+    gpio_put(TFT_CS, 1);
+    gpio_set_dir(TFT_CS, GPIO_OUT);
+
+    command(0x01, NULL, 0);
+    sleep_ms(150);
+    command(0x11, NULL, 0);
+    sleep_ms(120);
+    command(0x3a, (const uint8_t[]){0x55}, 1);
+    command(0x36, (const uint8_t[]){0xc0}, 1);
+    command(0x21, NULL, 0);
+    command(0x13, NULL, 0);
+    command(0x28, NULL, 0); /* Keep scanout blank while loading the first image. */
+}
+
+/* Each glyph uses seven 5-bit row masks. */
+static const uint8_t alphabet[][7] = {
+    {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30}, {14,17,16,16,16,17,14},
+    {30,17,17,17,17,17,30}, {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16},
+    {14,17,16,23,17,17,15}, {17,17,17,31,17,17,17}, {14,4,4,4,4,4,14},
+    {7,2,2,2,18,18,12}, {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
+    {17,27,21,21,17,17,17}, {17,25,21,19,17,17,17}, {14,17,17,17,17,17,14},
+    {30,17,17,30,16,16,16}, {14,17,17,17,21,18,13}, {30,17,17,30,20,18,17},
+    {15,16,16,14,1,1,30}, {31,4,4,4,4,4,4}, {17,17,17,17,17,17,14},
+    {17,17,17,17,17,10,4}, {17,17,17,21,21,21,10}, {17,17,10,4,10,17,17},
+    {17,17,10,4,4,4,4}, {31,1,2,4,8,16,31}
+};
+static const uint8_t digits[][7] = {
+    {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14}, {14,17,1,2,4,8,31},
+    {30,1,1,14,1,1,30}, {2,6,10,18,31,2,2}, {31,16,16,30,1,1,30},
+    {14,16,16,30,17,17,14}, {31,1,2,4,8,8,8}, {14,17,17,14,17,17,14},
+    {14,17,17,15,1,1,14}
+};
+
+static unsigned glyph_row(unsigned char c, unsigned row) {
+    c = (unsigned char)toupper(c);
+    if (c >= 'A' && c <= 'Z') return alphabet[c - 'A'][row];
+    if (c >= '0' && c <= '9') return digits[c - '0'][row];
+    switch (c) {
+        case '-': return row == 3 ? 14 : 0;
+        case '_': return row == 6 ? 31 : 0;
+        case '+': return row == 3 ? 14 : row == 2 || row == 4 ? 4 : 0;
+        case '.': return row >= 5 ? 6 : 0;
+        case ':': return row == 2 || row == 4 ? 4 : 0;
+        case '/': return 1u << (row * 5u / 7u);
+        case '#': return row == 2 || row == 4 ? 31 : 10;
+        case '%': return ((const uint8_t[]){17, 18, 2, 4, 8, 9, 17})[row];
+        default: return 0;
+    }
+}
+
+static void line(Frame *frame, unsigned y, unsigned scale, uint16_t ink, const char *text) {
+    if (!*text || frame->count == sizeof(frame->lines) / sizeof(frame->lines[0])) return;
+    Text *item = &frame->lines[frame->count++];
+    const unsigned fit = (WIDTH - 16u) / (6u * scale);
+    snprintf(item->text, sizeof(item->text), "%.*s", (int)fit, text);
+    item->x = (WIDTH - ((unsigned)strlen(item->text) * 6u - 1u) * scale) / 2u;
+    item->y = y;
+    item->scale = scale;
+    item->ink = ink;
+}
+
+static void fitted_line(Frame *frame, unsigned center_y, unsigned max_scale, uint16_t ink,
+                        const char *text) {
+    const size_t length = strlen(text);
+    if (!length) return;
+    unsigned scale = (WIDTH - 16u) / (6u * length);
+    if (!scale) scale = 1;
+    else if (scale > max_scale) scale = max_scale;
+    line(frame, center_y - 7u * scale / 2u, scale, ink, text);
+}
+
+void mc_display_view(const McView *view) {
+    Frame frame;
+    memset(&frame, 0, sizeof(frame));
+    const McPage *page = view->page;
+    frame.theme = page->display_theme;
+    const Palette *palette = &palettes[frame.theme];
+    char data[40];
+    if (view->tuner_active) {
+        frame.tuner = true;
+        frame.cents = view->cents;
+        fitted_line(&frame, 30, 3, palette->accent, "Tuner");
+        line(&frame, 75, 7, palette->text, view->tuner);
+        snprintf(data, sizeof(data), "%+d CENTS", view->cents);
+        line(&frame, 185, 2, palette->text, data);
+    } else {
+        frame.held_keys = view->held_keys;
+        if (*page->name) {
+            fitted_line(&frame, 30, 3, palette->accent, page->name);
+        } else {
+            snprintf(data, sizeof(data), "Page %02u", view->page_index);
+            fitted_line(&frame, 30, 3, palette->accent, data);
+        }
+        const bool show_program = page->display_mode == MC_DISPLAY_PROGRAM ||
+                                  (page->display_mode == MC_DISPLAY_AUTO && view->has_program);
+        const char *label = *view->remote_name ? view->remote_name : view->action;
+        if (show_program) {
+            if (page->display_group) {
+                const unsigned width = page->display_group;
+                snprintf(data, sizeof(data), "%u%c", view->program / width + page->bank_offset,
+                         'A' + (int)(view->program % width));
+            } else {
+                snprintf(data, sizeof(data), "%03u", view->program + page->bank_offset);
+            }
+            fitted_line(&frame, 109, 9, palette->text, data);
+            fitted_line(&frame, 162, 2, palette->secondary, label);
+        } else {
+            fitted_line(&frame, 119, 9, palette->text, label);
+        }
+        const char *track_verb = view->track_state == 2 ? "REC" : "PLAY";
+        if (view->track_state && view->bpm) {
+            snprintf(data, sizeof(data), "%u BPM / %s %u", view->bpm, track_verb, view->track);
+            fitted_line(&frame, 183, 2, palette->accent, data);
+        } else if (view->track_state) {
+            snprintf(data, sizeof(data), "%s TRACK %u", track_verb, view->track);
+            fitted_line(&frame, 183, 2, palette->accent, data);
+        } else if (view->bpm) {
+            snprintf(data, sizeof(data), "%u BPM", view->bpm);
+            fitted_line(&frame, 183, 2, palette->accent, data);
+        }
+        if (page->display_expression) {
+            frame.expression_bar = true;
+            frame.expression_percent = view->expression_value;
+            if (view->expression_input) {
+                snprintf(data, sizeof(data), "EXP %u  %u%%", view->expression_input, view->expression_value);
+            } else {
+                snprintf(data, sizeof(data), "EXP  --");
+            }
+            line(&frame, 194, 2, palette->secondary, data);
+        }
+        const unsigned footer_y = frame.expression_bar ? 227 : 217;
+        const unsigned footer_scale = frame.expression_bar ? 1 : 2;
+        if (view->page_error) {
+            line(&frame, footer_y, footer_scale, palette->warning, "Check setup files");
+        } else if (view->setup_missing) {
+            line(&frame, footer_y, 1, palette->warning, "Setup drive unavailable");
+        } else if (page->display_battery && view->battery_mv) {
+            snprintf(data, sizeof(data), "BAT %u.%u V EST", view->battery_mv / 1000u,
+                     view->battery_mv / 100u % 10u);
+            line(&frame, footer_y, footer_scale, palette->secondary, data);
+        }
+    }
+    requested = frame;
+    backlight_target = page->screen_brightness * PWM_STEPS_PER_PERCENT;
+    if (panel_state == PANEL_READY) set_backlight_duty(backlight_target);
+}
+
+void mc_display_setup(const char *title, const char *detail) {
+    memset(&requested, 0, sizeof(requested));
+    const Palette *palette = &palettes[MC_THEME_CLASSIC];
+    fitted_line(&requested, 30, 3, palette->accent, "Open Captain");
+    line(&requested, 84, 3, palette->text, title);
+    line(&requested, 140, 1, palette->secondary, detail);
+}
+
+static void pixel(unsigned x, unsigned row, uint16_t color) {
+    const unsigned panel_x = WIDTH - 1u - x;
+    const unsigned offset = (row * WIDTH + panel_x) * 2u;
+    rows[offset] = (uint8_t)(color >> 8);
+    rows[offset + 1] = (uint8_t)color;
+}
+
+static void draw_row(unsigned y, unsigned subrow) {
+    const Palette *palette = &palettes[drawing.theme];
+    for (unsigned x = 0; x < WIDTH; ++x) {
+        pixel(x, subrow, y == 51 && x >= 16 && x < 224 ? palette->divider : palette->background);
+    }
+    if (drawing.held_keys && y >= 55 && y <= 58) {
+        for (unsigned i = 0; i < MC_KEYS; ++i) {
+            if (!(drawing.held_keys & (1u << i))) continue;
+            const unsigned left = 16u + i * 21u;
+            for (unsigned x = left; x < left + 19u; ++x) pixel(x, subrow, palette->accent);
+        }
+    }
+    if (drawing.expression_bar && y >= EXP_TOP && y < EXP_TOP + EXP_HEIGHT) {
+        const unsigned filled = drawing.expression_percent * EXP_WIDTH / 100u;
+        for (unsigned x = 0; x < EXP_WIDTH; ++x) {
+            pixel(EXP_LEFT + x, subrow, x < filled ? palette->accent : palette->divider);
+        }
+    }
+    if (drawing.tuner && y >= 140 && y <= 151) {
+        const unsigned marker = (unsigned)(120 + drawing.cents * 2);
+        for (unsigned x = 20; x <= 220; ++x) {
+            if (x == 120 || (x >= marker - 2 && x <= marker + 2)) {
+                pixel(x, subrow, x == 120 ? palette->secondary : palette->accent);
+            } else if (y == 145) pixel(x, subrow, palette->secondary);
+        }
+    }
+    for (unsigned i = 0; i < drawing.count; ++i) {
+        const Text *item = &drawing.lines[i];
+        if (y < item->y || y >= item->y + item->scale * 7u) continue;
+        const unsigned glyph_y = (y - item->y) / item->scale;
+        for (unsigned j = 0; item->text[j]; ++j) {
+            const unsigned mask = glyph_row((unsigned char)item->text[j], glyph_y);
+            for (unsigned col = 0; col < 5; ++col) {
+                if (!(mask & (1u << (4u - col)))) continue;
+                const unsigned start = item->x + (j * 6u + col) * item->scale;
+                for (unsigned x = start; x < start + item->scale; ++x) pixel(x, subrow, item->ink);
+            }
+        }
+    }
+}
+
+void mc_display_poll(void) {
+    poll_backlight();
+    if (current_row >= HEIGHT) {
+        if (!memcmp(&requested, &drawing, sizeof(requested))) return;
+        drawing = requested;
+        current_row = 0;
+    }
+    /* Flip both axes at render time to retain the panel's tested address window. */
+    for (unsigned i = 0; i < ROWS; ++i) {
+        draw_row(HEIGHT - 1u - (current_row + i), i);
+    }
+    const unsigned start = current_row + ROW_OFFSET, end = start + ROWS - 1u;
+    command(0x2a, (const uint8_t[]){0, 0, 0, WIDTH - 1}, 4);
+    command(0x2b, (const uint8_t[]){(uint8_t)(start >> 8), (uint8_t)start,
+                                    (uint8_t)(end >> 8), (uint8_t)end}, 4);
+    command(0x2c, NULL, 0);
+    gpio_put(TFT_CS, 0);
+    spi_write_blocking(spi1, rows, sizeof(rows));
+    gpio_put(TFT_CS, 1);
+    current_row += ROWS;
+    if (panel_state == PANEL_LOADING && current_row == HEIGHT) {
+        command(0x29, NULL, 0); /* Start scanout before allowing light through. */
+        panel_on_ms = to_ms_since_boot(get_absolute_time());
+        panel_state = PANEL_STARTING;
+    }
+}
