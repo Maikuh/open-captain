@@ -20,6 +20,8 @@ function mountSetup(editor) {
   const applyChoose = byId("apply-choose");
   const applyConfirm = byId("apply-confirm");
   const applyClose = byId("apply-close");
+  const applyCapacity = byId("apply-capacity");
+  const applyCapacityLabel = byId("apply-capacity-label");
   const markerName = "OPENCP.ID";
   const folderPickerAvailable = "webkitdirectory" in setupFolder;
   const setupEncoder = new TextEncoder();
@@ -31,6 +33,7 @@ function mountSetup(editor) {
   let setupSession = 0;
   let setupBusy = false;
   let applyPreview;
+  let applyRoot;
   let applyBusy = false;
 
   function setupPath(path) {
@@ -295,6 +298,7 @@ function mountSetup(editor) {
     const entries = [];
     const pageHandles = new Map();
     let presetDirectory;
+    let capacity = 0;
     async function collect(handle, name) {
       if (handle.kind !== "file" || !setupPath(name)) return;
       const file = await handle.getFile();
@@ -310,11 +314,17 @@ function mountSetup(editor) {
           presetDirectory = handle;
         }
         for await (const [fileName, file] of handle.entries()) await collect(file, directory + "/" + fileName);
+      } else if (handle.kind === "file" && directory === "volume.id") {
+        const file = await handle.getFile();
+        if (file.size <= 4) {
+          const value = (await file.text()).trim();
+          if (value === "64" || value === "512") capacity = Number(value);
+        }
       } else await collect(handle, name);
     }
     const files = await readSetup(entries);
     if (!presetDirectory) throw new Error("The selected drive is missing its supersetup folder.");
-    return { files, presetDirectory, pageHandles };
+    return { files, presetDirectory, pageHandles, capacity };
   }
 
   function showApplyStatus(message, error = false) {
@@ -330,13 +340,13 @@ function mountSetup(editor) {
 
   async function withApplyControls(work) {
     if (applyBusy) return;
-    applyBusy = applyChoose.disabled = applyConfirm.disabled = applyClose.disabled = true;
+    applyBusy = applyChoose.disabled = applyConfirm.disabled = applyClose.disabled = applyCapacity.disabled = true;
     try {
       await work();
     } catch (error) {
       if (applyDialog.open) showApplyStatus(error.message, true);
     } finally {
-      applyBusy = applyChoose.disabled = applyConfirm.disabled = applyClose.disabled = false;
+      applyBusy = applyChoose.disabled = applyConfirm.disabled = applyClose.disabled = applyCapacity.disabled = false;
     }
   }
 
@@ -345,6 +355,9 @@ function mountSetup(editor) {
       throw new Error("Open or create a preset page before applying changes.");
     }
     const drive = await readDrive(root);
+    if (!applyDialog.open) return;
+    applyCapacityLabel.hidden = drive.capacity !== 0;
+    const capacity = drive.capacity || Number(applyCapacity.value);
     const inventory = new Set(drive.pageHandles.keys());
     const changes = [];
     let size = [...drive.files.values()].reduce((total, bytes) => total + bytes.length, 0);
@@ -365,7 +378,7 @@ function mountSetup(editor) {
       size += bytes.length - (before?.length ?? 0);
       changes.push({ slot, path, before, text, bytes });
     }
-    if (size > driveCapacity) throw new Error("The edited setup exceeds 512 KiB.");
+    if (size > capacity * 1024) throw new Error("The edited setup exceeds the " + capacity + " KiB setup drive.");
     await validateEdits(changes.map(({ slot, text }) => [slot, text]), [...inventory]);
     if (!applyDialog.open) return;
     if (!changes.length) {
@@ -424,6 +437,9 @@ function mountSetup(editor) {
     typeof window.showSaveFilePicker !== "function";
   byId("apply-setup").addEventListener("click", () => {
     clearApplyPreview();
+    applyRoot = null;
+    applyCapacity.value = "64";
+    applyCapacityLabel.hidden = true;
     showApplyStatus("");
     applyDialog.showModal();
     applyChoose.focus();
@@ -433,6 +449,9 @@ function mountSetup(editor) {
   });
   applyChoose.addEventListener("click", () => {
     clearApplyPreview();
+    applyRoot = null;
+    applyCapacity.value = "64";
+    applyCapacityLabel.hidden = true;
     showApplyStatus("");
     void withApplyControls(async () => {
       let root;
@@ -441,8 +460,14 @@ function mountSetup(editor) {
         if (error.name === "AbortError") return;
         throw error;
       }
+      applyRoot = root;
       await previewApply(root);
     });
+  });
+  applyCapacity.addEventListener("change", () => {
+    if (!applyRoot || applyBusy) return;
+    clearApplyPreview();
+    void withApplyControls(() => previewApply(applyRoot));
   });
   byId("apply-form").addEventListener("submit", (event) => {
     if (event.submitter !== applyConfirm) return;
@@ -464,7 +489,7 @@ function mountSetup(editor) {
       await writeFile(backup, setupArchive(drive.files));
       const fresh = await readDrive(root);
       if (!applyDialog.open) return;
-      if (drive.files.size !== fresh.files.size || [...drive.files].some(([path, bytes]) =>
+      if (drive.capacity !== fresh.capacity || drive.files.size !== fresh.files.size || [...drive.files].some(([path, bytes]) =>
         !fresh.files.has(path) || !sameFile(bytes, fresh.files.get(path)))) {
         clearApplyPreview();
         throw new Error("The drive changed after the preview. Choose it again to compare the latest files.");

@@ -58,6 +58,8 @@ bool mc_storage_format(void) {
         f_mount(&filesystem, "", 1) != FR_OK) return false;
     if (f_setlabel("OPENCP") != FR_OK) return false;
     if (f_mkdir(page_directory) != FR_OK) return false;
+    const char *capacity = CAPTAIN_RAM_TRIAL ? "64\n" : "512\n";
+    if (!write_file("VOLUME.ID", capacity, strlen(capacity))) return false;
     if (f_mkdir("timeengine") != FR_OK || !write_file("OPENCP.ID", "OPEN1\n", 6)) return false;
     valid = mc_disk_sync();
     return valid;

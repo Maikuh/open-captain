@@ -60,6 +60,12 @@
   <dialog class="editor-dialog" id="apply-dialog" aria-labelledby="apply-title">
     <h1 id="apply-title">Apply to OPENCP</h1>
     <p>Put the pedal in USB Setup, then choose its <code>OPENCP</code> drive.</p>
+    <label id="apply-capacity-label" hidden>Capacity of this older setup drive
+      <select id="apply-capacity">
+        <option value="64">64 KiB (RAM trial)</option>
+        <option value="512">512 KiB (installed firmware)</option>
+      </select>
+    </label>
     <p id="apply-status" role="status"></p>
     <ul id="apply-changes" class="setup-changes" hidden></ul>
     <form id="apply-form" method="dialog" class="file-actions setup-actions" aria-labelledby="apply-title">

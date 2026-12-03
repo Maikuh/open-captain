@@ -113,6 +113,12 @@ int main(void) {
     assert(!mc_disk_write(127, 511, &check_byte, 2));
     assert(mc_storage_format());
     assert(mc_storage_mount());
+    FIL volume;
+    char capacity[4] = {0};
+    UINT size;
+    assert(f_open(&volume, "VOLUME.ID", FA_READ) == FR_OK);
+    assert(f_read(&volume, capacity, sizeof(capacity), &size) == FR_OK && size == 3);
+    assert(!strcmp(capacity, "64\n") && f_close(&volume) == FR_OK);
     mc_storage_init_pages();
     assert(mc_storage_page_exists(NULL, 0));
     assert(mc_storage_page_exists(NULL, 1));
