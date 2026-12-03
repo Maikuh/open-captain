@@ -305,7 +305,10 @@ void mc_display_view(const McView *view) {
         }
         fitted_line(&frame, 167, 2, palette->secondary, view->midi_feedback);
         const char *track_verb = view->track_state == MC_TRACK_RECORDING ? "REC" : view->track_loop ? "LOOP" : "PLAY";
-        if (view->track_state == MC_TRACK_QUEUED) {
+        if (view->track_state == MC_TRACK_ARMED) {
+            snprintf(data, sizeof(data), "REC %u / %s", view->track, view->bpm ? "Next bar" : "Wait for clock");
+            fitted_line(&frame, 183, 2, palette->accent, data);
+        } else if (view->track_state == MC_TRACK_QUEUED) {
             if (view->bpm) {
                 snprintf(data, sizeof(data), "TRK %u / Next %s", view->track, view->track_loop ? "bar" : "beat");
                 fitted_line(&frame, 183, 2, palette->accent, data);

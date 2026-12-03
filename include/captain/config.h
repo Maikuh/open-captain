@@ -27,7 +27,7 @@ typedef enum {
     MC_CMD_PAGE_PICKER, MC_CMD_MENU
 } McOpcode;
 typedef enum { MC_SET, MC_INC, MC_DEC, MC_BANK_INC, MC_BANK_DEC, MC_AUTO,
-               MC_AUTO_TAP, MC_RESET, MC_PLAY, MC_STOP, MC_RECORD } McValueOp;
+               MC_AUTO_TAP, MC_RESET, MC_PLAY, MC_STOP, MC_RECORD, MC_RECORD_LOOP } McValueOp;
 typedef enum { MC_HID_SEND, MC_HID_PRESS, MC_HID_RELEASE, MC_HID_TEXT } McHidOp;
 typedef enum { MC_DISPLAY_AUTO, MC_DISPLAY_PROGRAM, MC_DISPLAY_ACTION } McDisplayMode;
 typedef enum { MC_THEME_CLASSIC, MC_THEME_AMBER } McDisplayTheme;

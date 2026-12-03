@@ -127,6 +127,9 @@ void mc_display_view(const McView *view) {
         show(note, view->tuner[1] == '#');
     } else if (view->page_error || view->setup_missing) {
         show("Err", false);
+    } else if (view->track_state == MC_TRACK_ARMED ||
+               (view->track_fixed && view->track_state == MC_TRACK_RECORDING)) {
+        show(view->track_state == MC_TRACK_ARMED ? "ArM" : "rEC", false);
     } else if (view->bpm) {
         number(view->bpm, 0);
     } else if (view->has_program) {

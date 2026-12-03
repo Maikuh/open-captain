@@ -1201,6 +1201,53 @@ static void loop_clock_pulse(uint32_t *at, uint32_t period) {
     poll(0, *at / 1000u);
 }
 
+static bool loop_record_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    (void)page;
+    return load_text(target, "[GlobalSetup]\nexternalmidicontrol=[on]\nexternalmidicontrolch=[16]\n"
+        "[key1]\nshort_dw1=[timeengine][record_loop]\n[key2]\nshort_dw1=[1][CC][20][42]\n");
+}
+
+static bool save_fixed_take(void *context, unsigned track, const McTrackRow *rows,
+                            unsigned length, uint32_t duration) {
+    assert(track == 1 && length == 1 && duration > 0);
+    assert(rows[0].bytes[1] == 20 && rows[0].bytes[2] == 42);
+    assert(rows[0].at == duration / 2);
+    ++((Fixture *)context)->tracks_saved;
+    return true;
+}
+
+static void test_fixed_loop_recording(void) {
+    const uint8_t arm[] = {0xbf, 1, 1}, event[] = {0xbf, 2, 1};
+    const McPlatform platform = {.context = &fixture, .load_page = loop_record_page,
+        .midi = midi, .save_track = save_fixed_take};
+    memset(&fixture, 0, sizeof(fixture));
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    mc_controller_set_settings(&controller, (McSettings){.clock_mode = MC_CLOCK_FOLLOW_USB,
+        .track_start = MC_TRACK_LOOP_2_BARS});
+    uint32_t at = 0;
+    input(arm, sizeof(arm));
+    input(event, sizeof(event));
+    poll(0, 0);
+    assert(controller.view.track_state == MC_TRACK_ARMED && !controller.track_size);
+    loop_clock_pulse(&at, 20833);
+    assert(controller.view.track_state == MC_TRACK_RECORDING);
+    for (unsigned i = 0; i < MC_CLOCK_TICKS_PER_BAR; ++i) loop_clock_pulse(&at, 15000);
+    input(event, sizeof(event));
+    poll(0, at / 1000u);
+    for (unsigned i = 1; i < MC_CLOCK_TICKS_PER_BAR; ++i) loop_clock_pulse(&at, 30000);
+    assert(!fixture.tracks_saved && controller.view.track_state == MC_TRACK_RECORDING);
+    loop_clock_pulse(&at, 30000);
+    assert(fixture.tracks_saved == 1 && controller.view.track_state == MC_TRACK_IDLE);
+    input(arm, sizeof(arm));
+    poll(0, at / 1000u);
+    mc_controller_midi(&controller, MC_USB, 0xfa);
+    loop_clock_pulse(&at, 20833);
+    input(event, sizeof(event));
+    mc_controller_midi(&controller, MC_USB, 0xfc);
+    assert(fixture.tracks_saved == 1 && controller.view.track_state == MC_TRACK_IDLE);
+}
+
 static void test_track_clock_loop(void) {
     const uint8_t play[] = {0xbf, 16, 127}, stop[] = {0xbf, 17, 127};
     for (unsigned mode = MC_TRACK_LOOP_1_BAR; mode <= MC_TRACK_LOOP_4_BARS; ++mode) {
@@ -1374,6 +1421,7 @@ int main(void) {
     test_global_clock();
     test_track_clock_start();
     test_track_clock_loop();
+    test_fixed_loop_recording();
     test_expression_pickup_and_endpoints();
     puts("Controller checks passed");
     return 0;

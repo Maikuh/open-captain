@@ -14,14 +14,18 @@ short_dw1 = [timeengine][stop]
 
 [key3]
 ledcolor0 = [0xE56C28]
-short_dw1_name = [Record track 1]
-short_dw1 = [timeengine][1] [timeengine][record]
+short_dw1_name = [Arm loop recording]
+short_dw1 = [timeengine][1] [timeengine][record_loop]
 
 [keyA]
 ledcolor0 = [0x217FC2]
 short_dw1_name = [Play note]
 short_dw1 = [1][NT][60][100]
 short_up1 = [1][NT][60][0]
+
+[keyB]
+short_dw1_name = [Free recording]
+short_dw1 = [timeengine][1] [timeengine][record]
 
 [keyE]
 ledmode = [tap]

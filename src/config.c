@@ -313,6 +313,7 @@ static bool parse_command(McPage *page, Tokens *tokens, const char *type, McComm
             if (same(arg, "begin")) command->op = MC_PLAY;
             else if (same(arg, "stop")) command->op = MC_STOP;
             else if (same(arg, "record")) command->op = MC_RECORD;
+            else if (same(arg, "record_loop")) command->op = MC_RECORD_LOOP;
             if (command->op) return true;
         }
         return value_op(arg, 99, command) && command->op <= MC_DEC;

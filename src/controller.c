@@ -22,7 +22,8 @@ static void remember_recording(McController *mc, const uint8_t *bytes, unsigned 
         return;
     }
     McTrackRow *row = &mc->track_rows[mc->track_size++];
-    row->at = mc->now - mc->track_started;
+    row->at = mc->view.track_fixed ? (mc->clock.ticks - mc->loop_started) * mc->loop_record_duration / mc->loop_ticks :
+              mc->now - mc->track_started;
     row->size = (uint8_t)length;
     memcpy(row->bytes, bytes, length);
 }
@@ -68,17 +69,49 @@ static void release_loop_notes(McController *mc) {
 static void stop_track(McController *mc) {
     if (mc->view.track_loop) release_loop_notes(mc);
     mc->view.track_loop = false;
+    mc->view.track_fixed = false;
+    mc->loop_record_duration = 0;
     mc->view.track_state = MC_TRACK_IDLE;
     mc->dirty = true;
 }
 
 static void requeue_loop(McController *mc) {
+    if (mc->view.track_fixed && mc->view.track_state == MC_TRACK_RECORDING) {
+        stop_track(mc);
+        snprintf(mc->view.action, sizeof(mc->view.action), "Recording canceled");
+    }
     if (!mc->view.track_loop) return;
     release_loop_notes(mc);
     mc->track_cursor = 0;
     mc->track_queued_at = mc->clock.bar_at_tick;
     mc->view.track_state = MC_TRACK_QUEUED;
     mc->dirty = true;
+}
+
+static void save_recording(McController *mc, uint32_t duration) {
+    const bool fixed = mc->view.track_fixed;
+    stop_track(mc);
+    const char *result = NULL;
+    if (fixed && !mc->track_size) result = "Empty take";
+    else if (!mc->platform.save_track ||
+             !mc->platform.save_track(mc->platform.context, mc->view.track, mc->track_rows, mc->track_size, duration)) {
+        result = "Track save failed";
+    } else if (fixed) result = "Track saved";
+    if (result) snprintf(mc->view.action, sizeof(mc->view.action), "%s", result);
+}
+
+static void capture_clock_pulse(McController *mc) {
+    if (!mc->view.track_fixed || mc->clock.transport_stopped) return;
+    if (mc->view.track_state == MC_TRACK_ARMED && mc->clock.bar_at_tick != mc->track_queued_at) {
+        const unsigned bpm = mc_clock_bpm(&mc->clock);
+        const unsigned quarter_notes = mc->loop_ticks / MC_CLOCK_TICKS_PER_BEAT;
+        mc->loop_record_duration = 60000u * quarter_notes / (bpm ? bpm : 120u);
+        mc->loop_started = mc->clock.bar_at_tick;
+        mc->view.track_state = MC_TRACK_RECORDING;
+        mc->dirty = true;
+    } else if (mc->view.track_state == MC_TRACK_RECORDING && mc->clock.ticks - mc->loop_started >= mc->loop_ticks) {
+        save_recording(mc, mc->loop_record_duration);
+    }
 }
 
 static void show_clock_tempo(McController *mc, unsigned bpm) {
@@ -94,7 +127,7 @@ void mc_controller_set_settings(McController *mc, McSettings settings) {
         mc_controller_midi_reset(mc, MC_DIN);
         mc_controller_midi_reset(mc, MC_RADIO);
     }
-    if ((mc->view.track_loop || mc->view.track_state == MC_TRACK_QUEUED) &&
+    if ((mc->view.track_fixed || mc->view.track_loop || mc->view.track_state == MC_TRACK_QUEUED) &&
         (mc->clock.mode != settings.clock_mode || mc->view.settings.track_start != settings.track_start)) {
         stop_track(mc);
     }
@@ -108,12 +141,15 @@ void mc_controller_set_settings(McController *mc, McSettings settings) {
 
 void mc_controller_clock_poll(McController *mc, uint32_t now_us) {
     const bool input_seen = mc->clock.input_seen;
-    if (mc_clock_poll(&mc->clock, now_us) && mc->platform.midi) {
-        const uint8_t tick = 0xf8;
-        const unsigned ports = mc_clock_outputs(mc->clock.mode);
-        for (unsigned port = MC_USB; port <= MC_DIN; ++port) {
-            if (ports & (1u << port)) mc->platform.midi(mc->platform.context, (McPort)port, &tick, 1);
+    if (mc_clock_poll(&mc->clock, now_us)) {
+        if (mc->platform.midi) {
+            const uint8_t tick = 0xf8;
+            const unsigned ports = mc_clock_outputs(mc->clock.mode);
+            for (unsigned port = MC_USB; port <= MC_DIN; ++port) {
+                if (ports & (1u << port)) mc->platform.midi(mc->platform.context, (McPort)port, &tick, 1);
+            }
         }
+        capture_clock_pulse(mc);
     }
     if (input_seen && !mc->clock.input_seen) requeue_loop(mc);
     if (mc->clock.mode != MC_CLOCK_OFF) show_clock_tempo(mc, mc_clock_bpm(&mc->clock));
@@ -381,12 +417,9 @@ static void prepare_loop(McController *mc, unsigned bars) {
 
 static void track_action(McController *mc, McValueOp op, unsigned value) {
     if (mc->view.track_state == MC_TRACK_RECORDING && op != MC_RECORD) {
-        if (!mc->platform.save_track ||
-            !mc->platform.save_track(mc->platform.context, mc->view.track, mc->track_rows,
-                                     mc->track_size, mc->now - mc->track_started)) {
-            snprintf(mc->view.action, sizeof(mc->view.action), "Track save failed");
-        }
-        mc->view.track_state = MC_TRACK_IDLE;
+        if (op == MC_RECORD_LOOP && mc->view.track_fixed) return;
+        if (mc->view.track_fixed) stop_track(mc);
+        else save_recording(mc, mc->now - mc->track_started);
     }
     switch (op) {
         case MC_INC:
@@ -439,6 +472,21 @@ static void track_action(McController *mc, McValueOp op, unsigned value) {
             mc->track_started = mc->now;
             mc->view.track_state = MC_TRACK_RECORDING;
             break;
+        case MC_RECORD_LOOP: {
+            if (mc->view.track_state == MC_TRACK_ARMED) break;
+            stop_track(mc);
+            const McTrackStart mode = mc->view.settings.track_start;
+            if (mc->clock.mode == MC_CLOCK_OFF || mode < MC_TRACK_LOOP_1_BAR) {
+                snprintf(mc->view.action, sizeof(mc->view.action), "Choose clock and loop mode");
+                break;
+            }
+            mc->loop_ticks = MC_CLOCK_TICKS_PER_BAR << (mode - MC_TRACK_LOOP_1_BAR);
+            mc->track_size = 0;
+            mc->track_queued_at = mc->clock.bar_at_tick;
+            mc->view.track_fixed = true;
+            mc->view.track_state = MC_TRACK_ARMED;
+            break;
+        }
         case MC_STOP: stop_track(mc); break;
         default: break;
     }
@@ -941,6 +989,7 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
         if (rx->port == input) {
             mc_clock_receive(&mc->clock, bytes[0]);
             if (bytes[0] == 0xfa || bytes[0] == 0xfc) requeue_loop(mc);
+            if (bytes[0] == 0xf8) capture_clock_pulse(mc);
         }
         else if (bytes[0] == 0xf8) return;
     }
