@@ -149,6 +149,19 @@
           <p id="midi-send-help" class="hint">Select a MIDI output to send.</p>
           <p id="midi-send-status" role="status"></p>
         </form>
+        <section class="midi-clock-tools" aria-labelledby="clock-tools-title">
+          <h2 id="clock-tools-title">MIDI Clock</h2>
+          <p id="clock-input-tempo" class="hint">Select a MIDI input to measure tempo.</p>
+          <label>Outgoing BPM
+            <input id="clock-output-bpm" type="number" min="20" max="500" value="120" required>
+          </label>
+          <div class="midi-actions">
+            <button id="clock-start" type="button" disabled>Start</button>
+            <button id="clock-continue" type="button" disabled>Continue</button>
+            <button id="clock-stop" type="button" disabled>Stop</button>
+          </div>
+          <p id="clock-output-status" role="status"></p>
+        </section>
       </section>
     </div>
   </main>

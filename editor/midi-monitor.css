@@ -18,6 +18,9 @@
 .captain-tool #midi-led-help { margin: 0 0 .8rem; }
 .captain-tool .midi-composer input[type="color"] { padding: .2rem; }
 .captain-tool .midi-composer #midi-send-status:empty { margin: 0; }
+.captain-tool .midi-clock-tools { border-block-start: 1px solid var(--border); margin-block-start: 1rem; padding-block-start: 1rem; }
+.captain-tool .midi-clock-tools .midi-actions { margin-block-start: .65rem; }
+.captain-tool #clock-output-status:empty { margin: 0; }
 .captain-tool .midi-scroll {
   height: min(23rem, 56vh);
   overflow: auto;

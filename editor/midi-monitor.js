@@ -23,6 +23,14 @@ function mountMidiMonitor(root, hash) {
   const color = byId("midi-color");
   const log = byId("midi-log");
   const scroll = byId("midi-scroll");
+  const clockIn = byId("clock-input-tempo");
+  const clockTempo = byId("clock-output-bpm");
+  const clockStart = byId("clock-start");
+  const clockContinue = byId("clock-continue");
+  const clockStop = byId("clock-stop");
+  const clockStatus = byId("clock-output-status");
+  const ticksPerBeat = 24;
+  const outputDeadlines = new WeakMap();
   const logLimit = 250;
   const rawPreviewLimit = 256;
   const portsUsedForOutput = new Set();
@@ -36,6 +44,8 @@ function mountMidiMonitor(root, hash) {
   let knownPorts = new Map();
   let paused = false;
   let sending = false;
+  let clockSend = null;
+  let clockInputTimer, clockSampleAt, clockSampleCount = 0;
 
   function updateStatus(element, message, error = false) {
     if (element.textContent !== message) element.textContent = message;
@@ -93,6 +103,7 @@ function mountMidiMonitor(root, hash) {
 
   function receive(event) {
     const { data, timeStamp } = event;
+    if (data?.[0] === 0xf8) receiveClock(timeStamp);
     if (paused || !data?.length) return;
     if (!clockFilter.checked && (data[0] === 0xf8 || data[0] === 0xfe)) return;
     recordMidi("Received", event.currentTarget, data, timeStamp);
@@ -102,6 +113,7 @@ function mountMidiMonitor(root, hash) {
     if (!activeInput) return;
     const port = activeInput;
     activeInput = null;
+    resetClockInput();
     port.onmidimessage = null;
     port.close().catch(() => {});
   }
@@ -111,6 +123,7 @@ function mountMidiMonitor(root, hash) {
     stopListening();
     if (!port) return;
     activeInput = port;
+    resetClockInput();
     port.onmidimessage = receive;
     port.open().catch(() => {
       if (activeInput === port) updateStatus(status, "Could not open " + portName(port) + " for input.", true);
@@ -139,7 +152,111 @@ function mountMidiMonitor(root, hash) {
     sendHelp.textContent = !output ? "Select a MIDI output to send." :
       sysExBlocked ? "Select Include SysEx and reconnect to unlock this message." : "";
     sendHelp.hidden = !sendHelp.textContent;
+    clockStart.disabled = clockContinue.disabled = !output || Boolean(clockSend?.opening);
+    clockStop.disabled = !clockSend;
   }
+
+  function resetClockInput() {
+    clearTimeout(clockInputTimer);
+    clockSampleAt = undefined;
+    clockSampleCount = 0;
+    clockIn.textContent = activeInput ? "Waiting for incoming clock." : "Select a MIDI input to measure tempo.";
+  }
+
+  function receiveClock(at) {
+    clearTimeout(clockInputTimer);
+    clockInputTimer = setTimeout(resetClockInput, 500);
+    if (clockSampleAt === undefined) clockSampleAt = at;
+    else if (++clockSampleCount === ticksPerBeat) {
+      const elapsed = at - clockSampleAt;
+      if (elapsed > 0) clockIn.textContent = "Incoming clock: " + (60000 / elapsed).toFixed(1) + " BPM";
+      clockSampleAt = at;
+      clockSampleCount = 0;
+    }
+  }
+
+  function stopClock(reason = "Clock stopped.", closing = false) {
+    const state = clockSend;
+    if (!state) return;
+    clockSend = null;
+    clearTimeout(state.timer);
+    if (!state.opening && state.output.state === "connected") {
+      try {
+        if (closing) state.output.clear();
+        const at = closing ? 0 : Math.max(performance.now(), state.lastTick + 0.1);
+        state.output.send([0xfc], at);
+        outputDeadlines.set(state.output, at);
+        recordMidi("Sent", state.output, Uint8Array.of(0xfc), at || performance.now());
+      } catch {
+        updateStatus(clockStatus, "Clock ended. The output could not receive MIDI Stop.", true);
+        refreshSendButton();
+        return;
+      }
+    }
+    updateStatus(clockStatus, reason);
+    refreshSendButton();
+  }
+
+  function scheduleClock(state) {
+    if (clockSend !== state) return;
+    const now = performance.now();
+    state.next = Math.max(now, state.next);
+    try {
+      while (state.next < now + 50) {
+        state.output.send([0xf8], state.next);
+        state.lastTick = state.next;
+        state.next += 60000 / (state.bpm * ticksPerBeat);
+      }
+    } catch {
+      stopClock("MIDI clock output disconnected.");
+      return;
+    }
+    state.timer = setTimeout(() => scheduleClock(state), 20);
+  }
+
+  async function startClock(transport) {
+    const output = connectedOutput();
+    if (!output || !clockTempo.reportValidity()) return;
+    stopClock();
+    const state = { output, bpm: clockTempo.valueAsNumber, opening: true };
+    clockSend = state;
+    refreshSendButton();
+    try {
+      portsUsedForOutput.add(output);
+      await output.open();
+      if (clockSend !== state) return;
+      if (connectedOutput() !== output || document.hidden) {
+        stopClock("Clock was canceled.");
+        return;
+      }
+      const at = Math.max(performance.now(), (outputDeadlines.get(output) ?? 0) + 1);
+      output.send([transport], at);
+      recordMidi("Sent", output, Uint8Array.of(transport), at);
+      state.opening = false;
+      state.lastTick = state.next = at;
+      updateStatus(clockStatus, "Sending " + state.bpm + " BPM to " + portName(output) + ".");
+      scheduleClock(state);
+    } catch {
+      if (clockSend === state) {
+        clockSend = null;
+        updateStatus(clockStatus, "Could not start MIDI Clock on " + portName(output) + ".", true);
+      }
+    } finally {
+      refreshSendButton();
+    }
+  }
+
+  clockStart.addEventListener("click", () => void startClock(0xfa));
+  clockContinue.addEventListener("click", () => void startClock(0xfb));
+  clockStop.addEventListener("click", () => stopClock());
+  clockTempo.addEventListener("change", () => {
+    if (!clockSend || !clockTempo.checkValidity()) return;
+    clockSend.bpm = clockTempo.valueAsNumber;
+    updateStatus(clockStatus, "Sending " + clockSend.bpm + " BPM to " + portName(clockSend.output) + ".");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopClock("Clock stopped when the tab became hidden.");
+  });
 
   function updatePorts(event) {
     if (!access) return;
@@ -165,6 +282,7 @@ function mountMidiMonitor(root, hash) {
       fillPortSelect(outputSelect, outputs, preferredOutput, "output");
     }
     selectInput(inputs.find((port) => port.id === inputSelect.value) ?? null);
+    if (clockSend && connectedOutput() !== clockSend.output) stopClock("Clock output disconnected.");
     const count = inputs.length + (inputs.length === 1 ? " input" : " inputs") + " · " +
       outputs.length + (outputs.length === 1 ? " output" : " outputs");
     const permission = access.sysexEnabled ? "SysEx enabled." : "SysEx off.";
@@ -173,6 +291,7 @@ function mountMidiMonitor(root, hash) {
   }
 
   function releaseAccess() {
+    stopClock("Clock disconnected.", true);
     if (access) access.onstatechange = null;
     access = null;
     stopListening();
@@ -241,6 +360,7 @@ function mountMidiMonitor(root, hash) {
   });
 
   outputSelect.addEventListener("change", () => {
+    stopClock("Clock stopped after changing the output.");
     preferredOutput = outputSelect.value;
     updateStatus(sendStatus, "");
     refreshSendButton();
