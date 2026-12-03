@@ -73,6 +73,8 @@ static void test_clock_settings(void) {
     assert(f_rename("TRKSYNC.BIN", "TRKSYNC.BAK") == FR_OK);
     upload("TRKSYNC.BIN", "\x01\x07\xa3");
     assert(mc_storage_load_settings().track_start == MC_TRACK_START_NEXT_BEAT);
+    assert(mc_storage_save_setting(NULL, MC_SETTING_TRACK_START, MC_TRACK_LOOP_4_BARS));
+    assert(mc_storage_load_settings().track_start == MC_TRACK_LOOP_4_BARS);
 
     assert(f_rename("MCLOCK.BIN", "MCLOCK.BAK") == FR_OK);
     upload("MCLOCK.BIN", "\x01\x06\xa2");

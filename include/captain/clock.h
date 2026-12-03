@@ -3,6 +3,8 @@
 
 #include "captain/midi.h"
 
+enum { MC_CLOCK_TICKS_PER_BEAT = 24, MC_CLOCK_TICKS_PER_BAR = 4 * MC_CLOCK_TICKS_PER_BEAT };
+
 typedef enum {
     MC_CLOCK_OFF, MC_CLOCK_SEND_USB, MC_CLOCK_SEND_DIN, MC_CLOCK_SEND_BOTH,
     MC_CLOCK_FOLLOW_USB, MC_CLOCK_FOLLOW_DIN, MC_CLOCK_MODE_COUNT
@@ -11,9 +13,9 @@ typedef enum {
 typedef struct {
     McClockMode mode;
     uint32_t now_us, local_beat_us, beat_at_us, pulse_us, beats;
-    uint32_t next_tick_us, last_input_us, sample_start_us, input_period_us;
-    uint8_t fraction, phase, samples;
-    bool sending, input_seen;
+    uint32_t next_tick_us, last_input_us, sample_start_us, input_period_us, ticks, bar_at_tick;
+    uint8_t fraction, phase, samples, bar_phase;
+    bool sending, input_seen, transport_stopped;
 } McClock;
 
 unsigned mc_clock_outputs(McClockMode mode);

@@ -19,7 +19,8 @@ typedef enum { MC_MENU_PAGE_PICKER, MC_MENU_EXP_CALIBRATION, MC_MENU_USB_SETUP,
 typedef enum { MC_SETTING_CLOCK, MC_SETTING_TAP_LED, MC_SETTING_TRACK_START,
                MC_SETTING_WIRELESS, MC_SETTING_COUNT } McSetting;
 typedef enum { MC_TAP_LED_DIM, MC_TAP_LED_OFF, MC_TAP_LED_MODE_COUNT } McTapLedMode;
-typedef enum { MC_TRACK_START_IMMEDIATE, MC_TRACK_START_NEXT_BEAT, MC_TRACK_START_MODE_COUNT } McTrackStart;
+typedef enum { MC_TRACK_START_IMMEDIATE, MC_TRACK_START_NEXT_BEAT, MC_TRACK_LOOP_1_BAR,
+               MC_TRACK_LOOP_2_BARS, MC_TRACK_LOOP_4_BARS, MC_TRACK_START_MODE_COUNT } McTrackStart;
 typedef enum { MC_TRACK_IDLE, MC_TRACK_PLAYING, MC_TRACK_RECORDING, MC_TRACK_QUEUED } McTrackState;
 
 typedef struct {
@@ -49,7 +50,7 @@ typedef struct {
     unsigned setting_choice;
     bool has_program, tuner_active, page_error, setup_missing, picker_open, picker_valid;
     bool menu_open, calibration_open, setup_requested, setup_sync_failed;
-    bool setting_open, setting_save_failed, radio_available, charging, no_expression;
+    bool setting_open, setting_save_failed, radio_available, charging, no_expression, track_loop;
 } McView;
 
 unsigned mc_view_menu_count(const McView *view);
@@ -103,7 +104,11 @@ typedef struct {
     uint16_t song_position;
     uint8_t song;
     int8_t selected[6];
-    uint32_t now, resume_at, tap_at, track_started, track_queued_beat, midi_feedback_at;
+    uint32_t now, resume_at, tap_at, track_started, track_queued_at, midi_feedback_at;
+    uint32_t loop_started;
+    unsigned loop_ticks;
+    uint8_t loop_notes[16][16];
+    uint16_t loop_sustain;
     bool dirty, delay_pending, tap_valid, command_midi;
     uint16_t jobs[MC_QUEUE];
     uint8_t read_job, write_job;

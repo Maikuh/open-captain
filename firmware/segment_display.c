@@ -101,7 +101,10 @@ void mc_display_view(const McView *view) {
         [MC_CLOCK_SEND_BOTH] = "ALL", [MC_CLOCK_FOLLOW_USB] = "FUb", [MC_CLOCK_FOLLOW_DIN] = "Fdn",
     };
     static const char tap[][4] = {[MC_TAP_LED_DIM] = "LO ", [MC_TAP_LED_OFF] = "OFF"};
-    static const char track[][4] = {[MC_TRACK_START_IMMEDIATE] = "InS", [MC_TRACK_START_NEXT_BEAT] = "bEt"};
+    static const char track[][4] = {
+        [MC_TRACK_START_IMMEDIATE] = "InS", [MC_TRACK_START_NEXT_BEAT] = "bEt",
+        [MC_TRACK_LOOP_1_BAR] = "L-1", [MC_TRACK_LOOP_2_BARS] = "L-2", [MC_TRACK_LOOP_4_BARS] = "L-4"
+    };
     static const char wireless[][4] = {"OFF", "On "};
     static const char (*const options[])[4] = {
         [MC_SETTING_CLOCK] = clock, [MC_SETTING_TAP_LED] = tap, [MC_SETTING_TRACK_START] = track,

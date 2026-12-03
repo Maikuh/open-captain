@@ -187,7 +187,9 @@ void mc_display_view(const McView *view) {
             [MC_CLOCK_FOLLOW_USB] = "Follow USB", [MC_CLOCK_FOLLOW_DIN] = "Follow DIN"
         };
         static const char *const tap_modes[MC_TAP_LED_MODE_COUNT] = {"Dim", "Off"};
-        static const char *const track_modes[MC_TRACK_START_MODE_COUNT] = {"Immediate", "Next beat"};
+        static const char *const track_modes[MC_TRACK_START_MODE_COUNT] = {
+            "Immediate", "Next beat", "Loop 1 bar", "Loop 2 bars", "Loop 4 bars"
+        };
         static const char *const wireless_modes[] = {"Off", "On"};
         static const char *const *const setting_options[MC_SETTING_COUNT] = {
             [MC_SETTING_CLOCK] = modes, [MC_SETTING_TAP_LED] = tap_modes, [MC_SETTING_TRACK_START] = track_modes,
@@ -302,10 +304,10 @@ void mc_display_view(const McView *view) {
             fitted_line(&frame, 119, 9, palette->text, label);
         }
         fitted_line(&frame, 167, 2, palette->secondary, view->midi_feedback);
-        const char *track_verb = view->track_state == MC_TRACK_RECORDING ? "REC" : "PLAY";
+        const char *track_verb = view->track_state == MC_TRACK_RECORDING ? "REC" : view->track_loop ? "LOOP" : "PLAY";
         if (view->track_state == MC_TRACK_QUEUED) {
             if (view->bpm) {
-                snprintf(data, sizeof(data), "TRK %u / Next beat", view->track);
+                snprintf(data, sizeof(data), "TRK %u / Next %s", view->track, view->track_loop ? "bar" : "beat");
                 fitted_line(&frame, 183, 2, palette->accent, data);
             } else {
                 fitted_line(&frame, 183, 2, palette->accent, "Waiting for clock");

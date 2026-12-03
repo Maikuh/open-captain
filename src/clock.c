@@ -1,6 +1,6 @@
 #include "captain/clock.h"
 
-enum { TICKS_PER_BEAT = 24, INPUT_SAMPLES = 12, INPUT_TIMEOUT_US = 500000,
+enum { INPUT_SAMPLES = 12, INPUT_TIMEOUT_US = 500000,
        MIN_TICK_US = 5000, MAX_TICK_US = 125000, DEFAULT_BEAT_US = 500000 };
 
 unsigned mc_clock_outputs(McClockMode mode) {
@@ -27,7 +27,7 @@ void mc_clock_input_lost(McClock *clock) {
     clock->input_seen = false;
     clock->pulse_us = 0;
     clock->input_period_us = 0;
-    clock->phase = clock->samples = 0;
+    clock->phase = clock->samples = clock->bar_phase = 0;
 }
 
 static uint32_t local_beat(const McClock *clock) {
@@ -35,7 +35,7 @@ static uint32_t local_beat(const McClock *clock) {
 }
 
 static uint32_t beat_period(const McClock *clock) {
-    return mc_clock_outputs(clock->mode) ? local_beat(clock) : clock->input_period_us * TICKS_PER_BEAT;
+    return mc_clock_outputs(clock->mode) ? local_beat(clock) : clock->input_period_us * MC_CLOCK_TICKS_PER_BEAT;
 }
 
 uint32_t mc_tempo_pulse_us(uint32_t beat_us) {
@@ -46,17 +46,27 @@ uint32_t mc_tempo_pulse_us(uint32_t beat_us) {
 }
 
 static void beat_tick(McClock *clock) {
+    ++clock->ticks;
+    if (!clock->transport_stopped) {
+        if (!clock->bar_phase) clock->bar_at_tick = clock->ticks;
+        clock->bar_phase = (uint8_t)((clock->bar_phase + 1u) % MC_CLOCK_TICKS_PER_BAR);
+    }
     if (!clock->phase) {
         ++clock->beats;
         clock->beat_at_us = clock->now_us;
         clock->pulse_us = mc_tempo_pulse_us(beat_period(clock));
     }
-    clock->phase = (uint8_t)((clock->phase + 1u) % TICKS_PER_BEAT);
+    clock->phase = (uint8_t)((clock->phase + 1u) % MC_CLOCK_TICKS_PER_BEAT);
 }
 
 void mc_clock_receive(McClock *clock, uint8_t status) {
     if (status == 0xfa) {
-        clock->phase = 0;
+        clock->phase = clock->bar_phase = 0;
+        clock->transport_stopped = false;
+        return;
+    }
+    if (status == 0xfb || status == 0xfc) {
+        clock->transport_stopped = status == 0xfc;
         return;
     }
     if (status != 0xf8) return;
@@ -93,12 +103,12 @@ bool mc_clock_poll(McClock *clock, uint32_t now_us) {
     const uint32_t late = now_us - clock->next_tick_us;
     if (late >= UINT32_C(0x80000000)) return false;
     const uint32_t beat = local_beat(clock);
-    const uint32_t tick = beat / TICKS_PER_BEAT;
+    const uint32_t tick = beat / MC_CLOCK_TICKS_PER_BEAT;
     /* After a stall, resume the cadence without emitting a burst of late ticks. */
     if (late >= tick) clock->next_tick_us = now_us;
-    const unsigned fraction = clock->fraction + beat % TICKS_PER_BEAT;
-    clock->fraction = (uint8_t)(fraction % TICKS_PER_BEAT);
-    clock->next_tick_us += tick + fraction / TICKS_PER_BEAT;
+    const unsigned fraction = clock->fraction + beat % MC_CLOCK_TICKS_PER_BEAT;
+    clock->fraction = (uint8_t)(fraction % MC_CLOCK_TICKS_PER_BEAT);
+    clock->next_tick_us += tick + fraction / MC_CLOCK_TICKS_PER_BEAT;
     beat_tick(clock);
     return true;
 }

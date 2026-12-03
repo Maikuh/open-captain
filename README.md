@@ -25,6 +25,7 @@ Start with an existing FW5 SuperMode preset or the [example presets](https://mai
 ### MIDI and performance
 
 - Use **Menu → MIDI Clock** to send clock or follow a host. See [MIDI Clock and tap tempo](docs/supermode.md#midi-clock).
+- Use **Menu → Track Start** to [loop a recorded MIDI phrase for 1, 2, or 4 bars](docs/supermode.md#loop-a-time-engine-track).
 - Use **Menu → Exp Calibration** to calibrate either expression input. The [display settings](docs/supermode.md#display-and-expression) cover themes, the expression meter, and the battery icon.
 - Use the [USB and DIN MIDI guide](docs/supermode.md#bidirectional-midi-and-sysex) for host control, SysEx, and forwarding.
 - On Gold or Blue, select **Menu → Wireless MIDI → On**. The installed firmware remembers your choice across reboots. See the [MIDI Mate pairing guide](docs/gold-radio.md).

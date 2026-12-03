@@ -1184,6 +1184,80 @@ static void test_track_clock_start(void) {
     assert(fixture.midi_count == 2 && fixture.midi[1][2] == 99);
 }
 
+static bool load_loop_track(void *context, unsigned track, McTrackRow *rows, unsigned *length) {
+    (void)context;
+    assert(track == 1 && *length >= 3);
+    rows[0] = (McTrackRow){.at = 0, .size = 3, .bytes = {0x90, 60, 100}};
+    rows[1] = (McTrackRow){.at = 500, .size = 3, .bytes = {0xb0, 7, 99}};
+    rows[2] = (McTrackRow){.at = 2000};
+    *length = 3;
+    return true;
+}
+
+static void loop_clock_pulse(uint32_t *at, uint32_t period) {
+    *at += period;
+    mc_controller_clock_poll(&controller, *at);
+    mc_controller_midi(&controller, MC_USB, 0xf8);
+    poll(0, *at / 1000u);
+}
+
+static void test_track_clock_loop(void) {
+    const uint8_t play[] = {0xbf, 16, 127}, stop[] = {0xbf, 17, 127};
+    for (unsigned mode = MC_TRACK_LOOP_1_BAR; mode <= MC_TRACK_LOOP_4_BARS; ++mode) {
+        const unsigned pulses = MC_CLOCK_TICKS_PER_BAR << (mode - MC_TRACK_LOOP_1_BAR);
+        uint32_t at = 0;
+        start(0, 0);
+        controller.platform.load_track = load_loop_track;
+        mc_controller_set_settings(&controller, (McSettings){.clock_mode = MC_CLOCK_FOLLOW_USB,
+            .track_start = (McTrackStart)mode});
+        loop_clock_pulse(&at, 20833);
+        input(play, sizeof(play));
+        assert(controller.view.track_state == MC_TRACK_QUEUED);
+        for (unsigned i = 1; i < MC_CLOCK_TICKS_PER_BAR; ++i) loop_clock_pulse(&at, 20833);
+        assert(!fixture.midi_count);
+        loop_clock_pulse(&at, 20833);
+        assert(controller.view.track_state == MC_TRACK_PLAYING && fixture.midi_count == 1);
+        assert(fixture.midi[0][0] == 0x90 && fixture.midi[0][1] == 60);
+
+        /* Faster host clock mid-phrase. Events follow the pulse position. */
+        for (unsigned i = 1; i < pulses / 4; ++i) loop_clock_pulse(&at, i < 12 ? 20833 : 10000);
+        assert(fixture.midi_count == 1);
+        loop_clock_pulse(&at, 10000);
+        assert(fixture.midi_count == 2 && fixture.midi[1][2] == 99);
+        for (unsigned i = pulses / 4 + 1; i < pulses; ++i) loop_clock_pulse(&at, 10000);
+        assert(fixture.midi_count == 2);
+        loop_clock_pulse(&at, 10000);
+        assert(fixture.midi_count == 4 && fixture.midi[2][0] == 0x80 && fixture.midi[3][0] == 0x90);
+
+        mc_controller_midi(&controller, MC_USB, 0xfc);
+        assert(controller.view.track_state == MC_TRACK_QUEUED && fixture.midi_count == 5);
+        assert(fixture.midi[4][0] == 0x80);
+        for (unsigned i = 0; i < MC_CLOCK_TICKS_PER_BAR; ++i) loop_clock_pulse(&at, 10000);
+        assert(fixture.midi_count == 5);
+        mc_controller_midi(&controller, MC_USB, 0xfb);
+        for (unsigned i = 1; i < MC_CLOCK_TICKS_PER_BAR; ++i) loop_clock_pulse(&at, 10000);
+        assert(fixture.midi_count == 5);
+        loop_clock_pulse(&at, 10000);
+        assert(fixture.midi_count == 6 && fixture.midi[5][0] == 0x90);
+
+        at += 500000u;
+        mc_controller_clock_poll(&controller, at);
+        poll(0, at / 1000u);
+        assert(controller.view.track_state == MC_TRACK_QUEUED && fixture.midi_count == 7);
+        assert(fixture.midi[6][0] == 0x80);
+        mc_controller_midi(&controller, MC_USB, 0xfa);
+        loop_clock_pulse(&at, 10000);
+        assert(fixture.midi_count == 8 && fixture.midi[7][0] == 0x90);
+        input(stop, sizeof(stop));
+        assert(!controller.view.track_loop && controller.view.track_state == MC_TRACK_IDLE);
+        assert(fixture.midi_count == 9 && fixture.midi[8][0] == 0x80);
+    }
+    mc_controller_set_settings(&controller, (McSettings){.track_start = MC_TRACK_LOOP_1_BAR});
+    input(play, sizeof(play));
+    assert(controller.view.track_state == MC_TRACK_IDLE);
+    assert(!strcmp(controller.view.action, "Enable MIDI Clock"));
+}
+
 static void test_charge_control(void) {
     McCharge charge = {0};
     assert(!mc_charge_update(&charge, false, 5000, 2500));
@@ -1256,6 +1330,7 @@ int main(void) {
     test_clock_pulse_width();
     test_global_clock();
     test_track_clock_start();
+    test_track_clock_loop();
     puts("Controller checks passed");
     return 0;
 }

@@ -46,6 +46,39 @@ static void cc_out(McController *mc, unsigned channel, unsigned number, unsigned
     out(mc, bytes, sizeof(bytes));
 }
 
+static void release_loop_notes(McController *mc) {
+    for (unsigned channel = 0; channel < 16; ++channel) {
+        if (mc->loop_sustain & (1u << channel)) cc_out(mc, channel + 1, 64, 0);
+        for (unsigned group = 0; group < 16; ++group) {
+            uint8_t notes = mc->loop_notes[channel][group];
+            for (unsigned bit = 0; notes; ++bit, notes >>= 1) {
+                if (notes & 1u) {
+                    const uint8_t off[] = {(uint8_t)(0x80u | channel), (uint8_t)(group * 8u + bit), 0};
+                    out(mc, off, sizeof(off));
+                }
+            }
+        }
+    }
+    memset(mc->loop_notes, 0, sizeof(mc->loop_notes));
+    mc->loop_sustain = 0;
+}
+
+static void stop_track(McController *mc) {
+    if (mc->view.track_loop) release_loop_notes(mc);
+    mc->view.track_loop = false;
+    mc->view.track_state = MC_TRACK_IDLE;
+    mc->dirty = true;
+}
+
+static void requeue_loop(McController *mc) {
+    if (!mc->view.track_loop) return;
+    release_loop_notes(mc);
+    mc->track_cursor = 0;
+    mc->track_queued_at = mc->clock.bar_at_tick;
+    mc->view.track_state = MC_TRACK_QUEUED;
+    mc->dirty = true;
+}
+
 static void show_clock_tempo(McController *mc, unsigned bpm) {
     if (mc->view.bpm != bpm) {
         mc->view.bpm = bpm;
@@ -59,9 +92,9 @@ void mc_controller_set_settings(McController *mc, McSettings settings) {
         mc_controller_midi_reset(mc, MC_DIN);
         mc_controller_midi_reset(mc, MC_RADIO);
     }
-    if (mc->view.track_state == MC_TRACK_QUEUED &&
+    if ((mc->view.track_loop || mc->view.track_state == MC_TRACK_QUEUED) &&
         (mc->clock.mode != settings.clock_mode || mc->view.settings.track_start != settings.track_start)) {
-        mc->view.track_state = MC_TRACK_IDLE;
+        stop_track(mc);
     }
     if (mc->clock.mode != settings.clock_mode) {
         mc_clock_set_mode(&mc->clock, settings.clock_mode);
@@ -72,6 +105,7 @@ void mc_controller_set_settings(McController *mc, McSettings settings) {
 }
 
 void mc_controller_clock_poll(McController *mc, uint32_t now_us) {
+    const bool input_seen = mc->clock.input_seen;
     if (mc_clock_poll(&mc->clock, now_us) && mc->platform.midi) {
         const uint8_t tick = 0xf8;
         const unsigned ports = mc_clock_outputs(mc->clock.mode);
@@ -79,6 +113,7 @@ void mc_controller_clock_poll(McController *mc, uint32_t now_us) {
             if (ports & (1u << port)) mc->platform.midi(mc->platform.context, (McPort)port, &tick, 1);
         }
     }
+    if (input_seen && !mc->clock.input_seen) requeue_loop(mc);
     if (mc->clock.mode != MC_CLOCK_OFF) show_clock_tempo(mc, mc_clock_bpm(&mc->clock));
 }
 
@@ -281,6 +316,30 @@ void mc_controller_toggle_menu(McController *mc) {
     }
 }
 
+static void prepare_loop(McController *mc, unsigned bars) {
+    if (mc->clock.mode == MC_CLOCK_OFF) {
+        snprintf(mc->view.action, sizeof(mc->view.action), "Enable MIDI Clock");
+        return;
+    }
+    const uint32_t duration = mc->track_rows[mc->track_size - 1].at;
+    if (!duration || (mc->track_size == 1 && !mc->track_rows[0].size)) {
+        snprintf(mc->view.action, sizeof(mc->view.action), "Empty track loop");
+        return;
+    }
+    mc->loop_ticks = bars * MC_CLOCK_TICKS_PER_BAR;
+    for (unsigned i = 0; i < mc->track_size; ++i) {
+        McTrackRow *row = &mc->track_rows[i];
+        if (row->size && row->bytes[0] < 0x80) {
+            snprintf(mc->view.action, sizeof(mc->view.action), "Loop needs MIDI track");
+            return;
+        }
+        const uint32_t tick = (uint32_t)(((uint64_t)row->at * mc->loop_ticks + duration / 2u) / duration);
+        row->at = tick < mc->loop_ticks ? tick : mc->loop_ticks - 1u;
+    }
+    mc->view.track_loop = true;
+    requeue_loop(mc);
+}
+
 static void track_action(McController *mc, McValueOp op, unsigned value) {
     if (mc->view.track_state == MC_TRACK_RECORDING && op != MC_RECORD) {
         if (!mc->platform.save_track ||
@@ -298,7 +357,7 @@ static void track_action(McController *mc, McValueOp op, unsigned value) {
                 track = (track + (op == MC_INC ? 1 : MC_TRACKS - 1)) % MC_TRACKS;
                 if (mc->platform.has_track(mc->platform.context, track + 1)) {
                     mc->view.track = track + 1;
-                    mc->view.track_state = MC_TRACK_IDLE;
+                    stop_track(mc);
                     break;
                 }
             }
@@ -308,19 +367,22 @@ static void track_action(McController *mc, McValueOp op, unsigned value) {
             if (value && value <= MC_TRACKS && mc->platform.has_track &&
                 mc->platform.has_track(mc->platform.context, value)) {
                 mc->view.track = value;
-                mc->view.track_state = MC_TRACK_IDLE;
+                stop_track(mc);
             }
             break;
         case MC_PLAY:
-            mc->view.track_state = MC_TRACK_IDLE;
+            stop_track(mc);
             if (mc->platform.load_track) {
                 unsigned size = MC_TRACK_ROWS;
                 if (mc->platform.load_track(mc->platform.context, mc->view.track, mc->track_rows, &size)
                     && size && size <= MC_TRACK_ROWS) {
                     mc->track_size = size;
                     mc->track_cursor = 0;
-                    if (mc->view.settings.track_start == MC_TRACK_START_NEXT_BEAT && mc->clock.mode != MC_CLOCK_OFF) {
-                        mc->track_queued_beat = mc->clock.beats;
+                    const McTrackStart mode = mc->view.settings.track_start;
+                    if (mode >= MC_TRACK_LOOP_1_BAR) {
+                        prepare_loop(mc, 1u << (mode - MC_TRACK_LOOP_1_BAR));
+                    } else if (mode == MC_TRACK_START_NEXT_BEAT && mc->clock.mode != MC_CLOCK_OFF) {
+                        mc->track_queued_at = mc->clock.beats;
                         mc->view.track_state = MC_TRACK_QUEUED;
                     } else {
                         mc->track_started = mc->now;
@@ -333,11 +395,12 @@ static void track_action(McController *mc, McValueOp op, unsigned value) {
             break;
         case MC_RECORD:
             if (mc->view.track_state == MC_TRACK_RECORDING) break;
+            stop_track(mc);
             mc->track_size = 0;
             mc->track_started = mc->now;
             mc->view.track_state = MC_TRACK_RECORDING;
             break;
-        case MC_STOP: mc->view.track_state = MC_TRACK_IDLE; break;
+        case MC_STOP: stop_track(mc); break;
         default: break;
     }
     mc->dirty = true;
@@ -702,24 +765,55 @@ void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
     mc->dirty = true;
 }
 
+static void play_loop_midi(McController *mc, const McTrackRow *row) {
+    const unsigned type = row->bytes[0] & 0xf0u;
+    const unsigned channel = row->bytes[0] & 0x0fu;
+    if (row->size == 3 && (type == 0x80 || type == 0x90)) {
+        const unsigned note = row->bytes[1];
+        uint8_t *group = &mc->loop_notes[channel][note / 8u];
+        const unsigned bit = 1u << (note % 8u);
+        if (type == 0x90 && row->bytes[2]) *group |= bit;
+        else *group &= ~bit;
+    } else if (row->size == 3 && type == 0xb0 && row->bytes[1] == 64) {
+        if (row->bytes[2] >= 64) mc->loop_sustain |= 1u << channel;
+        else mc->loop_sustain &= ~(1u << channel);
+    }
+    out(mc, row->bytes, row->size);
+}
+
 static void play_track(McController *mc) {
-    if (mc->view.track_state == MC_TRACK_QUEUED && mc->clock.beats != mc->track_queued_beat) {
+    const bool loop = mc->view.track_loop;
+    const uint32_t boundary = loop ? mc->clock.bar_at_tick : mc->clock.beats;
+    if (mc->view.track_state == MC_TRACK_QUEUED && boundary != mc->track_queued_at &&
+        (!loop || !mc->clock.transport_stopped)) {
         mc->track_started = mc->now;
+        mc->loop_started = boundary;
         mc->view.track_state = MC_TRACK_PLAYING;
         mc->dirty = true;
+    }
+    uint32_t elapsed = mc->now - mc->track_started;
+    if (loop && mc->view.track_state == MC_TRACK_PLAYING) {
+        elapsed = mc->clock.ticks - mc->loop_started;
+        if (elapsed >= mc->loop_ticks) {
+            release_loop_notes(mc);
+            const uint32_t phase = elapsed % mc->loop_ticks;
+            mc->loop_started += elapsed - phase;
+            elapsed = phase;
+            mc->track_cursor = 0;
+        }
     }
     unsigned budget = 16;
     while (mc->view.track_state == MC_TRACK_PLAYING && budget--) {
         if (mc->track_cursor == mc->track_size) {
-            mc->view.track_state = MC_TRACK_IDLE;
-            mc->dirty = true;
+            if (!loop) stop_track(mc);
             break;
         }
         const McTrackRow *row = &mc->track_rows[mc->track_cursor];
-        if (mc->now - mc->track_started < row->at) break;
+        if (elapsed < row->at) break;
         ++mc->track_cursor;
         if (!row->size) continue;
-        if (row->bytes[0] >= 0x80) out(mc, row->bytes, row->size);
+        if (loop) play_loop_midi(mc, row);
+        else if (row->bytes[0] >= 0x80) out(mc, row->bytes, row->size);
         else if (row->size == 3 && row->bytes[0] < MC_KEYS &&
                  row->bytes[1] < MC_EVENTS && row->bytes[2] < MC_STEPS) {
             const unsigned index = row->bytes[0];
@@ -799,7 +893,10 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
     const McPage *page = mc->view.page;
     if (length == 1 && mc->clock.mode != MC_CLOCK_OFF) {
         const McPort input = mc_clock_input(mc->clock.mode);
-        if (rx->port == input) mc_clock_receive(&mc->clock, bytes[0]);
+        if (rx->port == input) {
+            mc_clock_receive(&mc->clock, bytes[0]);
+            if (bytes[0] == 0xfa || bytes[0] == 0xfc) requeue_loop(mc);
+        }
         else if (bytes[0] == 0xf8) return;
     }
     if (page->external &&
@@ -823,7 +920,10 @@ void mc_controller_midi(McController *mc, McPort port, uint8_t byte) {
 
 void mc_controller_midi_reset(McController *mc, McPort port) {
     if ((unsigned)port < MC_PORTS) mc->midi_rx[port] = (McMidiParser){0};
-    if (port == mc_clock_input(mc->clock.mode)) mc_clock_input_lost(&mc->clock);
+    if (port == mc_clock_input(mc->clock.mode)) {
+        mc_clock_input_lost(&mc->clock);
+        requeue_loop(mc);
+    }
 }
 
 void mc_controller_expression_lost(McController *mc, unsigned index) {

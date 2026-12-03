@@ -12,6 +12,17 @@ ledcolor0 = [0xFF3030]
 short_dw1_name = [Stop track]
 short_dw1 = [timeengine][stop]
 
+[key3]
+ledcolor0 = [0xE56C28]
+short_dw1_name = [Record track 1]
+short_dw1 = [timeengine][1] [timeengine][record]
+
+[keyA]
+ledcolor0 = [0x217FC2]
+short_dw1_name = [Play note]
+short_dw1 = [1][NT][60][100]
+short_up1 = [1][NT][60][0]
+
 [keyE]
 ledmode = [tap]
 ledcolor0 = [0xFFA000]
