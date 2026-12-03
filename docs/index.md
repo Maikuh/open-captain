@@ -15,10 +15,10 @@ hero:
       link: /editor/
 
 features:
-  - title: SuperMode
-    details: Set up switch gestures, expression, display themes, and MIDI clock.
-    link: /docs/supermode
-    linkText: Read the guide
+  - title: Features
+    details: Compare SuperMode, MIDI Clock, expression, and setup tools with stock FW 5.x.
+    link: /docs/features
+    linkText: Compare firmware
   - title: Preset library
     details: Start with examples for scenes and stomps, tap tempo, or MIDI feedback.
     link: /docs/examples

@@ -6,7 +6,7 @@ Open Captain is independent, MIT-licensed C firmware for the ten-switch PaintAud
 - Send and receive MIDI, SysEx, and clock over USB or DIN. Gold and Blue can use the built-in wireless MIDI radio.
 - Use the rotary menu, English display, expression pedal calibration, Time Engine, and optional Kemper Profiler Player feedback.
 
-The Gold has been tested with a live rig. See [device compatibility](https://maikuh.github.io/open-captain/docs/compatibility.html) for tested devices. Battery charging is disabled in the standard firmware.
+The Gold has been tested with a live rig. See [Features](https://maikuh.github.io/open-captain/docs/features.html) for the stock FW 5.x comparison and [Compatibility](https://maikuh.github.io/open-captain/docs/compatibility.html) for tested devices. Battery charging is disabled in the standard firmware.
 
 ## Installation
 

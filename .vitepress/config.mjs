@@ -58,6 +58,7 @@ export default defineConfig({
         text: "Using Open Captain",
         items: [
           { text: "Installation", link: "/docs/getting-started" },
+          { text: "Features", link: "/docs/features" },
           { text: "Compatibility", link: "/docs/compatibility" },
           { text: "SuperMode", link: "/docs/supermode" },
           { text: "Example presets", link: "/docs/examples" },

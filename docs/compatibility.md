@@ -1,8 +1,18 @@
 # Compatibility
 
-| Device | Status |
-| --- | --- |
-| PaintAudio MIDI Captain 10-switch Gold | Hardware tested |
-| PaintAudio MIDI Captain 10-switch Blue | Supported by the firmware. Hardware testing pending. |
-| PaintAudio MIDI Captain 10-switch STD (Black) | Supported by the firmware. Hardware testing pending. |
-| PaintAudio MIDI Mate (firmware 2.0) | Wireless MIDI tested with the Gold |
+The Open Captain firmware image targets ten-switch Gold, Blue, and STD MIDI Captains. The other controllers need model-specific firmware.
+
+| Device | Indicator | Status |
+| --- | :---: | --- |
+| MIDI Captain Gold (10-switch) | ✅ | Hardware tested |
+| MIDI Captain Blue (10-switch) | ⚠️ | Supported build, hardware untested |
+| MIDI Captain STD (10-switch, black) | ⚠️ | Supported build, hardware untested |
+| MIDI Captain Lite 8 | ⚠️ | Needs work |
+| MIDI Captain Mini 6 | ⚠️ | Needs work |
+| MIDI Captain Nano 4 | ⚠️ | Needs work |
+| MIDI Captain Duo | ⚠️ | Needs work |
+| MIDI Captain One | ⚠️ | Needs work |
+| EXP/SW Captain | ⚠️ | Needs work |
+| MIDI Mate (stock FW 2.0) | ✅ | Wireless accessory tested with Gold |
+
+[PaintAudio device catalog](https://paintaudio.com/) · [Firmware downloads by model](https://paintaudio.com/pages/surports)
