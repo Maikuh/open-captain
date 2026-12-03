@@ -8,10 +8,11 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { KEYBOARD = 1, MOUSE = 2, CONSUMER = 3, HID_QUEUE = 64, MIDI_QUEUE = 128 };
+enum { KEYBOARD = 1, MOUSE = 2, CONSUMER = 3, HID_QUEUE = 64 };
+enum { MIDI_QUEUE = 128 + MC_PANIC_MESSAGES + MC_RELEASE_RESERVE };
 static bool setup_mode, storage_ejected, reset_midi_input, midi_announced;
-static uint8_t midi_tx[MIDI_QUEUE][4];
-static unsigned midi_read, midi_write;
+static uint8_t midi_packets[MIDI_QUEUE * 4];
+static McMidiQueue midi_tx = {.data = midi_packets, .capacity = MIDI_QUEUE, .stride = 4};
 static uint8_t held_keys[6], held_mods, held_mouse, held_consumer;
 static char serial[2 * PICO_UNIQUE_BOARD_ID_SIZE_BYTES + 1];
 
@@ -53,7 +54,8 @@ static const uint8_t setup_descriptor[] = {
 static void reset_performance_io(void) {
     reset_midi_input = true;
     midi_announced = false;
-    midi_read = midi_write = report_read = report_write = 0;
+    mc_midi_queue_clear(&midi_tx);
+    report_read = report_write = 0;
     held_mods = held_mouse = held_consumer = 0;
     memset(held_keys, 0, sizeof(held_keys));
 }
@@ -205,13 +207,14 @@ void mc_usb_midi(const uint8_t *bytes, unsigned length) {
     if (setup_mode || !tud_midi_mounted()) return;
     uint8_t packets[MC_USB_PACKET_MAX][4];
     const unsigned count = mc_midi_usb_packets(bytes, length, packets);
-    const unsigned room = (midi_read + MIDI_QUEUE - midi_write - 1u) % MIDI_QUEUE;
-    if (count > room) return;
-    for (unsigned i = 0; i < count; ++i) {
-        memcpy(midi_tx[midi_write], packets[i], sizeof(packets[i]));
-        midi_write = (midi_write + 1u) % MIDI_QUEUE;
-    }
+    if (count) mc_midi_queue_send(&midi_tx, &packets, count, mc_midi_is_release(bytes, length));
 }
+
+void mc_usb_midi_panic(void) {
+    if (!setup_mode && tud_midi_mounted()) mc_midi_queue_panic(&midi_tx);
+}
+
+uint32_t mc_usb_midi_dropped(void) { return midi_tx.dropped; }
 
 void tud_umount_cb(void) {
     reset_performance_io();
@@ -234,11 +237,15 @@ void mc_usb_poll(McController *mc) {
         midi_announced = true;
     }
     uint8_t rx[64];
-    const unsigned size = tud_midi_stream_read(rx, sizeof(rx));
-    for (unsigned i = 0; mc && i < size; ++i) mc_controller_midi(mc, MC_USB, rx[i]);
-    while (midi_read != midi_write && tud_midi_mounted() && tud_midi_packet_write(midi_tx[midi_read])) {
-        midi_read = (midi_read + 1u) % MIDI_QUEUE;
+    for (unsigned chunk = 0; mc && chunk < 4; ++chunk) {
+        const unsigned size = tud_midi_stream_read(rx, sizeof(rx));
+        for (unsigned i = 0; i < size; ++i) mc_controller_midi(mc, MC_USB, rx[i]);
+        if (size < sizeof(rx)) break;
     }
+    const uint8_t *next;
+    while (tud_midi_mounted() && (next = mc_midi_queue_front(&midi_tx)) && tud_midi_packet_write(next))
+        mc_midi_queue_pop(&midi_tx);
+    if (midi_tx.panic_pending) mc_midi_queue_panic(&midi_tx);
     if (report_read != report_write && tud_hid_ready()) {
         const Report *next = &reports[report_read];
         if (tud_hid_report(next->id, next->data, next->size)) {

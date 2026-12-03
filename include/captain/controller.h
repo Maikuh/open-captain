@@ -74,6 +74,8 @@ typedef struct {
     void (*remember_page)(void *context, unsigned page);
     bool (*save_setting)(void *context, McSetting setting, unsigned value);
     void (*midi)(void *context, McPort port, const uint8_t *bytes, unsigned length);
+    void (*midi_panic)(void *context);
+    void (*midi_diagnostics)(void *context, uint32_t counters[MC_MIDI_DIAGNOSTIC_COUNT]);
     bool (*hid)(void *context, McHidOp op, const uint8_t *data, unsigned length);
     void (*show)(void *context, const McView *view);
     bool (*has_track)(void *context, unsigned track);

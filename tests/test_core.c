@@ -924,6 +924,73 @@ static void test_wireless_menu_and_routes(void) {
     assert(mc_view_midi_port(&controller.view) == MC_DIN);
 }
 
+static void test_midi_queue_overload(void) {
+    const uint8_t note_on[] = {0x90, 60, 100}, note_off[] = {0x90, 60, 0};
+    assert(!mc_midi_is_release(note_on, sizeof(note_on)));
+    assert(mc_midi_is_release(note_off, sizeof(note_off)));
+    assert(mc_midi_is_release((uint8_t[]){0x80, 60, 90}, 3));
+    assert(mc_midi_is_release((uint8_t[]){0xb0, 64, 63}, 3));
+    assert(!mc_midi_is_release((uint8_t[]){0xb0, 64, 64}, 3));
+    for (unsigned usb = 0; usb < 2; ++usb) {
+        const unsigned reserve = MC_PANIC_MESSAGES + MC_RELEASE_RESERVE;
+        uint8_t storage[(128 + MC_PANIC_MESSAGES + MC_RELEASE_RESERVE) * 4];
+        McMidiQueue queue = {.data = storage, .capacity = usb ? 128 + reserve : 512 + 3 * reserve,
+            .stride = usb ? 4 : 1};
+        const uint8_t usb_on[] = {0x09, 0x90, 60, 100}, usb_off[] = {0x09, 0x90, 60, 0};
+        const unsigned units = usb ? 1u : 3u;
+        const unsigned normal = (queue.capacity - 1u) / units - MC_PANIC_MESSAGES - MC_RELEASE_RESERVE;
+        const uint8_t *on = usb ? usb_on : note_on, *off = usb ? usb_off : note_off;
+        const unsigned byte_offset = usb;
+        for (unsigned i = 0; i <= normal; ++i) mc_midi_queue_send(&queue, on, units, false);
+        assert(queue.dropped == 1);
+        for (unsigned i = 0; i < MC_RELEASE_RESERVE; ++i) mc_midi_queue_send(&queue, off, units, true);
+        assert(queue.dropped == 1);
+        mc_midi_queue_panic(&queue);
+        assert(!queue.panic_pending);
+        mc_midi_queue_panic(&queue);
+        assert(queue.panic_pending);
+        for (unsigned i = 0; i < normal + MC_RELEASE_RESERVE; ++i) {
+            const uint8_t *expected = i < normal ? on : off;
+            for (unsigned unit = 0; unit < units; ++unit) {
+                assert(!memcmp(mc_midi_queue_front(&queue), expected + unit * queue.stride, queue.stride));
+                mc_midi_queue_pop(&queue);
+            }
+        }
+        mc_midi_queue_panic(&queue);
+        assert(!queue.panic_pending);
+        for (unsigned i = 0; i < 2 * MC_PANIC_MESSAGES; ++i) {
+            uint8_t expected[4] = {0x0b};
+            mc_midi_panic_message(i % MC_PANIC_MESSAGES, expected + byte_offset);
+            for (unsigned unit = 0; unit < units; ++unit) {
+                assert(!memcmp(mc_midi_queue_front(&queue), expected + unit * queue.stride, queue.stride));
+                mc_midi_queue_pop(&queue);
+            }
+        }
+        assert(!mc_midi_queue_front(&queue));
+        mc_midi_queue_clear(&queue);
+        assert(queue.dropped == 1);
+    }
+}
+
+static void read_diagnostics(void *context, uint32_t counters[MC_MIDI_DIAGNOSTIC_COUNT]) {
+    (void)context;
+    const uint32_t snapshot[] = {1, 129, 16384, UINT32_MAX};
+    memcpy(counters, snapshot, sizeof(snapshot));
+}
+
+static void test_midi_diagnostics(void) {
+    MidiCapture capture = {0};
+    const McPlatform platform = {.context = &capture, .load_page = thru_page, .midi = capture_route,
+        .midi_diagnostics = read_diagnostics};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    const uint8_t request[] = {0xf0, 0x7d, 'O', 'C', 1, 0xf7};
+    input(request, sizeof(request));
+    const uint8_t reply[] = {0xf0, 0x7d, 'O', 'C', 2, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0,
+                             0, 0, 1, 0, 0, 127, 127, 127, 127, 15, 0xf7};
+    assert(capture.count == 1 && capture.port == MC_USB && capture.length == sizeof(reply));
+    assert(!memcmp(capture.bytes, reply, sizeof(reply)));
+}
+
 static void test_clock_timing(void) {
     McClock clock = {.mode = MC_CLOCK_SEND_DIN};
     const uint32_t started = UINT32_MAX - 2000u;
@@ -1015,6 +1082,38 @@ static bool clock_page(void *context, unsigned page, McPage *target) {
         "[GlobalSetup]\nmidithrough=[on]\nexternalmidicontrol=[on]\nexternalmidicontrolch=[16]\nledbright=[100]\n"
         "[keyE]\nledmode=[tap]\nledcolor0=[0x804020]\nledcolor1=[0x804020]\n"
         "short_dw1=[1][CC][80][127]\n");
+}
+
+static void test_wireless_clock(void) {
+    ClockFixture capture = {0};
+    const McPlatform platform = {.context = &capture, .load_page = clock_page,
+        .midi = capture_clock, .radio_available = true};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    McSettings settings = {.clock_mode = MC_CLOCK_SEND_DIN, .wireless = true};
+    mc_controller_set_settings(&controller, settings);
+    mc_controller_clock_poll(&controller, 1000);
+    assert(capture.ticks[MC_RADIO] == 1 && !capture.ticks[MC_USB] && !capture.ticks[MC_DIN]);
+    settings.clock_mode = MC_CLOCK_SEND_BOTH;
+    mc_controller_set_settings(&controller, settings);
+    mc_controller_clock_poll(&controller, 21833);
+    assert(capture.ticks[MC_RADIO] == 2 && capture.ticks[MC_USB] == 1 && !capture.ticks[MC_DIN]);
+    settings.clock_mode = MC_CLOCK_FOLLOW_DIN;
+    mc_controller_set_settings(&controller, settings);
+    mc_controller_midi(&controller, MC_DIN, 0xf8);
+    assert(!controller.clock.input_seen);
+    for (unsigned i = 0; i <= 12; ++i) {
+        mc_controller_clock_poll(&controller, 50000 + 20833 * i);
+        mc_controller_midi(&controller, MC_RADIO, 0xf8);
+    }
+    assert(controller.clock.input_seen && mc_clock_bpm(&controller.clock) == 120);
+    assert(capture.ticks[MC_USB] == 14); /* Followed wireless ticks still reach USB thru. */
+    settings.wireless = false;
+    mc_controller_set_settings(&controller, settings);
+    assert(!controller.clock.input_seen);
+    mc_controller_midi(&controller, MC_RADIO, 0xf8);
+    assert(!controller.clock.input_seen);
+    mc_controller_midi(&controller, MC_DIN, 0xf8);
+    assert(controller.clock.input_seen);
 }
 
 static void test_global_clock(void) {
@@ -1365,6 +1464,43 @@ static void test_scene_feedback_and_panic(void) {
     assert(controller.view.leds[2][0] && controller.view.leds[5][0]);
 }
 
+static bool cycle_feedback_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    (void)page;
+    return load_text(target, "[GlobalSetup]\nledbright=[100]\n"
+        "[key1]\nfeedback=[CCSteps][1][27][0][64][127]\nkeytimes=[3]\n"
+        "ledcolor1=[0xff0000]\nledcolor2=[0x00ff00]\nledcolor3=[0x0000ff]\n"
+        "short_up1=[1][PC][1][-]\nshort_up2=[1][PC][2][-]\nshort_up3=[1][PC][3][-]\n"
+        "[key2]\nkeytimes=[3]\nfeedback=[PCSteps][2][1][-][3]\nledcolor3=[0xffffff]\n");
+}
+
+static void test_cycle_feedback(void) {
+    memset(&fixture, 0, sizeof(fixture));
+    const McPlatform platform = {.context = &fixture, .load_page = cycle_feedback_page, .midi = midi};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    const uint8_t low[] = {0xb0, 27, 0}, middle[] = {0xb0, 27, 64}, high[] = {0xb0, 27, 127};
+    input(middle, sizeof(middle));
+    input((uint8_t[]){0xc1, 3}, 2);
+    input((uint8_t[]){0xc1, 2}, 2); /* Unmapped value leaves the LED and next action alone. */
+    poll(0, 10);
+    assert(!fixture.midi_count && controller.view.leds[0][0] == 0x00ff00);
+    assert(controller.view.leds[1][0] == 0xffffff && controller.keys[1].step == 0);
+    set_keys(MC_KEY_1, 20);
+    input(low, sizeof(low)); /* A press already in flight retains its original release action. */
+    set_keys(0, 40);
+    assert(fixture.midi_count == 1 && fixture.midi[0][1] == 3);
+    assert(controller.view.leds[0][0] == 0xff0000);
+    set_keys(MC_KEY_1, 60);
+    set_keys(0, 80);
+    assert(fixture.midi_count == 2 && fixture.midi[1][1] == 2);
+    input(high, sizeof(high));
+    set_keys(MC_KEY_1, 100);
+    set_keys(0, 120);
+    assert(fixture.midi_count == 3 && fixture.midi[2][1] == 1);
+    assert(!load_text(&controller.pages[1], "[key1]\nfeedback=[PCSteps][1][9][9]\nkeytimes=[2]\n"));
+    assert(!load_text(&controller.pages[1], "[key1]\nfeedback=[PCSteps][1][9][8]\nkeytimes=[1]\n"));
+}
+
 static void test_track_clock_loop(void) {
     const uint8_t play[] = {0xbf, 16, 127}, stop[] = {0xbf, 17, 127};
     for (unsigned mode = MC_TRACK_LOOP_1_BAR; mode <= MC_TRACK_LOOP_4_BARS; ++mode) {
@@ -1563,14 +1699,18 @@ int main(void) {
     test_remote_tempo();
     test_midi_routes();
     test_wireless_menu_and_routes();
+    test_midi_queue_overload();
+    test_midi_diagnostics();
     test_clock_timing();
     test_clock_pulse_width();
     test_global_clock();
+    test_wireless_clock();
     test_track_clock_start();
     test_track_clock_loop();
     test_fixed_loop_recording();
     test_deferred_track_save();
     test_scene_feedback_and_panic();
+    test_cycle_feedback();
     test_expression_pickup_and_endpoints();
     test_host_display_text();
     puts("Controller checks passed");

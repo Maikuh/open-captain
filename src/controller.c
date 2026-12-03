@@ -131,6 +131,11 @@ static void show_clock_tempo(McController *mc, unsigned bpm) {
     }
 }
 
+static McPort clock_input(const McController *mc) {
+    const McPort input = mc_clock_input(mc->clock.mode);
+    return input == MC_DIN ? mc_view_midi_port(&mc->view) : input;
+}
+
 void mc_controller_set_settings(McController *mc, McSettings settings) {
     settings.wireless = settings.wireless && mc->view.radio_available;
     if (mc->view.settings.wireless != settings.wireless) {
@@ -155,9 +160,9 @@ void mc_controller_clock_poll(McController *mc, uint32_t now_us) {
         if (mc->platform.midi) {
             const uint8_t tick = 0xf8;
             const unsigned ports = mc_clock_outputs(mc->clock.mode);
-            for (unsigned port = MC_USB; port <= MC_DIN; ++port) {
-                if (ports & (1u << port)) mc->platform.midi(mc->platform.context, (McPort)port, &tick, 1);
-            }
+            if (ports & (1u << MC_USB)) mc->platform.midi(mc->platform.context, MC_USB, &tick, 1);
+            if (ports & (1u << MC_DIN))
+                mc->platform.midi(mc->platform.context, mc_view_midi_port(&mc->view), &tick, 1);
         }
         capture_clock_pulse(mc);
     }
@@ -261,7 +266,7 @@ static void action(McController *mc, unsigned index, McEvent event) {
     McKeyState *state = &mc->keys[index];
     const McKeyConfig *config = &page->keys[index];
     const McList *list = &config->events[state->step][event];
-    if (event == MC_DOWN || list->first) {
+    if ((event == MC_DOWN || list->first) && !(config->feedback.count && state->feedback_step)) {
         state->triggered = true;
         state->displayed_step = (uint8_t)(state->step + 1u);
         state->rgb_override = false;
@@ -642,9 +647,12 @@ static bool command_run(McController *mc, const McCommand *command) {
             disarm_keys(mc);
             mc->read_job = mc->write_job;
             mc->pending_page = MC_NO_PAGE;
-            for (unsigned channel = 1; channel <= 16; ++channel) {
-                cc_out(mc, channel, 64, 0);
-                cc_out(mc, channel, 123, 0);
+            if (mc->platform.midi_panic) mc->platform.midi_panic(mc->platform.context);
+            for (unsigned i = 0; i < MC_PANIC_MESSAGES; ++i) {
+                uint8_t bytes[3];
+                mc_midi_panic_message(i, bytes);
+                if (mc->platform.midi_panic) mc->known_cc[bytes[0] & 15u][bytes[1]] = 0;
+                else out(mc, bytes, sizeof(bytes));
             }
             mc->view.midi_feedback[0] = 0;
             snprintf(mc->view.action, sizeof(mc->view.action), "MIDI panic");
@@ -1063,23 +1071,39 @@ static bool receive_key_feedback(McController *mc, const uint8_t *bytes, unsigne
     for (unsigned i = 0; i < MC_KEYS; ++i) {
         if (!(mc->platform.active_keys & (1u << i))) continue;
         const McKeyConfig *key = &mc->view.page->keys[i];
-        const McKeyFeedback feedback = key->feedback;
-        if (feedback.status != bytes[0]) continue;
-        bool on = bytes[1] == feedback.number;
-        if (kind == 0xb0u) {
-            if (!on || (bytes[2] != feedback.on && bytes[2] != feedback.off)) continue;
-            matched_cc = true;
-            on = bytes[2] == feedback.on;
+        const McKeyFeedback *feedback = &key->feedback;
+        if (feedback->status != bytes[0]) continue;
+        unsigned displayed = 0;
+        unsigned next = 0; /* One-based, zero leaves the next step alone. */
+        if (feedback->count) {
+            if (kind == 0xb0u && bytes[1] != feedback->number) continue;
+            const uint8_t value = kind == 0xb0u ? bytes[2] : bytes[1];
+            for (unsigned step = 0; step < feedback->count; ++step) {
+                if (feedback->values[step] == value) {
+                    displayed = step + 1u;
+                    break;
+                }
+            }
+            if (!displayed) continue;
+            next = displayed % key->steps + 1u;
+        } else {
+            const bool matches_number = bytes[1] == feedback->number;
+            if (kind == 0xb0u) {
+                if (!matches_number || (bytes[2] != feedback->on && bytes[2] != feedback->off)) continue;
+                displayed = bytes[2] == feedback->on;
+            } else displayed = matches_number;
+            if (key->steps == 2) next = displayed + 1u;
         }
+        if (kind == 0xb0u) matched_cc = true;
         McKeyState *state = &mc->keys[i];
-        if (key->steps == 2) {
-            if (state->stable && state->eligible) state->feedback_step = on ? 2 : 1;
-            else state->step = on ? 1 : 0;
+        if (next) {
+            if (state->stable && state->eligible) state->feedback_step = (uint8_t)next;
+            else state->step = (uint8_t)(next - 1u);
         }
-        state->triggered = on;
-        state->displayed_step = on ? 1 : 0;
+        state->triggered = displayed != 0;
+        state->displayed_step = (uint8_t)displayed;
         state->rgb_override = false;
-        if (on) select_scene(mc, i);
+        if (displayed) select_scene(mc, i);
         else if (key->light_mode >= MC_SELECT &&
                  mc->selected[key->light_mode - MC_SELECT] == (int)i)
             mc->selected[key->light_mode - MC_SELECT] = -1;
@@ -1092,8 +1116,21 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
     const Receive *rx = context;
     McController *mc = rx->mc;
     const McPage *page = mc->view.page;
+    static const uint8_t diagnostics[] = {0xf0, 0x7d, 'O', 'C', 1, 0xf7};
+    if (rx->port == MC_USB && mc->platform.midi_diagnostics && mc->platform.midi &&
+        length == sizeof(diagnostics) && !memcmp(bytes, diagnostics, sizeof(diagnostics))) {
+        uint32_t counters[MC_MIDI_DIAGNOSTIC_COUNT];
+        mc->platform.midi_diagnostics(mc->platform.context, counters);
+        uint8_t reply[6 + 5 * MC_MIDI_DIAGNOSTIC_COUNT] = {0xf0, 0x7d, 'O', 'C', 2};
+        for (unsigned i = 0; i < MC_MIDI_DIAGNOSTIC_COUNT; ++i)
+            for (unsigned digit = 0; digit < 5; ++digit)
+                reply[5 + i * 5 + digit] = (counters[i] >> (7u * digit)) & 0x7fu;
+        reply[sizeof(reply) - 1] = 0xf7;
+        mc->platform.midi(mc->platform.context, MC_USB, reply, sizeof(reply));
+        return;
+    }
     if (length == 1 && mc->clock.mode != MC_CLOCK_OFF) {
-        const McPort input = mc_clock_input(mc->clock.mode);
+        const McPort input = clock_input(mc);
         if (rx->port == input) {
             mc_clock_receive(&mc->clock, bytes[0]);
             if (bytes[0] == 0xfa || bytes[0] == 0xfc) requeue_loop(mc);
@@ -1140,7 +1177,7 @@ void mc_controller_midi_reset(McController *mc, McPort port) {
         mc->midi_rx[port] = (McMidiParser){0};
         mc->host_text[port] = (McHostText){0};
     }
-    if (port == mc_clock_input(mc->clock.mode)) {
+    if (port == clock_input(mc)) {
         mc_clock_input_lost(&mc->clock);
         requeue_loop(mc);
     }

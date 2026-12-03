@@ -4,11 +4,26 @@
 #include "pico/stdlib.h"
 
 static McController controller;
+static uint32_t last_poll_us, max_poll_gap_us;
 
 static void send(void *context, McPort port, const uint8_t *data, unsigned length) {
     (void)context;
     if (port == MC_USB) mc_usb_midi(data, length);
     else if (port == mc_view_midi_port(&controller.view)) mc_board_midi(&controller.view, data, length);
+}
+
+static void send_midi_panic(void *context) {
+    (void)context;
+    mc_usb_midi_panic();
+    mc_board_midi_panic(&controller.view);
+}
+
+static void midi_diagnostics(void *context, uint32_t counters[MC_MIDI_DIAGNOSTIC_COUNT]) {
+    (void)context;
+    counters[0] = mc_usb_midi_dropped();
+    counters[1] = mc_board_midi_dropped();
+    counters[2] = mc_board_midi_overruns();
+    counters[3] = max_poll_gap_us;
 }
 
 static bool calibration_requested(uint16_t keys, bool encoder_pressed) {
@@ -17,7 +32,11 @@ static bool calibration_requested(uint16_t keys, bool encoder_pressed) {
 
 static void poll_performance(void) {
     const uint32_t now = to_ms_since_boot(get_absolute_time());
-    mc_controller_clock_poll(&controller, time_us_32());
+    const uint32_t now_us = time_us_32();
+    const uint32_t gap = now_us - last_poll_us;
+    if (gap > max_poll_gap_us) max_poll_gap_us = gap;
+    last_poll_us = now_us;
+    mc_controller_clock_poll(&controller, now_us);
     mc_usb_poll(&controller);
     mc_board_poll(&controller, now);
     if (controller.view.setup_requested) return;
@@ -119,7 +138,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
         .has_page = mc_storage_page_exists, .load_page = mc_storage_load_page,
         .remember_page = mc_storage_remember_page,
         .save_setting = mc_storage_save_setting,
-        .midi = send, .hid = mc_usb_hid,
+        .midi = send, .midi_panic = send_midi_panic, .midi_diagnostics = midi_diagnostics, .hid = mc_usb_hid,
         .show = mc_board_show, .has_track = mc_storage_track_exists,
         .load_track = mc_storage_load_track, .save_track = mc_storage_save_track
     };
@@ -135,6 +154,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
     if (!controller.view.page_error) mc_storage_remember_page(NULL, page);
     mc_controller_notify_page(&controller, mc_view_midi_port(&controller.view));
     mc_usb_init(false);
+    last_poll_us = time_us_32();
     for (;;) {
         poll_performance();
         if (controller.view.setup_requested) {

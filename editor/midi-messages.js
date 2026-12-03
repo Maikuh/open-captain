@@ -100,6 +100,17 @@ function describeMidi(bytes, switchLabel = (key) => key) {
   const [status, first, second, third] = bytes.subarray(0, 4);
   if (status === 0xf0) {
     const label = "SysEx · " + bytes.length + " bytes";
+    if (first === 0x7d && second === 0x4f && third === 0x43 && bytes.at(-1) === 0xf7) {
+      if (bytes[4] === 1 && bytes.length === 6) return "Open Captain MIDI diagnostics request";
+      if (bytes[4] === 2 && bytes.length === 26) {
+        const counters = Array.from({ length: 4 }, (_, index) => {
+          const offset = 5 + index * 5;
+          return bytes.subarray(offset, offset + 5).reduce((value, byte, digit) => value + byte * 128 ** digit, 0);
+        });
+        return "USB TX drops " + counters[0] + " · DIN/RF TX drops " + counters[1] +
+          " · DIN/RF RX overruns " + counters[2] + " · Max poll gap " + counters[3] + " µs";
+      }
+    }
     if (first === 0 && second === 0x04 && third === 0x10) {
       const key = bytes.length === 15 ? midiSwitches[bytes[4] - 1] : "";
       return label + (key ? " · LED feedback for switch " + switchLabel(key) : " · PaintAudio");

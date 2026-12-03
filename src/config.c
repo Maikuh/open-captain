@@ -506,14 +506,38 @@ static Field global_settings(McPage *page, const char *key, char *value) {
 static bool key_feedback(McKeyFeedback *target, const char *type, Tokens *tokens) {
     McKeyFeedback feedback = {0};
     if (!same(type, "off")) {
-        const bool cc = same(type, "cc");
-        unsigned channel, number_value, off = 0, on = 0;
-        if ((!cc && !same(type, "pc")) ||
-            !number(next_token(tokens), 16, &channel) || !channel ||
-            !number(next_token(tokens), 127, &number_value)) return false;
-        if (cc && (!number(next_token(tokens), 127, &off) ||
-                   !number(next_token(tokens), 127, &on) || off == on)) return false;
-        feedback = (McKeyFeedback){(cc ? 0xb0u : 0xc0u) | (channel - 1u), number_value, off, on};
+        const bool cc_steps = same(type, "ccsteps"), pc_steps = same(type, "pcsteps");
+        const bool cc = cc_steps || same(type, "cc");
+        unsigned channel, value;
+        if ((!cc && !pc_steps && !same(type, "pc")) ||
+            !number(next_token(tokens), 16, &channel) || !channel) return false;
+        feedback.status = (uint8_t)((cc ? 0xb0u : 0xc0u) | (channel - 1u));
+        if (!pc_steps) {
+            if (!number(next_token(tokens), 127, &value)) return false;
+            feedback.number = (uint8_t)value;
+        }
+        if (cc_steps || pc_steps) {
+            bool mapped = false;
+            const char *token;
+            while ((token = next_token(tokens))) {
+                if (feedback.count == MC_STEPS) return false;
+                if (same(token, "-")) value = UINT8_MAX;
+                else {
+                    if (!number(token, 127, &value)) return false;
+                    for (unsigned i = 0; i < feedback.count; ++i)
+                        if (feedback.values[i] == value) return false;
+                    mapped = true;
+                }
+                feedback.values[feedback.count++] = (uint8_t)value;
+            }
+            if (!mapped) return false;
+        } else if (cc) {
+            unsigned off, on;
+            if (!number(next_token(tokens), 127, &off) ||
+                !number(next_token(tokens), 127, &on) || off == on) return false;
+            feedback.off = (uint8_t)off;
+            feedback.on = (uint8_t)on;
+        }
     }
     if (next_token(tokens) || tokens->bad) return false;
     *target = feedback;
@@ -616,6 +640,7 @@ bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
     size_t size = 0;
     int section = -1, c;
     McParseIssue line_issue = 0;
+    unsigned feedback_lines[MC_KEYS] = {0};
     memset(report, 0, sizeof(*report));
     do {
         c = read(context);
@@ -638,6 +663,8 @@ bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
         line[size] = 0;
         const char *setting = NULL;
         if (!line_issue) line_issue = parse_line(page, line, &section, report->line, &setting);
+        if (!line_issue && section >= 0 && setting && same(setting, "feedback"))
+            feedback_lines[section] = report->line;
         if (line_issue == MC_PARSE_UNKNOWN_SETTING) ++report->unknown;
         else if (line_issue) {
             if (!report->errors) {
@@ -650,6 +677,14 @@ bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
         size = 0;
         line_issue = 0;
     } while (c >= 0);
+    for (unsigned i = 0; i < MC_KEYS; ++i) {
+        const McKeyConfig *key = &page->keys[i];
+        if (key->feedback.count <= key->steps) continue;
+        if (!report->errors)
+            snprintf(report->message, sizeof(report->message), "Line %u: feedback exceeds keytimes", feedback_lines[i]);
+        ++report->errors;
+        if (diagnostic) diagnostic(context, feedback_lines[i], MC_PARSE_INVALID_SETTING, "feedback");
+    }
     return !report->errors;
 }
 

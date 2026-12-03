@@ -17,6 +17,15 @@ Open Captain targets SuperMode on the ten-switch RP2040 board. The same flash im
 
 The flash build uses a 512 KiB setup volume. The RAM trial uses a 64 KiB volatile drive and a smaller Time Engine playback buffer. A full power cycle returns control to the firmware installed in flash. See the [RAM trial and stock recovery guide](../docs/recovery.md).
 
+### MIDI load bench check
+
+Use a Gold, a bidirectional USB MIDI host, a timestamped DIN capture, and a paired MIDI Mate for the wireless run. Record the firmware build and device variant. Disable software MIDI echoes while checking the pedal's MIDI thru.
+
+1. Boot the pedal and snapshot [MIDI diagnostics](../docs/supermode.md#midi-diagnostics) over USB. Send a numbered CC burst at the DIN input while changing pages and sweeping expression. Capture the forwarded USB messages and check for missing or reordered values. Send a separate burst of USB feedback and check that the rings settle on the last host state.
+2. In **Send USB + DIN**, capture clock at 120 BPM during the same workload and during a Time Engine loop. Repeat while saving a global setting to exercise flash writes. Record pulse count and min, max, and 99th-percentile inter-pulse intervals against the 20.833 ms nominal interval. Power-cycle before a new run if you need a fresh poll-gap maximum.
+3. Saturate USB-to-DIN thru with CC traffic, then trigger a note release and panic from the pedal. Check that the capture contains the release plus CC64 and CC123 on all 16 channels. Compare diagnostic counters before and after. The UART overrun count records observed hardware events, which can cover more than one lost byte.
+4. On the Gold, enable wireless and repeat the clock check on the MIDI Mate. Verify **Send USB + Wireless** and **Follow Wireless**, then switch back to DIN while following a host. Check that the pedal waits for the new input and reacquires tempo. Watch for stale ticks when the radio changes routes.
+
 ## Firmware evidence
 
 The reference was `MIDICaptain10S_FW5.17.1.uf2` from the PaintAudio 10-switch bundle. Its SHA-256 was `3e5c68df5e9c56eb66861132cbc9e10625a5558f4d4d4b500baf037d41ec2d47`.

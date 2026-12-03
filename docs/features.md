@@ -12,11 +12,11 @@ Stock comparisons use the ten-switch FW 5.17.1. For hardware testing, see [Compa
 | [Exclusive scene groups](supermode.md#exclusive-scene-groups) | ✅ | ✅ | Select one scene per group and keep stomps independent. |
 | MIDI commands | ✅ | ✅ | PC, CC, CC toggles, notes, SysEx, System Common, and Real-Time. PC and CC banking. |
 | [MIDI routing and feedback](supermode.md#bidirectional-midi-and-sysex) | ✅ | ✅ | Two-way USB and DIN with MIDI thru, incoming CC control, and RGB SysEx feedback. |
-| [Per-switch CC and PC feedback](supermode.md#incoming-midi-feedback-for-a-switch) | ✅ | 🟡 | Open Captain maps host messages to switch states. Stock provides fixed external control CCs and RGB SysEx. |
+| [Per-switch CC and PC feedback](supermode.md#incoming-midi-feedback-for-a-switch) | ✅ | 🟡 | Open Captain maps host messages to switch states and cycle steps. Stock provides fixed external control CCs and RGB SysEx. |
 | [MIDI panic](supermode.md#midi-panic) | ✅ | 🟡 | Open Captain uses one action to stop Time Engine and clear held notes and sustain across all channels. |
 | [USB HID](supermode.md#keyboard-number-keys) | ✅ | ✅ | Keyboard shortcuts, number row, numeric keypad, mouse, and media. |
 | [Tap tempo and RGB rings](supermode.md#tap-tempo) | ✅ | ✅ | Tap BPM, scaled CC, and RGB colors. Open Captain can dim or turn off LEDs between flashes. |
-| [Continuous MIDI Clock](supermode.md#midi-clock) | ✅ | ❌ | Send clock over USB, DIN, or both. Follow a host over USB or DIN. |
+| [Continuous MIDI Clock](supermode.md#midi-clock) | ✅ | ❌ | Send clock over USB, DIN, or wireless. Follow a host on its selected input. |
 | [Time Engine](supermode.md#start-time-engine-playback-on-a-beat) | ✅ | ✅ | Record and play MIDI tracks. |
 | [Beat-synced track start](supermode.md#start-time-engine-playback-on-a-beat) | ✅ | ❌ | Queue playback for the next beat of sent or received clock. |
 | [Clock-synced Time Engine loops](supermode.md#loop-a-time-engine-track) | ✅ | ❌ | Record and repeat a MIDI phrase over 1, 2, or 4 bars and follow tempo changes. |

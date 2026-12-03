@@ -19,4 +19,22 @@ void mc_midi_summary(char *text, size_t size, const uint8_t *bytes, unsigned len
 #define MC_USB_PACKET_MAX ((MC_MIDI_MAX + 2u) / 3u)
 unsigned mc_midi_usb_packets(const uint8_t *bytes, unsigned length, uint8_t packets[][4]);
 
+enum { MC_PANIC_MESSAGES = 32, MC_RELEASE_RESERVE = 32, MC_MIDI_DIAGNOSTIC_COUNT = 4 };
+bool mc_midi_is_release(const uint8_t *bytes, unsigned length);
+void mc_midi_panic_message(unsigned index, uint8_t bytes[3]);
+
+/* Queue units are bytes on the serial link and four-byte events on USB. */
+typedef struct {
+    uint8_t *data;
+    unsigned capacity, stride, read, write;
+    uint32_t dropped;
+    bool panic_pending;
+} McMidiQueue;
+
+void mc_midi_queue_clear(McMidiQueue *queue);
+void mc_midi_queue_send(McMidiQueue *queue, const void *data, unsigned units, bool release);
+void mc_midi_queue_panic(McMidiQueue *queue);
+const uint8_t *mc_midi_queue_front(const McMidiQueue *queue);
+void mc_midi_queue_pop(McMidiQueue *queue);
+
 #endif

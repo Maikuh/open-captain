@@ -1,6 +1,68 @@
 #include "captain/midi.h"
 
 #include <stdio.h>
+#include <string.h>
+
+bool mc_midi_is_release(const uint8_t *bytes, unsigned length) {
+    if (length != 3) return false;
+    const unsigned type = bytes[0] & 0xf0u;
+    return type == 0x80u || (type == 0x90u && !bytes[2]) ||
+           (type == 0xb0u && ((bytes[1] == 64 && bytes[2] < 64) || bytes[1] == 120 || bytes[1] == 123));
+}
+
+void mc_midi_panic_message(unsigned index, uint8_t bytes[3]) {
+    bytes[0] = (uint8_t)(0xb0u | (index / 2u));
+    bytes[1] = index % 2u ? 123 : 64;
+    bytes[2] = 0;
+}
+
+void mc_midi_queue_clear(McMidiQueue *queue) {
+    queue->read = queue->write = 0;
+    queue->panic_pending = false;
+}
+
+static unsigned queue_room(const McMidiQueue *queue) {
+    return (queue->read + queue->capacity - queue->write - 1u) % queue->capacity;
+}
+
+static bool queue_push(McMidiQueue *queue, const void *data, unsigned units, unsigned reserve) {
+    if (units + reserve > queue_room(queue)) return false;
+    const uint8_t *bytes = data;
+    for (unsigned i = 0; i < units; ++i) {
+        memcpy(queue->data + queue->write * queue->stride, bytes + i * queue->stride, queue->stride);
+        queue->write = (queue->write + 1u) % queue->capacity;
+    }
+    return true;
+}
+
+void mc_midi_queue_send(McMidiQueue *queue, const void *data, unsigned units, bool release) {
+    const unsigned per_message = queue->stride == 1 ? 3 : 1;
+    const unsigned reserve = (MC_PANIC_MESSAGES + (release ? 0 : MC_RELEASE_RESERVE)) * per_message;
+    if (queue->panic_pending || !queue_push(queue, data, units, reserve)) ++queue->dropped;
+}
+
+void mc_midi_queue_panic(McMidiQueue *queue) {
+    const bool usb = queue->stride == 4;
+    const unsigned units = MC_PANIC_MESSAGES * (usb ? 1u : 3u);
+    queue->panic_pending = units > queue_room(queue);
+    if (queue->panic_pending) return;
+    uint8_t batch[MC_PANIC_MESSAGES * 4];
+    const unsigned message_size = usb ? 4 : 3;
+    for (unsigned i = 0; i < MC_PANIC_MESSAGES; ++i) {
+        uint8_t *message = batch + i * message_size;
+        if (usb) *message++ = 0x0b; /* USB MIDI control change packet on cable zero. */
+        mc_midi_panic_message(i, message);
+    }
+    queue_push(queue, batch, units, 0);
+}
+
+const uint8_t *mc_midi_queue_front(const McMidiQueue *queue) {
+    return queue->read == queue->write ? NULL : queue->data + queue->read * queue->stride;
+}
+
+void mc_midi_queue_pop(McMidiQueue *queue) {
+    queue->read = (queue->read + 1u) % queue->capacity;
+}
 
 unsigned mc_midi_size(uint8_t status) {
     if (status < 0x80 || status == 0xf0) return 0;

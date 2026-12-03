@@ -54,7 +54,7 @@ const captainValidator = (async () => {
     wasi_snapshot_preview1: { fd_write: noFileAccess, fd_seek: noFileAccess, fd_close: noFileAccess },
   });
   const { memory, input_address, input_capacity, slots_address, validate_page, check_page_links,
-    simulate_start, simulate_advance, simulate_gesture } = instance.exports;
+    simulate_start, simulate_advance, simulate_gesture, simulate_receive } = instance.exports;
   function readText(address) {
     const bytes = new Uint8Array(memory.buffer, address, 32);
     return decoder.decode(bytes.subarray(0, bytes.indexOf(0)));
@@ -86,7 +86,15 @@ const captainValidator = (async () => {
   validate.simulate = (slot, pages, activeKeys, menuControls, midi, view) => {
     simulation = { pages: new Map(Array.from(pages, ([slot, text]) => [slot, encoder.encode(text)])), midi, view };
     simulate_start(slot, activeKeys, menuControls);
-    return { gesture: simulate_gesture, advance: simulate_advance };
+    return {
+      gesture: simulate_gesture,
+      advance: simulate_advance,
+      receive(bytes) {
+        if (bytes.length > 64) throw new RangeError("Send one MIDI message of up to 64 bytes.");
+        new Uint8Array(memory.buffer, input_address(), bytes.length).set(bytes);
+        simulate_receive(bytes.length);
+      },
+    };
   };
   return validate;
 })().catch(() => null);

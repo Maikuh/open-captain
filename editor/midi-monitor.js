@@ -189,7 +189,7 @@ function mountMidiMonitor(root, hash) {
 
   function refreshSendButton() {
     const output = connectedOutput();
-    const needsSysEx = kind.value === "sysex" || kind.value === "led";
+    const needsSysEx = ["sysex", "led", "diagnostics"].includes(kind.value);
     const sysExBlocked = needsSysEx && !access?.sysexEnabled;
     sendButton.disabled = sending || !output || sysExBlocked;
     ledOff.disabled = sendButton.disabled || kind.value !== "led";
@@ -482,7 +482,8 @@ function mountMidiMonitor(root, hash) {
     for (const option of eventSelect.options) option.disabled = tempo && !["1", "3"].includes(option.value);
     if (eventSelect.selectedOptions[0]?.disabled) eventSelect.value = "1";
     ledOff.hidden = !led;
-    sendButton.textContent = tempo ? "Send two taps" : led ? "Send color" : "Send";
+    sendButton.textContent = tempo ? "Send two taps" : led ? "Send color" :
+      kind.value === "diagnostics" ? "Request diagnostics" : "Send";
     clearHexError();
     updateStatus(sendStatus, "");
     refreshSendButton();
@@ -501,6 +502,8 @@ function mountMidiMonitor(root, hash) {
     switch (kind.value) {
       case "display":
         return displayTextMessage(byId("midi-display-channel").valueAsNumber, byId("midi-display-text").value);
+      case "diagnostics":
+        return [0xf0, 0x7d, 0x4f, 0x43, 1, 0xf7];
       case "sysex":
         return readSysEx(hex.value);
       case "led":

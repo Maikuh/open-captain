@@ -41,8 +41,9 @@ static const uint8_t footswitch[] = {11};
 static const uint8_t footswitch[] = {1, 25, 24, 23, 20, 9, 10, 11, 18, 19};
 #endif
 _Static_assert(sizeof(footswitch) == MC_BOARD_SWITCH_COUNT, "Incorrect switch pin count");
-static uint8_t tx_data[512];
-static unsigned tx_read, tx_write;
+static uint8_t tx_data[512 + 3 * (MC_PANIC_MESSAGES + MC_RELEASE_RESERVE)];
+static McMidiQueue midi_tx = {.data = tx_data, .capacity = sizeof(tx_data), .stride = 1};
+static uint32_t midi_overruns;
 static unsigned pixel_sm;
 static uint32_t pixels[MC_KEYS][3];
 #if MC_BOARD_SEGMENTED
@@ -152,6 +153,7 @@ void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSI
     mc_expression_inputs_prepare(calibration);
 #endif
     while (uart_is_readable(uart0)) (void)uart_getc(uart0);
+    uart_get_hw(uart0)->rsr = 0;
 }
 
 static void sync_midi_output(const McView *view) {
@@ -161,7 +163,7 @@ static void sync_midi_output(const McView *view) {
     if (wireless == queued_wireless &&
         (!wireless || (queued_radio_id == page->wireless_id && queued_radio_db == page->wireless_db))) return;
     /* Bytes queued for the previous output or pairing ID belong to that route. */
-    tx_read = tx_write = 0;
+    mc_midi_queue_clear(&midi_tx);
     queued_wireless = wireless;
     queued_radio_id = page->wireless_id;
     queued_radio_db = page->wireless_db;
@@ -172,13 +174,22 @@ static void sync_midi_output(const McView *view) {
 
 void mc_board_midi(const McView *view, const uint8_t *data, unsigned length) {
     sync_midi_output(view);
-    const unsigned room = (tx_read + sizeof(tx_data) - tx_write - 1u) % sizeof(tx_data);
-    if (length > room) return;
-    for (unsigned i = 0; i < length; ++i) {
-        tx_data[tx_write] = data[i];
-        tx_write = (tx_write + 1u) % sizeof(tx_data);
-    }
+#if !CAPTAIN_RAM_TRIAL
+    /* During mux changes, skip clock pulses that could only arrive late as a burst. */
+    if (length == 1 && data[0] == 0xf8 &&
+        (queued_wireless ? radio != RADIO_READY || queued_radio_id != radio_id || queued_radio_db != radio_db :
+                           radio != WIRED)) return;
+#endif
+    mc_midi_queue_send(&midi_tx, data, length, mc_midi_is_release(data, length));
 }
+
+void mc_board_midi_panic(const McView *view) {
+    sync_midi_output(view);
+    mc_midi_queue_panic(&midi_tx);
+}
+
+uint32_t mc_board_midi_dropped(void) { return midi_tx.dropped; }
+uint32_t mc_board_midi_overruns(void) { return midi_overruns; }
 
 #if !CAPTAIN_RAM_TRIAL
 /* The radio and DIN paths share the same UART on Gold and Blue. */
@@ -190,6 +201,7 @@ static bool radio_task(const McView *view, uint32_t now) {
             gpio_put(MIDI_ROUTE, true);
             uart_set_baudrate(uart0, MIDI_BAUD);
             while (uart_is_readable(uart0)) (void)uart_getc(uart0);
+            uart_get_hw(uart0)->rsr = 0;
             radio = WIRED;
         }
         return true;
@@ -222,6 +234,7 @@ static bool radio_task(const McView *view, uint32_t now) {
         case RADIO_SEND:
             if (now - radio_at >= 100) {
                 while (uart_is_readable(uart0)) (void)uart_getc(uart0);
+                uart_get_hw(uart0)->rsr = 0;
                 gpio_put(RADIO_MODE, true);
                 uart_set_baudrate(uart0, MIDI_BAUD);
                 radio_at = now;
@@ -310,12 +323,31 @@ void mc_board_poll(McController *mc, uint32_t now) {
 #endif
     if (ready) {
         const McPort port = mc_view_midi_port(&mc->view);
+        uart_hw_t *uart = uart_get_hw(uart0);
         unsigned budget = 64;
-        while (uart_is_readable(uart0) && budget--) mc_controller_midi(mc, port, (uint8_t)uart_getc(uart0));
-        while (tx_read != tx_write && uart_is_writable(uart0)) {
-            uart_get_hw(uart0)->dr = tx_data[tx_read];
-            tx_read = (tx_read + 1u) % sizeof(tx_data);
+        while (budget && uart_is_readable(uart0) && !(uart->rsr & UART_UARTRSR_OE_BITS)) {
+            --budget;
+            const uint32_t sample = uart->dr;
+            if (sample & (UART_UARTDR_FE_BITS | UART_UARTDR_PE_BITS | UART_UARTDR_BE_BITS))
+                mc_controller_midi_reset(mc, port);
+            else mc_controller_midi(mc, port, (uint8_t)sample);
         }
+        if (uart->rsr & UART_UARTRSR_OE_BITS) {
+            ++midi_overruns;
+            uart->rsr = 0;
+            /* The gap can split a running-status message. Resume at a fresh status byte. */
+            while (budget && uart_is_readable(uart0)) {
+                --budget;
+                (void)uart->dr;
+            }
+            mc_controller_midi_reset(mc, port);
+        }
+        const uint8_t *next;
+        while (uart_is_writable(uart0) && (next = mc_midi_queue_front(&midi_tx))) {
+            uart->dr = *next;
+            mc_midi_queue_pop(&midi_tx);
+        }
+        if (midi_tx.panic_pending) mc_midi_queue_panic(&midi_tx);
     }
 #if !MC_BOARD_COMPACT
     if (!mc->view.calibration_open) poll_encoder(mc, now);
@@ -344,7 +376,7 @@ static void show_leds(const uint32_t colors[MC_KEYS][3]) {
 void mc_board_enter_setup(void) {
     static const uint32_t dark[MC_KEYS][3];
     show_leds(dark);
-    tx_read = tx_write = 0;
+    mc_midi_queue_clear(&midi_tx);
 #if !MC_BOARD_COMPACT
     mc_expression_inputs_suspend();
 #endif

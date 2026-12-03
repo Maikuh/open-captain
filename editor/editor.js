@@ -18,6 +18,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   const ledMode = byId("led-mode");
   const feedbackKind = byId("feedback-kind");
   const feedbackFields = ["channel", "number", "off", "on"].map((field) => byId("feedback-" + field));
+  const feedbackSteps = byId("feedback-steps");
   const ledIdle = byId("led-idle");
   const ledStep = byId("led-step");
   const ledFields = [
@@ -284,11 +285,14 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     ledMode.value = scalar(page, section, "ledmode", "normal").toLowerCase();
     const feedback = page.properties.get(section + "/feedback")?.at(-1)?.tokens ?? "";
     const [kind, ...numbers] = Array.from(feedback.matchAll(/\[([^\]]*)\]/g), ([, token]) => token.trim());
-    feedbackKind.value = /^(?:cc|pc)$/i.test(kind) ? kind.toLowerCase() : "off";
+    feedbackKind.value = /^(?:cc|pc)(?:steps)?$/i.test(kind) ? kind.toLowerCase() : "off";
     feedbackFields.forEach((field, index) => {
       field.value = numbers[index] === undefined ? [1, 0, 0, 127][index] : Number(numbers[index]);
       field.setCustomValidity("");
     });
+    feedbackSteps.value = feedbackKind.value.endsWith("steps") ?
+      numbers.slice(feedbackKind.value === "ccsteps" ? 2 : 1).join(", ") : "";
+    feedbackSteps.setCustomValidity("");
     updateFeedbackFields();
     const steps = Array.from({ length: count }, (_, index) => new Option(String(index + 1), index + 1));
     cycleStep.replaceChildren(...steps);
@@ -362,13 +366,18 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   ledMode.addEventListener("change", () => setProperty(switchSection(), "ledmode", "[" + ledMode.value + "]"));
   function updateFeedbackFields() {
     const kind = feedbackKind.value;
+    const steps = kind.endsWith("steps");
     byId("feedback-number-label").textContent = kind === "pc" ? "Program number" : "CC number";
     feedbackFields.forEach((field, index) => {
-      field.disabled = kind === "off" || (index >= 2 && kind !== "cc");
+      field.disabled = kind === "off" || (index === 1 && kind === "pcsteps") || (index >= 2 && kind !== "cc");
       field.closest("label").hidden = field.disabled;
     });
+    feedbackSteps.disabled = !steps;
+    byId("feedback-steps-label").hidden = !steps;
+    byId("feedback-steps-help").hidden = !steps;
   }
-  byId("switch-feedback").addEventListener("change", () => {
+  feedbackSteps.addEventListener("input", () => feedbackSteps.setCustomValidity(""));
+  byId("switch-feedback").addEventListener("change", (event) => {
     updateFeedbackFields();
     const enabled = feedbackFields.filter((field) => !field.disabled);
     const [, , off, on] = feedbackFields;
@@ -376,6 +385,21 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       "Use different on and off values." : "");
     if (enabled.some((field) => !field.reportValidity())) return;
     const setting = [feedbackKind.value.toUpperCase(), ...enabled.map((field) => field.valueAsNumber)];
+    if (!feedbackSteps.disabled) {
+      const values = feedbackSteps.value.split(",").map((value) => value.trim());
+      const mapped = values.filter((value) => value !== "-").map(Number);
+      const valid = values.length <= Number(keyTimes.value) && mapped.length > 0 &&
+        values.every((value) => value === "-" || /^(?:\d+|0x[0-9a-f]+)$/i.test(value) && Number(value) <= 127) &&
+        new Set(mapped).size === mapped.length;
+      if (!valid) {
+        if (event.target === feedbackKind && !feedbackSteps.value) { feedbackSteps.focus(); return; }
+        feedbackSteps.setCustomValidity("Enter a unique value from 0 to 127 or a dash for each mapped step.");
+        feedbackSteps.reportValidity();
+        return;
+      }
+      feedbackSteps.setCustomValidity("");
+      setting.push(...values.map((value) => value === "-" ? value : Number(value)));
+    }
     setProperty(switchSection(), "feedback", setting.map((value) => "[" + value + "]").join(""));
   });
   keyTimes.addEventListener("change", () => {
@@ -950,6 +974,19 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   const simulatorSwitches = byId("simulator-switches");
   const simulatorLog = byId("simulator-midi");
   let simulator, simulatorFrame, simulatorAt;
+
+  const simulatorFeedback = byId("simulator-feedback-bytes");
+  simulatorFeedback.addEventListener("input", () => simulatorFeedback.setCustomValidity(""));
+  byId("simulator-feedback").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const message = simulatorFeedback.value.trim();
+    if (!/^(?:b[\da-f]\s+[0-7][\da-f]\s+[0-7][\da-f]|c[\da-f]\s+[0-7][\da-f])$/i.test(message)) {
+      simulatorFeedback.setCustomValidity("Enter one Control Change or Program Change in spaced hexadecimal bytes.");
+      simulatorFeedback.reportValidity();
+      return;
+    }
+    simulator?.receive(Uint8Array.from(message.split(/\s+/), (byte) => Number.parseInt(byte, 16)));
+  });
 
   function advanceSimulator(at) {
     simulatorFrame = undefined;

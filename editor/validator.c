@@ -138,6 +138,13 @@ void simulate_advance(uint32_t elapsed) {
     mc_controller_poll(&simulator, simulated_keys, simulator.now + elapsed);
 }
 
+__attribute__((export_name("simulate_receive")))
+void simulate_receive(unsigned length) {
+    if (length > MC_MIDI_MAX) return;
+    for (unsigned i = 0; i < length; ++i) mc_controller_midi(&simulator, MC_USB, input[i]);
+    simulate_advance(0);
+}
+
 static void simulation_switch(unsigned key, bool pressed) {
     if (pressed) simulated_keys |= (uint16_t)(1u << key);
     else simulated_keys &= (uint16_t)~(1u << key);

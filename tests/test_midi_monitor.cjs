@@ -49,5 +49,9 @@ assert.equal(describe(0xe0, 0, 64), "Pitch bend 0 · Ch 1");
 assert.equal(describe(0xf8), "Timing clock");
 assert.equal(describe(...amber), "SysEx · 15 bytes · LED feedback for switch E");
 assert.equal(describe(0xf0, 0x7e, 0x7f, 6, 1, 0xf7), "SysEx · 6 bytes · ID 7E");
+assert.equal(describe(0xf0, 0x7d, 0x4f, 0x43, 1, 0xf7), "Open Captain MIDI diagnostics request");
+assert.equal(describe(0xf0, 0x7d, 0x4f, 0x43, 2, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0,
+  0, 0, 1, 0, 0, 127, 127, 127, 127, 15, 0xf7),
+"USB TX drops 1 · DIN/RF TX drops 129 · DIN/RF RX overruns 16384 · Max poll gap 4294967295 µs");
 assert.equal(messages.hexBytes([0xf0, 0, 4, 0x10]), "F0 00 04 10");
 console.log("MIDI monitor encoding and decoding checks passed.");

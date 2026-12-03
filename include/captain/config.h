@@ -48,7 +48,10 @@ typedef struct {
     McList heel, toe;
 } McExpression;
 typedef struct { uint8_t channel, cc, value; } McPageLoadCc;
-typedef struct { uint8_t status, number, off, on; } McKeyFeedback;
+typedef struct {
+    uint8_t status, number, off, on;
+    uint8_t count, values[MC_STEPS]; /* UINT8_MAX skips a cycle step. */
+} McKeyFeedback;
 typedef struct {
     McList events[MC_STEPS][MC_EVENTS];
     uint32_t colors[MC_STEPS + 1][3];

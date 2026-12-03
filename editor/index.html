@@ -269,7 +269,13 @@
           <fieldset id="switch-feedback" class="form-grid">
             <legend>Feedback for the selected switch</legend>
             <label>Message
-              <select id="feedback-kind"><option value="off">Off</option><option value="cc">Control Change</option><option value="pc">Program Change</option></select>
+              <select id="feedback-kind">
+                <option value="off">Off</option>
+                <option value="cc">Control Change</option>
+                <option value="pc">Program Change</option>
+                <option value="ccsteps">Control Change by step</option>
+                <option value="pcsteps">Program Change by step</option>
+              </select>
             </label>
             <label>Channel <input id="feedback-channel" type="number" min="1" max="16" value="1" required></label>
             <label><span id="feedback-number-label">CC or program number</span>
@@ -277,8 +283,12 @@
             </label>
             <label>Off value <input id="feedback-off" type="number" min="0" max="127" value="0" required></label>
             <label>On value <input id="feedback-on" type="number" min="0" max="127" value="127" required></label>
+            <label id="feedback-steps-label" hidden>Values by step
+              <input id="feedback-steps" type="text" spellcheck="false" aria-describedby="feedback-steps-help" disabled>
+            </label>
           </fieldset>
-          <p class="hint">Feedback uses the idle and first cycle colors. A matching message updates the switch without running its commands.</p>
+          <p class="hint">A matching message updates the switch without running its commands.</p>
+          <p class="hint" id="feedback-steps-help" hidden>Enter values separated by commas, starting at step 1. Use a dash to skip a step. The next press runs the step after the matched value.</p>
         </details>
         <details class="led-settings">
           <summary>LED colors</summary>
@@ -331,6 +341,14 @@
           <span id="simulator-caption"></span>
         </div>
         <div class="switches simulator-switches" id="simulator-switches" role="group" aria-label="Virtual footswitches"></div>
+        <form id="simulator-feedback" class="file-actions" aria-label="Simulate incoming MIDI">
+          <label>Incoming CC or PC (hex)
+            <input id="simulator-feedback-bytes" type="text" required spellcheck="false"
+              aria-describedby="simulator-feedback-help">
+          </label>
+          <button type="submit">Send to simulator</button>
+        </form>
+        <p class="hint" id="simulator-feedback-help">Enter spaced hex bytes such as B0 14 40 or C0 03.</p>
         <ul class="diagnostics" id="simulator-midi" aria-label="Simulated MIDI output"></ul>
       </div>
     </details>

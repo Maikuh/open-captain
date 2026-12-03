@@ -100,6 +100,8 @@ Choose **Menu → MIDI Clock**, turn to pick a mode, then press the knob to appl
 
 Local tap CC assignments still work in every mode. In Follow mode, the incoming clock sets the displayed tempo. Automatic clock output sends timing pulses only. Start, Continue, and Stop can still be assigned as separate MIDI commands. [MIDI Association real-time messages](https://midi.org/summary-of-midi-1-0-messages)
 
+On Gold or Blue with **Wireless MIDI** enabled, the DIN clock choices become **Send Wireless**, **Send USB + Wireless**, and **Follow Wireless**. The setting keeps using the selected DIN or wireless route when you switch between them. Follow mode waits for clock on the newly selected input.
+
 While sending clock, Open Captain defers routine last-page writes to avoid a flash erase during page changes. Enter USB Setup or leave Send mode to save the latest page before powering off. USB Setup pauses clock until you return to play.
 
 ### Start Time Engine playback on a beat
@@ -258,9 +260,29 @@ feedback = [CC][1][27][0][127]
 
 These mappings update the pedal without executing the switch's commands. They work independently of the stock external-control setting. On the same channel and CC number, a matching feedback value takes precedence over a stock gesture. MIDI thru still forwards the feedback when enabled. Use the Monitor to send the mapped CC or PC and check the rings. The [Stage example](../examples/supersetup/page0.txt) has two scenes and a delay stomp configured for feedback.
 
+To synchronize a cycle, choose **Control Change by step** or **Program Change by step**. Set up the cycle steps first, then enter one unique incoming value per mapped step. A matching message shows that step's color and makes the next press run the following step, wrapping at the end. A dash skips a step and unmatched values leave the switch as it is. If a switch is held, its release still runs the action for the original press.
+
+```text
+[keyA]
+keytimes = [3]
+feedback = [CCSteps][1][27][0][64][127]
+
+[keyB]
+keytimes = [3]
+feedback = [PCSteps][1][0][-][2]
+```
+
+In the Preset Editor, run the [simulator](#simulate-a-preset), enter a message such as `B0 1B 40` under **Incoming CC or PC**, and send it to the simulator. Switch A shows the second step's color and its next press runs step 3.
+
 ### MIDI panic
 
 Assign `[panic]` as the first command of a hold gesture, or use **+ MIDI panic** in the editor. It cancels queued commands and stops the Time Engine, then sends Sustain Off and All Notes Off on all 16 channels over USB and the selected DIN/wireless route. A finished unsaved take remains in memory. The [Stage example](../examples/supersetup/page0.txt) has panic on a hold of **D**.
+
+The transport queues reserve space for note and sustain releases and for the full panic sequence. Messages already queued keep their order, including SysEx or Note On messages that precede a release. Use [MIDI diagnostics](#midi-diagnostics) to check for traffic dropped under sustained load.
+
+### MIDI diagnostics
+
+In the [MIDI Monitor](../editor/midi-monitor.html), select the pedal's USB MIDI input and output, enable **Include SysEx**, and choose **Open Captain MIDI diagnostics**. The reply in Activity shows USB output messages dropped, DIN or wireless output messages dropped, UART receive overrun events, and the longest interval between performance-loop polls in microseconds. The counters accumulate from power-on. The poll interval helps locate stalls, and a MIDI capture measures clock timing on the wire.
 
 ### Host display text
 

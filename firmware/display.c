@@ -205,6 +205,9 @@ void mc_display_view(const McView *view) {
             [MC_CLOCK_SEND_DIN] = "Send DIN", [MC_CLOCK_SEND_BOTH] = "Send USB + DIN",
             [MC_CLOCK_FOLLOW_USB] = "Follow USB", [MC_CLOCK_FOLLOW_DIN] = "Follow DIN"
         };
+        static const char *const radio_modes[MC_CLOCK_MODE_COUNT] = {
+            "Off", "Send USB", "Send Wireless", "Send USB + Wireless", "Follow USB", "Follow Wireless"
+        };
         static const char *const tap_modes[MC_TAP_LED_MODE_COUNT] = {"Dim", "Off"};
         static const char *const track_modes[MC_TRACK_START_MODE_COUNT] = {
             "Immediate", "Next beat", "Loop 1 bar", "Loop 2 bars", "Loop 4 bars"
@@ -215,7 +218,8 @@ void mc_display_view(const McView *view) {
             [MC_SETTING_WIRELESS] = wireless_modes
         };
         const McSetting setting = mc_menu_setting(view->menu_item);
-        const char *const *options = setting_options[setting];
+        const char *const *options = setting == MC_SETTING_CLOCK && view->settings.wireless ?
+                                     radio_modes : setting_options[setting];
         const unsigned current = mc_setting_value(view->settings, setting);
         fitted_line(&frame, 30, 3, palette->accent, items[view->menu_item]);
         if (setting == MC_SETTING_TAP_LED) fitted_line(&frame, 65, 2, palette->secondary, "Between beats");
@@ -347,12 +351,14 @@ void mc_display_view(const McView *view) {
             fitted_line(&frame, 183, 2, palette->accent, data);
         } else if (view->bpm) {
             const McPort input = mc_clock_input(view->settings.clock_mode);
-            const char *source = input == MC_USB ? " / USB IN" : input == MC_DIN ? " / DIN IN" : "";
+            const char *source = input == MC_USB ? " / USB IN" :
+                                 input == MC_DIN ? (view->settings.wireless ? " / RF IN" : " / DIN IN") : "";
             snprintf(data, sizeof(data), "%u BPM%s", view->bpm, source);
             fitted_line(&frame, 183, 2, palette->accent, data);
         } else if (mc_clock_input(view->settings.clock_mode) != MC_PORTS) {
             fitted_line(&frame, 183, 2, palette->secondary,
-                        view->settings.clock_mode == MC_CLOCK_FOLLOW_USB ? "Waiting for USB clock" : "Waiting for DIN clock");
+                        view->settings.clock_mode == MC_CLOCK_FOLLOW_USB ? "Waiting for USB clock" :
+                        view->settings.wireless ? "Waiting for wireless clock" : "Waiting for DIN clock");
         }
         if (page->display_expression && view->expression_input) {
             frame.expression_bar = true;
