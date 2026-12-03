@@ -138,7 +138,13 @@ static unsigned glyph_row(unsigned char c, unsigned row) {
         case '/': return 1u << (row * 5u / 7u);
         case '#': return row == 2 || row == 4 ? 31 : 10;
         case '%': return ((const uint8_t[]){17, 18, 2, 4, 8, 9, 17})[row];
-        default: return 0;
+        case ' ': return 0;
+        case '!': return row != 5 ? 4 : 0;
+        case '&': return ((const uint8_t[]){12, 18, 20, 8, 21, 18, 13})[row];
+        case '\'': return row < 2 ? 4 : 0;
+        case '(': return ((const uint8_t[]){2, 4, 8, 8, 8, 4, 2})[row];
+        case ')': return ((const uint8_t[]){8, 4, 2, 2, 2, 4, 8})[row];
+        default: return ((const uint8_t[]){14, 17, 1, 2, 4, 0, 4})[row];
     }
 }
 
@@ -289,7 +295,7 @@ void mc_display_view(const McView *view) {
         }
         const bool show_program = page->display_mode == MC_DISPLAY_PROGRAM ||
                                   (page->display_mode == MC_DISPLAY_AUTO && view->has_program);
-        const char *label = *view->remote_name ? view->remote_name : view->action;
+        const char *label = *view->host_text ? view->host_text : *view->remote_name ? view->remote_name : view->action;
         if (show_program) {
             if (page->display_group) {
                 const unsigned width = page->display_group;

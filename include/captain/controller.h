@@ -39,7 +39,7 @@ typedef struct {
     unsigned track, bpm, battery_mv, supply_mv;
     McTrackState track_state;
     uint32_t leds[MC_KEYS][3];
-    char action[32], remote_name[32], tuner[12];
+    char action[32], remote_name[32], host_text[32], tuner[12];
     char picker_name[32], midi_feedback[32];
     uint16_t held_keys;
     uint8_t expression_input, expression_value, picker_slot;
@@ -89,11 +89,18 @@ typedef struct {
 } McKeyState;
 
 typedef struct {
+    char text[32];
+    uint8_t used;
+    bool high, selected, open;
+} McHostText;
+
+typedef struct {
     McPlatform platform;
     McPage pages[2];
     McView view;
     McKeyState keys[MC_KEYS];
     McMidiParser midi_rx[MC_PORTS];
+    McHostText host_text[MC_PORTS];
     McClock clock;
     McKemper kemper;
     McExpression expressions[2];

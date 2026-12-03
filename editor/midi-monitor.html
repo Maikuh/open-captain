@@ -78,6 +78,7 @@
             <option value="led">Switch LED test</option>
             <option value="switch">Switch gesture</option>
             <option value="tempo">Tap tempo</option>
+            <option value="display">Host display text</option>
           </select>
           <fieldset id="midi-channel-fields" class="form-grid">
             <legend class="visually-hidden">Channel message</legend>
@@ -90,6 +91,16 @@
             <label id="midi-value-field">CC value
               <input id="midi-value" name="value" type="number" min="0" max="127" value="127" required>
             </label>
+          </fieldset>
+          <fieldset id="midi-display-fields" hidden disabled>
+            <legend class="visually-hidden">Host display text</legend>
+            <label>Host text channel
+              <input id="midi-display-channel" name="display-channel" type="number" min="1" max="16" value="1" required>
+            </label>
+            <label>Text
+              <input id="midi-display-text" name="display-text" type="text" maxlength="31" spellcheck="false" aria-describedby="midi-display-help">
+            </label>
+            <p id="midi-display-help" class="hint">Use the active preset’s Host text channel. Send an empty field to clear the text.</p>
           </fieldset>
           <fieldset id="midi-sysex-fields" hidden disabled>
             <legend class="visually-hidden">System Exclusive message</legend>

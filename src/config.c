@@ -446,6 +446,11 @@ static Field global_settings(McPage *page, const char *key, char *value) {
         else return INVALID;
         return VALID;
     }
+    if (same(key, "display_text_ch")) {
+        if (!number(first, 16, &n)) return INVALID;
+        page->display_text_ch = (uint8_t)n;
+        return VALID;
+    }
     if (same(key, "long_press_timing")) {
         const char *const seconds[] = {"1", "1.5", "2", "2.5", "3"};
         for (unsigned i = 0; i < COUNT_OF(seconds); ++i) {

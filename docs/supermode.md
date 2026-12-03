@@ -225,6 +225,16 @@ F0 00 04 10 0A 7F 50 00 7F 50 00 7F 50 00 F7
 
 The message starts with the PaintAudio manufacturer ID `00 04 10`, then switch number 10 and three seven-bit red, green, and blue triplets. The firmware scales the decoded RGB levels by page brightness. The setting is volatile. See §11.5 of the English command specification in the factory archive. [PaintAudio firmware downloads](https://paintaudio.com/pages/surports)
 
+### Host display text
+
+Set `display_text_ch = [1]` under `[GlobalSetup]`, or choose **Host text channel** in the editor. Use **Host display text** in the MIDI Monitor to send a song, scene, or preset label to a Captain with a color screen. The label appears in the main readout or underneath the program number. Send blank text to clear it. Changing presets clears the label, and channel `0` disables the feature.
+
+Hosts send the label as a sequence of MIDI CCs on the configured channel. Select NRPN with **CC99 = 79** and **CC98 = 67**, send **CC6 = 2** to begin, then send each character as a printable ASCII value in **CC6**. Commit with **CC6 = 1** and deselect with **CC99 = 127**, **CC98 = 127**. A complete label can hold 31 characters. The example below displays `A` on channel 1. With MIDI thru enabled, the NRPN selection messages can pass through and the label's Data Entry messages are consumed locally. [MIDI Control Change messages](https://midi.org/midi-1-0-control-change-messages)
+
+```text
+B0 63 4F  B0 62 43  B0 06 02  B0 06 41  B0 06 01  B0 63 7F  B0 62 7F
+```
+
 ### USB MIDI monitor
 
 1. Boot the pedal into SuperMode and connect it over USB. Open the [MIDI Monitor](../editor/midi-monitor.html) in a Web MIDI browser such as desktop Chrome or Edge. The editor and monitor handle local files and MIDI messages in your browser. [Web MIDI permissions in Chrome](https://developer.chrome.com/blog/web-midi-permission-prompt)

@@ -268,6 +268,7 @@ function mountMidiMonitor(root, hash) {
     const visibility = [
       ["midi-channel-fields", usesChannel],
       ["midi-sysex-fields", kind.value === "sysex"],
+      ["midi-display-fields", kind.value === "display"],
       ["midi-target-fields", led || switchEvent],
       ["midi-event-fields", switchEvent],
       ["midi-tempo-fields", tempo],
@@ -304,6 +305,8 @@ function mountMidiMonitor(root, hash) {
 
   function composeMessage(turnOff) {
     switch (kind.value) {
+      case "display":
+        return displayTextMessage(byId("midi-display-channel").valueAsNumber, byId("midi-display-text").value);
       case "sysex":
         return readSysEx(hex.value);
       case "led":
@@ -341,6 +344,7 @@ function mountMidiMonitor(root, hash) {
     if (!output) return;
     const sendingAccess = access;
     const sendingModel = model;
+    const displayText = kind.value === "display";
     const switchTest = ["led", "switch", "tempo"].includes(kind.value);
     sending = true;
     refreshSendButton();
@@ -357,7 +361,9 @@ function mountMidiMonitor(root, hash) {
       }
       const start = performance.now();
       output.send(bytes, start);
-      recordMidi("Sent", output, bytes, start);
+      if (displayText) record({ time: start, direction: "Sent", name: portName(output),
+        detail: "Host display text", raw: hexBytes(bytes), state: "message" });
+      else recordMidi("Sent", output, bytes, start);
       if (interval) {
         output.send(bytes, start + interval);
         recordMidi("Queued", output, bytes, start);

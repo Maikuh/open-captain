@@ -6,7 +6,7 @@ const { runInNewContext } = require("node:vm");
 const script = ["models.js", "midi-messages.js"]
   .map((file) => readFileSync(join(__dirname, "../editor", file), "utf8")).join("\n");
 const messages = runInNewContext(script +
-  "\n({ channelMessage, readSysEx, ledTestMessage, switchEventMessage, tapInterval, describeMidi, hexBytes });");
+  "\n({ channelMessage, readSysEx, ledTestMessage, switchEventMessage, tapInterval, describeMidi, hexBytes, displayTextMessage });");
 const assertBytes = (actual, expected) => assert.deepEqual(Array.from(actual), expected);
 
 assertBytes(messages.channelMessage("cc", 1, 80, 127), [0xb0, 80, 127]);
@@ -36,6 +36,9 @@ assert.equal(messages.tapInterval(120), 500);
 assert.equal(messages.tapInterval(20), 3000);
 assert.equal(messages.tapInterval(500), 120);
 assert.throws(() => messages.tapInterval(501), /20 to 500/);
+assertBytes(messages.displayTextMessage(1, "A"),
+  [176, 99, 79, 176, 98, 67, 176, 6, 2, 176, 6, 65, 176, 6, 1, 176, 99, 127, 176, 98, 127]);
+assert.throws(() => messages.displayTextMessage(1, "Å"), /ASCII/);
 
 const describe = (...bytes) => messages.describeMidi(Uint8Array.from(bytes));
 assert.equal(describe(0xb0, 80, 127), "CC 80 · value 127 · Ch 1");

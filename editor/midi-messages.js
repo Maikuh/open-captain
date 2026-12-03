@@ -83,6 +83,14 @@ function switchEventMessage(channel, switchName, event) {
   return channelMessage("cc", channel, switchNumber(switchName), event);
 }
 
+function displayTextMessage(channel, text) {
+  if (text.length > 31 || /[^\x20-\x7e]/.test(text)) throw new Error("Enter up to 31 plain ASCII characters.");
+  const cc = (number, value) => channelMessage("cc", channel, number, value);
+  return [...cc(99, 79), ...cc(98, 67), ...cc(6, 2),
+    ...Array.from(text, (character) => cc(6, character.charCodeAt(0))).flat(),
+    ...cc(6, 1), ...cc(99, 127), ...cc(98, 127)];
+}
+
 function tapInterval(bpm) {
   if (!Number.isInteger(bpm) || bpm < 20 || bpm > 500) throw new Error("Enter a target BPM from 20 to 500.");
   return Math.round(60000 / bpm);

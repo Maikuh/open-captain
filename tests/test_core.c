@@ -1348,6 +1348,36 @@ static void test_expression_pickup_and_endpoints(void) {
     assert(controller.view.expression_cue == MC_EXP_HEEL && fixture.midi_count == 8);
 }
 
+static bool host_text_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    (void)page;
+    return load_text(target, "[GlobalSetup]\ndisplay_text_ch=[1]\nexternalmidicontrol=[on]\n"
+        "externalmidicontrolch=[1]\n[keyA]\nshort_dw1=[preset][1]\n");
+}
+
+static void test_host_display_text(void) {
+    const McPlatform platform = {.load_page = host_text_page, .has_page = page_exists};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    const uint8_t begin[] = {0xb0, 99, 79, 0xb0, 98, 67, 0xb0, 6, 2};
+    input(begin, sizeof(begin));
+    const uint8_t scene[] = {0xb0, 6, 'A', 0xb0, 6, '1'};
+    input(scene, sizeof(scene));
+    assert(!controller.view.host_text[0]);
+    const uint8_t commit[] = {0xb0, 6, 1};
+    for (unsigned i = 0; i < sizeof(commit); ++i) mc_controller_midi(&controller, MC_DIN, commit[i]);
+    assert(!controller.view.host_text[0]);
+    input(commit, sizeof(commit));
+    assert(!strcmp(controller.view.host_text, "A1"));
+    input(begin, sizeof(begin));
+    input(commit, sizeof(commit));
+    assert(!controller.view.host_text[0]);
+    input(begin, sizeof(begin));
+    input(scene, sizeof(scene));
+    input(commit, sizeof(commit));
+    set_keys(MC_KEY_A, 10);
+    assert(controller.view.page_index == 1 && !controller.view.host_text[0]);
+}
+
 static void test_charge_control(void) {
     McCharge charge = {0};
     assert(!mc_charge_update(&charge, false, 5000, 2500));
@@ -1423,6 +1453,7 @@ int main(void) {
     test_track_clock_loop();
     test_fixed_loop_recording();
     test_expression_pickup_and_endpoints();
+    test_host_display_text();
     puts("Controller checks passed");
     return 0;
 }

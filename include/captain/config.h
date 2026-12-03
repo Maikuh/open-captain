@@ -58,7 +58,7 @@ typedef struct {
     char name[32];
     uint16_t long_ms, tap_min, tap_max, pc_open;
     uint8_t led_brightness, screen_brightness, low_light;
-    uint8_t external_ch, encoder_ch, encoder_cc, encoder_toggle;
+    uint8_t external_ch, encoder_ch, encoder_cc, encoder_toggle, display_text_ch;
     uint8_t group_size, pc_bank_select, bank_offset, display_group;
     uint8_t wireless_id, wireless_db;
     bool through, external, dim_selection, wireless, battery_charge, kemper_player;

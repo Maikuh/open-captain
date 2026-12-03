@@ -303,6 +303,8 @@ static bool choose_page(McController *mc, unsigned page) {
     if (mc->clock.mode == MC_CLOCK_OFF) mc->view.bpm = 0;
     mc->view.action[0] = 0;
     mc->view.remote_name[0] = 0;
+    mc->view.host_text[0] = 0;
+    memset(mc->host_text, 0, sizeof(mc->host_text));
     mc->view.tuner_active = false;
     mc->view.page_error = false;
     mc->view.picker_open = false;
@@ -980,6 +982,34 @@ static bool remote_rgb(McController *mc, const uint8_t *bytes, unsigned length) 
     return true;
 }
 
+static bool receive_host_text(McController *mc, McPort port, unsigned cc, unsigned value) {
+    enum { SELECT_HIGH = 99, SELECT_LOW = 98, DATA = 6, BEGIN = 2, COMMIT = 1 };
+    McHostText *host = &mc->host_text[port];
+    if (cc == SELECT_HIGH || cc == 100 || cc == 101) {
+        host->high = cc == SELECT_HIGH && value == 79;
+        host->selected = host->open = false;
+    } else if (cc == SELECT_LOW) {
+        host->selected = host->high && value == 67;
+        host->open = false;
+    } else if (cc == DATA && host->selected) {
+        if (value == BEGIN) {
+            host->used = 0;
+            host->open = true;
+        } else if (host->open && value == COMMIT) {
+            host->text[host->used] = 0;
+            snprintf(mc->view.host_text, sizeof(mc->view.host_text), "%s", host->text);
+            host->open = false;
+            mc->dirty = true;
+        } else if (host->open) {
+            if (value >= 32 && value <= 126 && host->used < sizeof(host->text) - 1u)
+                host->text[host->used++] = (char)value;
+            else host->open = false;
+        }
+        return true;
+    }
+    return false;
+}
+
 static void received(void *context, const uint8_t *bytes, unsigned length) {
     const Receive *rx = context;
     McController *mc = rx->mc;
@@ -993,6 +1023,9 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
         }
         else if (bytes[0] == 0xf8) return;
     }
+    if (length == 3 && page->display_text_ch && mc->view.menu_controls != MC_MENU_TAP_HOLD &&
+        bytes[0] == (0xb0u | (page->display_text_ch - 1u)) &&
+        receive_host_text(mc, rx->port, bytes[1], bytes[2])) return;
     if (page->external &&
         ((length == 3 && bytes[0] == (0xb0u | (page->external_ch - 1u)) &&
           remote_cc(mc, bytes[1], bytes[2])) || remote_rgb(mc, bytes, length))) return;
@@ -1024,7 +1057,10 @@ void mc_controller_midi(McController *mc, McPort port, uint8_t byte) {
 }
 
 void mc_controller_midi_reset(McController *mc, McPort port) {
-    if ((unsigned)port < MC_PORTS) mc->midi_rx[port] = (McMidiParser){0};
+    if ((unsigned)port < MC_PORTS) {
+        mc->midi_rx[port] = (McMidiParser){0};
+        mc->host_text[port] = (McHostText){0};
+    }
     if (port == mc_clock_input(mc->clock.mode)) {
         mc_clock_input_lost(&mc->clock);
         requeue_loop(mc);
