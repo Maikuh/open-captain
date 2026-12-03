@@ -1,37 +1,43 @@
 # Features
 
-This comparison uses PaintAudio’s ten-switch FW 5.17.1 as the stock reference. See [Compatibility](compatibility.md) for hardware testing status. [PaintAudio FW 5.x downloads and update notes](https://paintaudio.com/pages/surports)
+✅ Supported · 🟡 Partial support · ❌ Unavailable
+
+Stock comparisons use the ten-switch FW 5.17.1. For hardware testing, see [Compatibility](compatibility.md). [PaintAudio FW 5.x release notes](https://paintaudio.com/pages/surports)
 
 ## Performance
 
-| Feature | Open Captain | Stock FW 5.x |
-| --- | --- | --- |
-| [SuperMode footswitches](supermode.md) | Press, hold, and release actions. Up to 10 cycle steps per switch, with named actions and command sequences. | SuperMode supports the same gesture types, cycling, and sequences. |
-| MIDI commands | Program Change, CC, CC toggles, notes, SysEx, System Common, and Real-Time. Supports PC and CC banking. | Supports these command families and PC and CC banking. |
-| [MIDI routing and feedback](supermode.md#bidirectional-midi-and-sysex) | Two-way USB and DIN MIDI with configurable thru. Incoming CC can trigger actions and change presets. RGB SysEx sets LED colors. | USB and DIN MIDI, configurable thru, and external CC and SysEx control. |
-| USB HID | Keyboard and numeric keypad shortcuts, mouse clicks, media controls, and command delays. Number-row digit tokens need work. | Keyboard, mouse, and media commands. Number-row digits in FW 5.13 and numeric keypad support in FW 5.16. |
-| [Tap tempo and RGB rings](supermode.md#tap-tempo) | Tap BPM and scaled CC values. Per-step RGB, selection groups, and a choice of dim or off between tap flashes. | Tap BPM and scaled CC values, with configurable colors and tap and selection LED modes. |
-| [MIDI Clock](supermode.md#midi-clock) | Send continuous clock over USB, DIN, or both. Follow a host over USB or DIN for BPM and tap LED timing. | Tap tempo and individual Real-Time commands. Continuous MIDI Clock is unavailable. |
-| [Time Engine](supermode.md#start-time-engine-playback-on-a-beat) | Record and play tracks. Start immediately or on the next beat of outgoing or incoming MIDI Clock. | Record and play tracks with preset commands. |
-| [Wireless MIDI](gold-radio.md) | Gold and Blue switch between DIN and radio from the rotary menu. USB stays active. | Gold and Blue use a preset setting for wireless routing. |
-| [Expression inputs](supermode.md#calibrate-an-expression-pedal) | Two inputs with heel/toe calibration, adjustable or reversed CC ranges, unplugged-input detection, and an optional position meter. | Two expression inputs with configurable CC assignments and ranges, plus an on-screen position indicator. |
-| [Display](supermode.md#display-and-expression) | Classic and Amber themes, preset and action labels, program numbers, outgoing MIDI, BPM, and an optional battery icon. | Displays the preset, action, program, transmitted command, BPM, expression, and battery status. |
+| Feature | Open Captain | Stock FW 5.x | Notes |
+| --- | :---: | :---: | --- |
+| [SuperMode footswitches](supermode.md) | ✅ | ✅ | Named press, hold, and release actions. Assign sequences and cycle through switch states. |
+| MIDI commands | ✅ | ✅ | PC, CC, CC toggles, notes, SysEx, System Common, and Real-Time. PC and CC banking. |
+| [MIDI routing and feedback](supermode.md#bidirectional-midi-and-sysex) | ✅ | ✅ | Two-way USB and DIN with MIDI thru, incoming CC control, and RGB SysEx feedback. |
+| USB HID | 🟡 | ✅ | Keyboard, keypad, mouse, and media. Number-row digits are pending in Open Captain. |
+| [Tap tempo and RGB rings](supermode.md#tap-tempo) | ✅ | ✅ | Tap BPM, scaled CC, and RGB colors. Open Captain can dim or turn off LEDs between flashes. |
+| [Continuous MIDI Clock](supermode.md#midi-clock) | ✅ | ❌ | Send clock over USB, DIN, or both. Follow a host over USB or DIN. |
+| [Time Engine](supermode.md#start-time-engine-playback-on-a-beat) | ✅ | ✅ | Record and play MIDI tracks. |
+| [Beat-synced track start](supermode.md#start-time-engine-playback-on-a-beat) | ✅ | ❌ | Queue playback for the next beat of sent or received clock. |
+| [Wireless MIDI](gold-radio.md) | ✅ | ✅ | Gold and Blue select the radio via Open Captain’s rotary menu or a stock preset setting. |
+| [Expression inputs](supermode.md#calibrate-an-expression-pedal) | ✅ | ✅ | Open Captain includes heel/toe calibration, unplugged-input detection, and an optional position meter. |
+| [Display](supermode.md#display-and-expression) | ✅ | ✅ | Preset name, action, program, MIDI feedback, BPM, and battery status. Open Captain adds Classic and Amber themes. |
 
 ## Presets and setup
 
-| Feature | Open Captain | Stock FW 5.x |
-| --- | --- | --- |
-| [Preset navigation](supermode.md#page-picker) | Up to 100 SuperMode slots. Preview names in the rotary picker, recall the last page, and optionally send a CC when a page loads. | Switch pages with preset commands and recall the last used page at boot. |
-| [Rotary controls](supermode.md#rotary-menu) | A press opens the settings menu or sends a MIDI toggle. Turning can send a configurable CC during play. | Configurable rotary CC and push toggle in SuperMode. GeekMode uses the knob to edit settings. |
-| [USB Setup](supermode.md#usb-setup) | Open the setup drive from the rotary menu or at boot. Eject and hold **E** to reload presets and return to play. | Enter USB Setup by holding **1** at power-on. Configure pages as text files on the setup drive. |
-| [Preset Editor](../editor/index.html) | Edit multiple pages, preview the display, pick LED colors, validate with the firmware parser, check page links, and learn MIDI or SysEx. Export a page or a ZIP. | Bundled offline editor for common commands. SysEx, HID, and advanced settings are edited in the page text. |
-| [MIDI Monitor](../editor/midi-monitor.html) and [backups](supermode.md#back-up-or-restore-a-setup) | Inspect and send MIDI or SysEx. Test switch gestures, RGB, and tap tempo. Export setup backups and compare a restore before copying files. | Back up the setup drive by copying its files. |
-| [Installation and recovery](recovery.md) | Source builds, a persistent UF2, an optional RAM trial, and a rotary-button BOOTSEL shortcut. | Vendor UF2 and HTML updater. |
+| Feature | Open Captain | Stock FW 5.x | Notes |
+| --- | :---: | :---: | --- |
+| [Preset navigation](supermode.md#page-picker) | ✅ | ✅ | Open Captain includes a named page picker and optional page-load CC across 100 slots. |
+| [Rotary controls](supermode.md#rotary-menu) | ✅ | ✅ | Configurable rotary CC and push toggle. Open Captain can open its menu with a press. |
+| [USB Setup](supermode.md#usb-setup) | ✅ | ✅ | Open Captain also opens USB Setup from the rotary menu. |
+| [Preset Editor](../editor/index.html) | ✅ | 🟡 | Open Captain adds multi-page editing, validation, and MIDI Learn. The stock editor leaves SysEx and HID to page text. |
+| [MIDI Monitor](../editor/midi-monitor.html) | ✅ | ❌ | Inspect and send MIDI or SysEx. Test switch gestures, RGB, and tap tempo. |
+| [Setup backup and restore](supermode.md#back-up-or-restore-a-setup) | ✅ | ✅ | Open Captain adds ZIP backups and restore previews. Stock uses file copies. |
+| [Installation and recovery](recovery.md) | ✅ | ✅ | Open Captain offers a persistent UF2, a RAM trial build, and a rotary BOOTSEL shortcut. Stock uses its HTML updater. |
 
 ## Stock modes and charging
 
-| Feature | Open Captain | Stock FW 5.x |
-| --- | --- | --- |
-| [Kemper Profiler Player](supermode.md#kemper-profiler-player) | Opt-in SuperMode preset for rig names, effect LEDs, and tuner feedback. Hardware verification pending. | Dedicated KPP modes with two-way feedback and tuner. |
-| GeekMode and LPSW | Outside the current SuperMode scope. | GeekMode for on-device editing. The factory bundle also includes LPSW files. |
-| NiMH charging | Off in the standard build. An optional source build enables the charging trial on equipped hardware. Verification pending. | Configurable from the preset on charging-capable models. |
+| Feature | Open Captain | Stock FW 5.x | Notes |
+| --- | :---: | :---: | --- |
+| [Kemper Profiler Player](supermode.md#kemper-profiler-player) | 🟡 | ✅ | Open Captain uses a SuperMode feedback preset. Hardware testing pending. Stock has dedicated KPP modes. |
+| GeekMode | ❌ | ✅ | On-device command editing in stock firmware. |
+| NiMH charging | 🟡 | ✅ | Open Captain offers an optional trial build with hardware verification pending. Stock supports charging on equipped models. |
+
+The stock bundle also includes LPSW files. Their behavior is unverified, and Open Captain currently focuses on SuperMode.
