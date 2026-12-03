@@ -17,6 +17,7 @@ const captainValidator = (async () => {
   const decoder = new TextDecoder();
   let diagnostics;
   let links;
+  let simulation;
   const noFileAccess = () => { throw new Error("The validator has no file access."); };
   const bytes = Uint8Array.from(atob(captainValidatorWasm), (char) => char.charCodeAt(0));
   const { instance } = await WebAssembly.instantiate(bytes, {
@@ -30,12 +31,36 @@ const captainValidator = (async () => {
         links.push({ key, step, event, target: target === 255 ? null : target,
           missing: missing === 255 ? null : missing });
       },
+      simulation_has_page(slot) {
+        return simulation.pages.has(slot);
+      },
+      simulation_page(slot) {
+        const content = simulation.pages.get(slot);
+        if (!content || content.length > input_capacity()) return input_capacity() + 1;
+        new Uint8Array(memory.buffer, input_address(), content.length).set(content);
+        return content.length;
+      },
+      simulation_midi(port, address, length) {
+        simulation.midi(port, new Uint8Array(memory.buffer, address, length));
+      },
+      simulation_view(slot, name, programMode, program, action, midi, leds, held, bpm, menu, pageError,
+        group, offset, theme) {
+        simulation.view({ slot, name: readText(name), program: programMode ? program : null,
+          action: readText(action), midi: readText(midi), leds: new Uint32Array(memory.buffer, leds, 30),
+          held, bpm, menu, pageError, group, offset, theme });
+      },
     },
     // libc snprintf uses an in-memory stream. The unused OS file paths are disabled.
     wasi_snapshot_preview1: { fd_write: noFileAccess, fd_seek: noFileAccess, fd_close: noFileAccess },
   });
-  const { memory, input_address, input_capacity, slots_address, validate_page, check_page_links } = instance.exports;
-  return function validate(text, current, inventory) {
+  const { memory, input_address, input_capacity, slots_address, validate_page, check_page_links,
+    simulate_start, simulate_advance, simulate_gesture } = instance.exports;
+  function readText(address) {
+    const bytes = new Uint8Array(memory.buffer, address, 32);
+    return decoder.decode(bytes.subarray(0, bytes.indexOf(0)));
+  }
+
+  function validate(text, current, inventory) {
     const content = encoder.encode(text);
     if (content.length > input_capacity()) {
       return {
@@ -56,5 +81,12 @@ const captainValidator = (async () => {
       result.links = links;
     }
     return result;
+  }
+
+  validate.simulate = (slot, pages, activeKeys, menuControls, midi, view) => {
+    simulation = { pages: new Map(Array.from(pages, ([slot, text]) => [slot, encoder.encode(text)])), midi, view };
+    simulate_start(slot, activeKeys, menuControls);
+    return { gesture: simulate_gesture, advance: simulate_advance };
   };
+  return validate;
 })().catch(() => null);

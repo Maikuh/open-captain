@@ -9,14 +9,18 @@ Stock comparisons use the ten-switch FW 5.17.1. For hardware testing, see [Compa
 | Feature | Open Captain | Stock FW 5.x | Notes |
 | --- | :---: | :---: | --- |
 | [SuperMode footswitches](supermode.md) | ✅ | ✅ | Named press, hold, and release actions. Assign sequences and cycle through switch states. |
+| [Exclusive scene groups](supermode.md#exclusive-scene-groups) | ✅ | ✅ | Select one scene per group and keep stomps independent. |
 | MIDI commands | ✅ | ✅ | PC, CC, CC toggles, notes, SysEx, System Common, and Real-Time. PC and CC banking. |
 | [MIDI routing and feedback](supermode.md#bidirectional-midi-and-sysex) | ✅ | ✅ | Two-way USB and DIN with MIDI thru, incoming CC control, and RGB SysEx feedback. |
+| [Per-switch CC and PC feedback](supermode.md#incoming-midi-feedback-for-a-switch) | ✅ | 🟡 | Open Captain maps host messages to switch states. Stock provides fixed external control CCs and RGB SysEx. |
+| [MIDI panic](supermode.md#midi-panic) | ✅ | 🟡 | Open Captain uses one action to stop Time Engine and clear held notes and sustain across all channels. |
 | [USB HID](supermode.md#keyboard-number-keys) | ✅ | ✅ | Keyboard shortcuts, number row, numeric keypad, mouse, and media. |
 | [Tap tempo and RGB rings](supermode.md#tap-tempo) | ✅ | ✅ | Tap BPM, scaled CC, and RGB colors. Open Captain can dim or turn off LEDs between flashes. |
 | [Continuous MIDI Clock](supermode.md#midi-clock) | ✅ | ❌ | Send clock over USB, DIN, or both. Follow a host over USB or DIN. |
 | [Time Engine](supermode.md#start-time-engine-playback-on-a-beat) | ✅ | ✅ | Record and play MIDI tracks. |
 | [Beat-synced track start](supermode.md#start-time-engine-playback-on-a-beat) | ✅ | ❌ | Queue playback for the next beat of sent or received clock. |
 | [Clock-synced Time Engine loops](supermode.md#loop-a-time-engine-track) | ✅ | ❌ | Record and repeat a MIDI phrase over 1, 2, or 4 bars and follow tempo changes. |
+| [Deferred track saves](supermode.md#save-a-take-while-using-midi-clock) | ✅ | ❌ | Hold a completed take in memory while sending clock. |
 | [Wireless MIDI](gold-radio.md) | ✅ | ✅ | Gold and Blue select the radio via Open Captain’s rotary menu or a stock preset setting. |
 | [Expression inputs](supermode.md#expression-pickup-curves-and-endpoint-actions) | ✅ | ✅ | Open Captain includes calibration, pickup, response curves, and heel/toe commands. |
 | [Display](supermode.md#display-and-expression) | ✅ | ✅ | Preset name, action, program, BPM, and battery status. Open Captain adds themes and [host-supplied labels](supermode.md#host-display-text). |
@@ -29,7 +33,8 @@ Stock comparisons use the ten-switch FW 5.17.1. For hardware testing, see [Compa
 | [Rotary controls](supermode.md#rotary-menu) | ✅ | ✅ | Configurable rotary CC and push toggle. Open Captain can open its menu with a press. |
 | [USB Setup](supermode.md#usb-setup) | ✅ | ✅ | Open Captain also opens USB Setup from the rotary menu. |
 | [Preset Editor](../editor/index.html) | ✅ | 🟡 | Open Captain adds multi-page editing, autosave, undo, validation, MIDI Learn, and [applying edits with backup](supermode.md#apply-preset-edits-to-the-pedal). |
-| [MIDI Monitor](../editor/midi-monitor.html) | ✅ | ❌ | Inspect and send MIDI or SysEx. Test switch gestures and RGB, generate clock, and measure BPM. |
+| [Preset simulator](supermode.md#simulate-a-preset) | ✅ | ❌ | Preview switch gestures, outgoing MIDI, LEDs, and display in the editor. |
+| [MIDI Monitor](../editor/midi-monitor.html) | ✅ | ❌ | Inspect, filter, and export MIDI. Send messages, test gestures and RGB, and measure or generate clock. |
 | [Setup backup and restore](supermode.md#back-up-or-restore-a-setup) | ✅ | ✅ | Open Captain adds ZIP backups and restore previews. Stock uses file copies. |
 | [Installation and recovery](recovery.md) | ✅ | ✅ | Open Captain offers a persistent UF2, a RAM trial build, and a rotary BOOTSEL shortcut. Stock uses its HTML updater. |
 

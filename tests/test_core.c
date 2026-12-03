@@ -15,6 +15,7 @@ typedef struct {
     uint8_t midi[128][MC_MIDI_MAX];
     unsigned length[128];
     McView view;
+    bool fail_track_save;
 } Fixture;
 static McController controller;
 static Fixture fixture;
@@ -100,7 +101,9 @@ static bool save_track(void *context, unsigned track, const McTrackRow *rows,
                        unsigned length, uint32_t duration) {
     assert(track == 1 && length == 1 && duration > 0);
     assert(rows[0].at == 0 && rows[0].size == 3 && rows[0].bytes[1] == 70);
-    ++((Fixture *)context)->tracks_saved;
+    Fixture *fixture = context;
+    if (fixture->fail_track_save) return false;
+    ++fixture->tracks_saved;
     return true;
 }
 
@@ -882,7 +885,7 @@ static void test_wireless_menu_and_routes(void) {
 
     platform.radio_available = true;
     mc_controller_init(&controller, platform, 0, 0, 0);
-    assert(controller.view.page->wireless && mc_view_menu_count(&controller.view) == MC_MENU_COUNT);
+    assert(controller.view.page->wireless && mc_view_menu_count(&controller.view) == MC_MENU_COUNT - 1);
     assert(mc_view_midi_port(&controller.view) == MC_DIN);
     open_wireless_menu();
     assert(!controller.view.setting_choice);
@@ -1248,6 +1251,120 @@ static void test_fixed_loop_recording(void) {
     assert(fixture.tracks_saved == 1 && controller.view.track_state == MC_TRACK_IDLE);
 }
 
+static void open_take_menu(void) {
+    mc_controller_encoder(&controller, 0, false);
+    mc_controller_encoder(&controller, 0, true);
+    mc_controller_encoder(&controller, -1, false);
+    assert(controller.view.menu_item == MC_MENU_TRACK_TAKE);
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.setting_open && !controller.view.setting_choice);
+}
+
+static void test_deferred_track_save(void) {
+    const uint8_t record[] = {0xbf, 18, 127}, stop[] = {0xbf, 17, 127};
+    start(0, 0);
+    mc_controller_set_settings(&controller, (McSettings){.clock_mode = MC_CLOCK_SEND_USB});
+    set_keys(MC_KEY_1 << 4, 10);
+    set_keys(0, 40);
+    input(stop, sizeof(stop));
+    assert(!fixture.tracks_saved && controller.view.track_unsaved && controller.track_size == 1);
+    input(record, sizeof(record));
+    assert(controller.view.track_state == MC_TRACK_IDLE && controller.track_size == 1);
+    open_take_menu();
+    mc_controller_encoder(&controller, 0, false);
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.track_unsaved && !fixture.tracks_saved);
+    mc_controller_set_settings(&controller, (McSettings){.clock_mode = MC_CLOCK_OFF});
+    fixture.fail_track_save = true;
+    mc_controller_encoder(&controller, 0, false);
+    mc_controller_encoder(&controller, 0, true);
+    assert(controller.view.track_unsaved && controller.view.setting_save_failed && !fixture.tracks_saved);
+    fixture.fail_track_save = false;
+    mc_controller_encoder(&controller, 0, false);
+    mc_controller_encoder(&controller, 0, true);
+    assert(!controller.view.track_unsaved && fixture.tracks_saved == 1 && !controller.view.menu_open);
+
+    const uint8_t arm[] = {0xbf, 1, 1}, event[] = {0xbf, 2, 1};
+    const McPlatform platform = {.context = &fixture, .load_page = loop_record_page,
+        .midi = midi, .save_track = save_fixed_take};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    mc_controller_set_settings(&controller, (McSettings){.clock_mode = MC_CLOCK_SEND_USB,
+        .track_start = MC_TRACK_LOOP_1_BAR});
+    input(arm, sizeof(arm));
+    poll(0, 0);
+    for (unsigned tick = 0; tick <= MC_CLOCK_TICKS_PER_BAR; ++tick) {
+        const uint32_t at = tick ? controller.clock.next_tick_us : 1u;
+        mc_controller_clock_poll(&controller, at);
+        if (tick == MC_CLOCK_TICKS_PER_BAR / 2u) input(event, sizeof(event));
+        poll(0, at / 1000u);
+    }
+    assert(controller.view.track_unsaved && controller.track_size == 1 && fixture.tracks_saved == 1);
+    open_take_menu();
+    mc_controller_encoder(&controller, 1, false);
+    mc_controller_encoder(&controller, 0, true);
+    assert(!controller.view.track_unsaved && fixture.tracks_saved == 1 && !controller.view.menu_open);
+}
+
+static bool scene_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    (void)page;
+    return load_text(target, "[GlobalSetup]\nledbright=[100]\nledselectlowlight=[off]\n"
+        "externalmidicontrol=[on]\nexternalmidicontrolch=[1]\n"
+        "[key1]\nledmode=[select]\nledcolor1=[0x00ff00]\nfeedback=[PC][1][4]\nshort_dw1=[1][PC][4][-]\n"
+        "[key2]\nledmode=[select]\nledcolor1=[0xff0000]\nfeedback=[PC][1][5]\nshort_dw1=[1][PC][5][-]\n"
+        "[key3]\nledmode=[select1]\nledcolor1=[0xff0000]\n"
+        "[keyA]\nkeytimes=[2]\nledcolor0=[0]\nledcolor1=[0xffffff]\nfeedback=[CC][1][6][0][127]\n"
+        "short_up1=[1][CC][6][127]\nshort_up2=[1][CC][6][0]\n"
+        "[keyB]\nshort_dw1=[HID][delay][60000][END] [1][NT][64][127]\n"
+        "[keyE]\nlong1=[panic]\n");
+}
+
+static void test_scene_feedback_and_panic(void) {
+    memset(&fixture, 0, sizeof(fixture));
+    const McPlatform platform = {.context = &fixture, .load_page = scene_page, .midi = midi};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    const uint8_t pc[] = {0xc0, 4}, other_pc[] = {0xc0, 5}, wrong_channel[] = {0xc1, 4};
+    const uint8_t cc[] = {0xb0, 6, 127}, intermediate[] = {0xb0, 6, 63}, off[] = {0xb0, 6, 0};
+    set_keys(MC_KEY_3, 20);
+    set_keys(0, 40);
+    input(pc, sizeof(pc));
+    input(cc, sizeof(cc));
+    poll(0, 60);
+    assert(!fixture.midi_count && controller.view.leds[0][0] == 0x00ff00);
+    assert(controller.view.leds[2][0] && controller.view.leds[5][0] == 0xffffff);
+    input(wrong_channel, sizeof(wrong_channel));
+    input(intermediate, sizeof(intermediate));
+    poll(0, 70);
+    assert(controller.view.leds[0][0] && controller.view.leds[5][0]);
+    input(other_pc, sizeof(other_pc));
+    poll(0, 80);
+    assert(!fixture.midi_count && !controller.view.leds[0][0] && controller.view.leds[1][0]);
+    assert(controller.view.leds[2][0] && controller.view.leds[5][0]);
+
+    set_keys(MC_KEY_A, 90);
+    input(off, sizeof(off));
+    set_keys(0, 110);
+    assert(fixture.midi_count == 1 && fixture.midi[0][1] == 6 && fixture.midi[0][2] == 0);
+    set_keys(MC_KEY_A, 130);
+    set_keys(0, 150);
+    assert(fixture.midi_count == 2 && fixture.midi[1][2] == 127);
+    set_keys(MC_KEY_B, 170);
+    set_keys(MC_KEY_E, 190);
+    poll(MC_KEY_E, 1220);
+    assert(!controller.delay_pending && fixture.midi_count == 34);
+    for (unsigned channel = 0; channel < 16; ++channel) {
+        const unsigned i = 2u + channel * 2u;
+        assert(!memcmp(fixture.midi[i], (uint8_t[]){0xb0u | channel, 64, 0}, 3));
+        assert(!memcmp(fixture.midi[i + 1u], (uint8_t[]){0xb0u | channel, 123, 0}, 3));
+    }
+    poll(0, 62000);
+    assert(fixture.midi_count == 34);
+    set_keys(MC_KEY_1, 62100);
+    set_keys(0, 62140);
+    assert(controller.view.leds[0][0] && !controller.view.leds[1][0]);
+    assert(controller.view.leds[2][0] && controller.view.leds[5][0]);
+}
+
 static void test_track_clock_loop(void) {
     const uint8_t play[] = {0xbf, 16, 127}, stop[] = {0xbf, 17, 127};
     for (unsigned mode = MC_TRACK_LOOP_1_BAR; mode <= MC_TRACK_LOOP_4_BARS; ++mode) {
@@ -1452,6 +1569,8 @@ int main(void) {
     test_track_clock_start();
     test_track_clock_loop();
     test_fixed_loop_recording();
+    test_deferred_track_save();
+    test_scene_feedback_and_panic();
     test_expression_pickup_and_endpoints();
     test_host_display_text();
     puts("Controller checks passed");

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-set(CAPTAIN_VERSION 0.2.28)
+set(CAPTAIN_VERSION 0.2.29)
 option(CAPTAIN_RP2040 "Build Open Captain for the RP2040" OFF)
 option(CAPTAIN_RAM_TRIAL "Build the RP2040 firmware with volatile storage" OFF)
 set(CAPTAIN_DEVICE "10s" CACHE STRING "MIDI Captain target")
@@ -42,6 +42,9 @@ target_include_directories(captain_fatfs PUBLIC third_party/fatfs)
 
 if(CAPTAIN_RAM_TRIAL)
     target_compile_definitions(captain_core PUBLIC CAPTAIN_TRACK_ROWS=128u)
+    # The trial stores its executable, track buffer, and setup drive in SRAM.
+    target_compile_options(captain_core PRIVATE -Os)
+    target_compile_options(captain_fatfs PRIVATE -Os)
 endif()
 
 if(CAPTAIN_RP2040)

@@ -105,7 +105,31 @@ async function main() {
     [link(9, 1, 2, null)]);
   assert.deepEqual(validate("[keyE]\nshort_up1 = [preset][99] [preset][0]", 0, [0, 99]).links,
     [link(9, 1, 2, 0)]);
-  console.log("Firmware validator checked " + fixtures.length + " presets, five model starters, and edge cases.");
+  assert.equal(validate("[key1]\nfeedback = [CC][1][32][0][0]").valid, false);
+  assert.equal(validate("[key1]\nfeedback = [PC][17][3]").valid, false);
+  assert.equal(validate("[key1]\nfeedback = [PC][16][127][0]").valid, false);
+
+  let view;
+  const sent = [];
+  const sim = validate.simulate(0, new Map([
+    [0, "[GlobalSetup]\npage_name=[Scenes]\nledbright=[100]\n[key1]\nkeytimes=[2]\n"
+      + "ledcolor1=[0xaabbcc]\nshort_dw1=[1][NT][60][127]\nshort_up1=[1][NT][60][0]\n"
+      + "long2=[1][CC][80][127]\nlong_up2=[preset][1]"],
+    [1, "[GlobalSetup]\npage_name=[Stomps]\npage_load_cc=[1][32][1]"],
+  ]), 1, 0, (port, data) => sent.push([port, ...data]), (next) => { view = next; });
+  assert.equal(view.name, "Scenes");
+  sim.gesture(0, 0);
+  assert.deepEqual(sent, [[0, 0x90, 60, 127], [1, 0x90, 60, 127], [0, 0x90, 60, 0], [1, 0x90, 60, 0]]);
+  assert.equal(view.leds[0], 0xaabbcc);
+  // Validation can run while the simulation owns a snapshot of the open presets.
+  validate("[key1]\nshort_dw1=[preset][99]", 0, [0, 99]);
+  sim.gesture(0, 2);
+  assert.deepEqual(sent.at(-1), [1, 0xb0, 80, 127]);
+  assert.equal(view.held, 1);
+  sim.gesture(0, 3);
+  assert.equal(view.name, "Stomps");
+  assert.deepEqual(sent.at(-1), [1, 0xb0, 32, 1]);
+  console.log("Firmware validator and simulator checked " + fixtures.length + " presets, five model starters, and gestures.");
 }
 
 main().catch((error) => {

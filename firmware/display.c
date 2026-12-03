@@ -177,7 +177,8 @@ void mc_display_view(const McView *view) {
         [MC_MENU_MIDI_CLOCK] = "MIDI Clock",
         [MC_MENU_TAP_LED] = "Tap LED",
         [MC_MENU_TRACK_START] = "Track Start",
-        [MC_MENU_WIRELESS] = "Wireless MIDI"
+        [MC_MENU_WIRELESS] = "Wireless MIDI",
+        [MC_MENU_TRACK_TAKE] = "Unsaved Take"
     };
     Frame frame;
     memset(&frame, 0, sizeof(frame));
@@ -186,7 +187,19 @@ void mc_display_view(const McView *view) {
     frame.theme = page->display_theme;
     const Palette *palette = &palettes[frame.theme];
     char data[40];
-    if (view->setting_open) {
+    if (view->setting_open && view->menu_item == MC_MENU_TRACK_TAKE) {
+        fitted_line(&frame, 30, 3, palette->accent, "Unsaved Take");
+        snprintf(data, sizeof(data), "Track %u", view->track);
+        fitted_line(&frame, 65, 2, palette->secondary, data);
+        fitted_line(&frame, 99, 4, palette->text, view->setting_choice ? "Discard" : "Save");
+        const bool blocked = !view->setting_choice && mc_clock_outputs(view->settings.clock_mode);
+        fitted_line(&frame, 153, 2, palette->warning, blocked ? "Set clock to Off or Follow" :
+                    view->setting_save_failed ? "Could not save take" : "");
+        fitted_line(&frame, 179, 2, palette->accent,
+                    footswitch_menu ? "1 / 2 to choose" : "Turn knob to choose");
+        fitted_line(&frame, 209, 2, palette->secondary,
+                    footswitch_menu ? "A apply  B back" : "Push to apply  E back");
+    } else if (view->setting_open) {
         static const char *const modes[MC_CLOCK_MODE_COUNT] = {
             [MC_CLOCK_OFF] = "Off", [MC_CLOCK_SEND_USB] = "Send USB",
             [MC_CLOCK_SEND_DIN] = "Send DIN", [MC_CLOCK_SEND_BOTH] = "Send USB + DIN",
@@ -240,7 +253,8 @@ void mc_display_view(const McView *view) {
                     footswitch_menu ? "A load  B back" : footer);
     } else if (view->menu_open) {
         fitted_line(&frame, 30, 3, palette->accent, "Menu");
-        const unsigned spacing = view->radio_available ? 18u : 21u;
+        const unsigned count = mc_view_menu_count(view);
+        const unsigned spacing = count > 6u ? 120u / (count - 1u) : 21u;
         unsigned y = 62;
         for (unsigned i = 0; i < MC_MENU_COUNT; ++i) {
             if (!mc_view_menu_has_item(view, (McMenuItem)i)) continue;
@@ -253,8 +267,9 @@ void mc_display_view(const McView *view) {
         if (view->menu_item == MC_MENU_USB_SETUP && view->setup_missing) {
             fitted_line(&frame, 187, 2, palette->warning, "Setup drive unavailable");
             fitted_line(&frame, 210, 2, palette->secondary, back);
-        } else if (view->menu_item == MC_MENU_USB_SETUP && view->track_state) {
-            fitted_line(&frame, 187, 2, palette->warning, "Stop Time Engine first");
+        } else if (view->menu_item == MC_MENU_USB_SETUP && (view->track_state || view->track_unsaved)) {
+            fitted_line(&frame, 187, 2, palette->warning,
+                        view->track_unsaved ? "Save or discard take first" : "Stop Time Engine first");
             fitted_line(&frame, 210, 2, palette->secondary, back);
         } else if (view->menu_item == MC_MENU_USB_SETUP && view->setup_sync_failed) {
             fitted_line(&frame, 187, 2, palette->warning, "Could not save setup drive");
@@ -311,7 +326,10 @@ void mc_display_view(const McView *view) {
         }
         fitted_line(&frame, 167, 2, palette->secondary, view->midi_feedback);
         const char *track_verb = view->track_state == MC_TRACK_RECORDING ? "REC" : view->track_loop ? "LOOP" : "PLAY";
-        if (view->track_state == MC_TRACK_ARMED) {
+        if (view->track_unsaved) {
+            snprintf(data, sizeof(data), "TRACK %u UNSAVED", view->track);
+            fitted_line(&frame, 183, 2, palette->warning, data);
+        } else if (view->track_state == MC_TRACK_ARMED) {
             snprintf(data, sizeof(data), "REC %u / %s", view->track, view->bpm ? "Next bar" : "Wait for clock");
             fitted_line(&frame, 183, 2, palette->accent, data);
         } else if (view->track_state == MC_TRACK_QUEUED) {

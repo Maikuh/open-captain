@@ -24,7 +24,7 @@ typedef enum { MC_NORMAL, MC_TAP, MC_SELECT, MC_SELECT1, MC_SELECT2,
 typedef enum {
     MC_CMD_MIDI, MC_CMD_PC, MC_CMD_CC, MC_CMD_TOGGLE, MC_CMD_PAGE, MC_CMD_TRACK,
     MC_CMD_HID, MC_CMD_WAIT, MC_CMD_SONG_POSITION, MC_CMD_SONG_SELECT, MC_CMD_EXP,
-    MC_CMD_PAGE_PICKER, MC_CMD_MENU
+    MC_CMD_PAGE_PICKER, MC_CMD_MENU, MC_CMD_PANIC
 } McOpcode;
 typedef enum { MC_SET, MC_INC, MC_DEC, MC_BANK_INC, MC_BANK_DEC, MC_AUTO,
                MC_AUTO_TAP, MC_RESET, MC_PLAY, MC_STOP, MC_RECORD, MC_RECORD_LOOP } McValueOp;
@@ -48,11 +48,13 @@ typedef struct {
     McList heel, toe;
 } McExpression;
 typedef struct { uint8_t channel, cc, value; } McPageLoadCc;
+typedef struct { uint8_t status, number, off, on; } McKeyFeedback;
 typedef struct {
     McList events[MC_STEPS][MC_EVENTS];
     uint32_t colors[MC_STEPS + 1][3];
     uint16_t color_set;
     uint8_t steps, light_mode;
+    McKeyFeedback feedback;
 } McKeyConfig;
 typedef struct {
     char name[32];

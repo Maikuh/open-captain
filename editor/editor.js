@@ -16,6 +16,8 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   const cycleStep = byId("cycle-step");
   const keyTimes = byId("key-times");
   const ledMode = byId("led-mode");
+  const feedbackKind = byId("feedback-kind");
+  const feedbackFields = ["channel", "number", "off", "on"].map((field) => byId("feedback-" + field));
   const ledIdle = byId("led-idle");
   const ledStep = byId("led-step");
   const ledFields = [
@@ -280,6 +282,14 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     const count = stepCount(page, section);
     keyTimes.value = count;
     ledMode.value = scalar(page, section, "ledmode", "normal").toLowerCase();
+    const feedback = page.properties.get(section + "/feedback")?.at(-1)?.tokens ?? "";
+    const [kind, ...numbers] = Array.from(feedback.matchAll(/\[([^\]]*)\]/g), ([, token]) => token.trim());
+    feedbackKind.value = /^(?:cc|pc)$/i.test(kind) ? kind.toLowerCase() : "off";
+    feedbackFields.forEach((field, index) => {
+      field.value = numbers[index] === undefined ? [1, 0, 0, 127][index] : Number(numbers[index]);
+      field.setCustomValidity("");
+    });
+    updateFeedbackFields();
     const steps = Array.from({ length: count }, (_, index) => new Option(String(index + 1), index + 1));
     cycleStep.replaceChildren(...steps);
     cycleStep.value = Math.min(step, count);
@@ -350,6 +360,24 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     setStatus("Moved to " + fileName(target) + ". Review page links to this slot.");
   });
   ledMode.addEventListener("change", () => setProperty(switchSection(), "ledmode", "[" + ledMode.value + "]"));
+  function updateFeedbackFields() {
+    const kind = feedbackKind.value;
+    byId("feedback-number-label").textContent = kind === "pc" ? "Program number" : "CC number";
+    feedbackFields.forEach((field, index) => {
+      field.disabled = kind === "off" || (index >= 2 && kind !== "cc");
+      field.closest("label").hidden = field.disabled;
+    });
+  }
+  byId("switch-feedback").addEventListener("change", () => {
+    updateFeedbackFields();
+    const enabled = feedbackFields.filter((field) => !field.disabled);
+    const [, , off, on] = feedbackFields;
+    on.setCustomValidity(!on.disabled && off.valueAsNumber === on.valueAsNumber ?
+      "Use different on and off values." : "");
+    if (enabled.some((field) => !field.reportValidity())) return;
+    const setting = [feedbackKind.value.toUpperCase(), ...enabled.map((field) => field.valueAsNumber)];
+    setProperty(switchSection(), "feedback", setting.map((value) => "[" + value + "]").join(""));
+  });
   keyTimes.addEventListener("change", () => {
     if (!keyTimes.reportValidity()) return;
     setProperty(switchSection(), "keytimes", "[" + keyTimes.value + "]");
@@ -914,6 +942,120 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
+
+  const simulatorPanel = byId("simulator");
+  const simulatorReset = byId("simulator-reset");
+  const simulatorSession = byId("simulator-session");
+  const simulatorStatus = byId("simulator-status");
+  const simulatorSwitches = byId("simulator-switches");
+  const simulatorLog = byId("simulator-midi");
+  let simulator, simulatorFrame, simulatorAt;
+
+  function advanceSimulator(at) {
+    simulatorFrame = undefined;
+    if (!simulatorPanel.open || !root.isConnected) return;
+    const elapsed = Math.floor(at - simulatorAt);
+    if (elapsed > 0) {
+      simulatorAt += elapsed;
+      simulator.advance(elapsed);
+    }
+    simulatorFrame = requestAnimationFrame(advanceSimulator);
+  }
+
+  function resumeSimulator() {
+    if (!simulator || simulatorFrame !== undefined) return;
+    simulatorAt = performance.now();
+    simulatorFrame = requestAnimationFrame(advanceSimulator);
+  }
+
+  simulatorPanel.addEventListener("toggle", () => {
+    if (simulatorPanel.open) resumeSimulator();
+    else if (simulatorFrame !== undefined) {
+      cancelAnimationFrame(simulatorFrame);
+      simulatorFrame = undefined;
+    }
+  });
+
+  simulatorReset.addEventListener("click", async () => {
+    simulatorReset.disabled = true;
+    try {
+      const validate = await captainValidator;
+      const preset = pages.get(activeSlot);
+      if (!validate || !preset || !validate(preset.text).valid) {
+        simulatorStatus.textContent = validate ? "Fix errors in the current preset before running it." :
+          "The firmware simulator could not load.";
+        return;
+      }
+      const previewModel = model;
+      const drafts = new Map([...pages].filter(([number, page]) => number === activeSlot || !page.placeholder)
+        .map(([number, page]) => [number, page.text]));
+      simulatorLog.replaceChildren();
+      simulatorSwitches.style.setProperty("--switch-columns", previewModel.rows[0].length);
+      simulatorSwitches.toggleAttribute("data-vertical", previewModel.segmented);
+      const switches = previewModel.keys.map((key) => {
+        const index = keyNames.indexOf(key);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "footswitch simulator-switch";
+        button.textContent = captainModels.label(previewModel, key);
+        const ring = document.createElement("span");
+        ring.className = "simulator-ring";
+        ring.setAttribute("aria-hidden", "true");
+        const leds = Array.from({ length: 3 }, () => document.createElement("i"));
+        ring.append(...leds);
+        button.append(ring);
+        button.addEventListener("click", () => {
+          simulator.gesture(index, Number(byId("simulator-gesture").value));
+          resumeSimulator();
+        });
+        return { index, button, leds };
+      });
+      simulatorSwitches.replaceChildren(...switches.map(({ button }) => button));
+      const display = byId("simulator-display");
+      display.toggleAttribute("data-segmented", previewModel.segmented);
+      const appendMidi = (port, bytes) => {
+        const event = document.createElement("li");
+        event.textContent = (port === 0 ? "USB" : "DIN") + " · " + describeMidi(bytes) + " · " + hexBytes(bytes);
+        simulatorLog.append(event);
+        if (simulatorLog.children.length > 40) simulatorLog.firstElementChild.remove();
+      };
+      const render = ({ slot, name, program, action, midi, leds, held, bpm, menu, pageError, group, offset, theme }) => {
+        display.dataset.theme = theme ? "amber" : "classic";
+        let label = action;
+        if (pageError) label = "Page unavailable";
+        else if (menu) label = "Menu";
+        else if (previewModel.segmented) {
+          if (bpm) label = String(bpm);
+          else if (program === null) label = "P" + String(slot).padStart(2, "0");
+          else label = String(program).padStart(3, "0");
+        } else if (program !== null) {
+          label = group ? Math.floor(program / group) + offset + String.fromCharCode(65 + program % group) :
+            String(program + offset).padStart(3, "0");
+        }
+        byId("simulator-page").textContent = previewModel.segmented ? "" : name;
+        byId("simulator-action").textContent = label;
+        byId("simulator-caption").textContent = previewModel.segmented ? "" :
+          [program === null ? "" : action, midi, bpm ? bpm + " BPM" : ""].filter(Boolean).join(" · ");
+        for (const { index, button, leds: dots } of switches) {
+          const colors = dots.map((dot, i) => {
+            const color = "#" + leds[index * 3 + i].toString(16).padStart(6, "0");
+            dot.style.backgroundColor = color;
+            return color;
+          });
+          button.setAttribute("aria-pressed", String(Boolean(held & (1 << index))));
+          button.title = colors.every((color) => color === "#000000") ? "Ring off" : colors.join(" ");
+        }
+      };
+      const mask = switches.reduce((value, { index }) => value | (1 << index), 0);
+      simulator = validate.simulate(activeSlot, drafts, mask, previewModel.segmented ? 2 : previewModel.id === "10s" ? 0 : 1,
+        appendMidi, render);
+      simulatorSession.hidden = false;
+      simulatorStatus.textContent = "Running " + previewModel.name + " from page " + activeSlot + ".";
+      resumeSimulator();
+    } finally {
+      simulatorReset.disabled = false;
+    }
+  });
 
   function markSaved(number) {
     const page = pages.get(number);

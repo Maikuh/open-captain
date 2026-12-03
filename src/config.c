@@ -305,6 +305,10 @@ static bool parse_command(McPage *page, Tokens *tokens, const char *type, McComm
         command->opcode = MC_CMD_MENU;
         return true;
     }
+    if (same(type, "panic")) {
+        command->opcode = MC_CMD_PANIC;
+        return true;
+    }
     const char *arg = next_token(tokens);
     if (!arg) return false;
     if (same(type, "preset") || same(type, "timeengine")) {
@@ -499,6 +503,23 @@ static Field global_settings(McPage *page, const char *key, char *value) {
     return UNKNOWN;
 }
 
+static bool key_feedback(McKeyFeedback *target, const char *type, Tokens *tokens) {
+    McKeyFeedback feedback = {0};
+    if (!same(type, "off")) {
+        const bool cc = same(type, "cc");
+        unsigned channel, number_value, off = 0, on = 0;
+        if ((!cc && !same(type, "pc")) ||
+            !number(next_token(tokens), 16, &channel) || !channel ||
+            !number(next_token(tokens), 127, &number_value)) return false;
+        if (cc && (!number(next_token(tokens), 127, &off) ||
+                   !number(next_token(tokens), 127, &on) || off == on)) return false;
+        feedback = (McKeyFeedback){(cc ? 0xb0u : 0xc0u) | (channel - 1u), number_value, off, on};
+    }
+    if (next_token(tokens) || tokens->bad) return false;
+    *target = feedback;
+    return true;
+}
+
 static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char *value) {
     static const char *const prefixes[] = {"short_dw", "long", "short_up", "long_up"};
     static const char *const modes[] = {
@@ -522,6 +543,7 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
     }
     const char *first = next_token(&tokens);
     if (!first) return tokens.bad ? INVALID : UNKNOWN;
+    if (same(name, "feedback")) return key_feedback(&key->feedback, first, &tokens) ? VALID : INVALID;
     if (same(name, "keytimes")) {
         if (!number(first, MC_STEPS, &n) || !n) return INVALID;
         key->steps = (uint8_t)n;

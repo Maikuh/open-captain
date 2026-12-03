@@ -1,4 +1,5 @@
 #include "captain/config.h"
+#include "captain/controller.h"
 
 #include <string.h>
 
@@ -73,4 +74,87 @@ bool validate_page(size_t length) {
     McParseReport report;
     mc_page_defaults(&page);
     return mc_page_parse_diagnostics(&page, read_byte, &reader, &report, diagnostic);
+}
+
+static McController simulator;
+static uint16_t simulated_keys;
+
+__attribute__((import_module("editor"), import_name("simulation_page")))
+size_t editor_simulation_page(unsigned slot);
+__attribute__((import_module("editor"), import_name("simulation_has_page")))
+bool editor_simulation_has_page(unsigned slot);
+__attribute__((import_module("editor"), import_name("simulation_midi")))
+void editor_simulation_midi(McPort port, const uint8_t *bytes, unsigned length);
+__attribute__((import_module("editor"), import_name("simulation_view")))
+void editor_simulation_view(unsigned slot, const char *name, bool program_mode, unsigned program,
+                            const char *action, const char *midi, const uint32_t *leds, unsigned held,
+                            unsigned bpm, bool menu, bool page_error, unsigned group, unsigned offset,
+                            McDisplayTheme theme);
+
+static bool simulation_load(void *context, unsigned slot, McPage *target) {
+    (void)context;
+    const size_t length = editor_simulation_page(slot);
+    if (length > sizeof(input)) return false;
+    Input reader = {0, length};
+    McParseReport report;
+    mc_page_defaults(target);
+    return mc_page_parse(target, read_byte, &reader, &report);
+}
+
+static bool simulation_exists(void *context, unsigned slot) {
+    (void)context;
+    return editor_simulation_has_page(slot);
+}
+
+static void simulation_midi(void *context, McPort port, const uint8_t *bytes, unsigned length) {
+    (void)context;
+    editor_simulation_midi(port, bytes, length);
+}
+
+static void simulation_view(void *context, const McView *view) {
+    (void)context;
+    const bool program = view->page->display_mode == MC_DISPLAY_PROGRAM ||
+        (view->page->display_mode == MC_DISPLAY_AUTO && view->has_program);
+    editor_simulation_view(view->page_index, view->page->name, program, view->program, view->action,
+                           view->midi_feedback, &view->leds[0][0], view->held_keys, view->bpm,
+                           view->menu_open || view->picker_open, view->page_error, view->page->display_group,
+                           view->page->bank_offset, view->page->display_theme);
+}
+
+__attribute__((export_name("simulate_start")))
+void simulate_start(unsigned slot, uint16_t active, McMenuControls controls) {
+    simulated_keys = 0;
+    const McPlatform platform = {.active_keys = active, .menu_controls = controls,
+        .no_expression = controls != MC_MENU_ENCODER, .has_page = simulation_exists,
+        .load_page = simulation_load, .show = simulation_view, .midi = simulation_midi};
+    mc_controller_init(&simulator, platform, slot, simulated_keys, 0);
+    mc_controller_notify_page(&simulator, MC_USB);
+    mc_controller_notify_page(&simulator, MC_DIN);
+    mc_controller_poll(&simulator, 0, 0);
+}
+
+__attribute__((export_name("simulate_advance")))
+void simulate_advance(uint32_t elapsed) {
+    mc_controller_poll(&simulator, simulated_keys, simulator.now + elapsed);
+}
+
+static void simulation_switch(unsigned key, bool pressed) {
+    if (pressed) simulated_keys |= (uint16_t)(1u << key);
+    else simulated_keys &= (uint16_t)~(1u << key);
+    simulate_advance(0);
+    simulate_advance(15);
+}
+
+__attribute__((export_name("simulate_gesture")))
+void simulate_gesture(unsigned key, unsigned gesture) {
+    if (key >= MC_KEYS || !(simulator.platform.active_keys & (1u << key))) return;
+    if (gesture == 0 || gesture == 1 || gesture == 2) simulation_switch(key, true);
+    if (gesture == 2) {
+        /* Let queued delays finish at their deadlines within the hold. */
+        const uint32_t end = simulator.keys[key].down_since + simulator.view.page->long_ms;
+        while (simulator.delay_pending && simulator.resume_at > simulator.now &&
+               simulator.resume_at < end) simulate_advance(simulator.resume_at - simulator.now);
+        if (end > simulator.now) simulate_advance(end - simulator.now);
+    }
+    if (gesture == 0 || gesture == 3) simulation_switch(key, false);
 }

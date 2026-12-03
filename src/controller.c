@@ -88,15 +88,25 @@ static void requeue_loop(McController *mc) {
     mc->dirty = true;
 }
 
-static void save_recording(McController *mc, uint32_t duration) {
+static bool write_take(McController *mc) {
+    if (mc_clock_outputs(mc->clock.mode) || !mc->platform.save_track ||
+        !mc->platform.save_track(mc->platform.context, mc->view.track, mc->track_rows,
+                                 mc->track_size, mc->take_duration)) return false;
+    mc->view.track_unsaved = false;
+    mc->dirty = true;
+    return true;
+}
+
+static void finish_recording(McController *mc, uint32_t duration) {
     const bool fixed = mc->view.track_fixed;
     stop_track(mc);
-    const char *result = NULL;
-    if (fixed && !mc->track_size) result = "Empty take";
-    else if (!mc->platform.save_track ||
-             !mc->platform.save_track(mc->platform.context, mc->view.track, mc->track_rows, mc->track_size, duration)) {
-        result = "Track save failed";
-    } else if (fixed) result = "Track saved";
+    const char *result = "Empty take";
+    if (!fixed || mc->track_size) {
+        mc->take_duration = duration;
+        mc->view.track_unsaved = true;
+        if (mc_clock_outputs(mc->clock.mode)) result = "Take unsaved";
+        else result = write_take(mc) ? (fixed ? "Track saved" : NULL) : "Track save failed";
+    }
     if (result) snprintf(mc->view.action, sizeof(mc->view.action), "%s", result);
 }
 
@@ -110,7 +120,7 @@ static void capture_clock_pulse(McController *mc) {
         mc->view.track_state = MC_TRACK_RECORDING;
         mc->dirty = true;
     } else if (mc->view.track_state == MC_TRACK_RECORDING && mc->clock.ticks - mc->loop_started >= mc->loop_ticks) {
-        save_recording(mc, mc->loop_record_duration);
+        finish_recording(mc, mc->loop_record_duration);
     }
 }
 
@@ -178,6 +188,11 @@ void mc_controller_notify_page(const McController *mc, McPort port) {
 
 static void queue(McController *mc, unsigned command) {
     if (!command) return;
+    if (mc->view.page->commands[command].opcode == MC_CMD_PANIC) {
+        mc->read_job = mc->write_job;
+        mc->delay_pending = false;
+        mc->pending_page = MC_NO_PAGE;
+    }
     const uint8_t next = (uint8_t)((mc->write_job + 1u) % MC_QUEUE);
     if (next == mc->read_job) {
         ++mc->dropped_jobs;
@@ -224,6 +239,22 @@ static void reset_expression(McController *mc, unsigned index) {
     set_expression_cue(mc, index, pickup_side(mc, index, mc->expression_position[index]));
 }
 
+static void select_scene(McController *mc, unsigned index) {
+    const McPage *page = mc->view.page;
+    const unsigned mode = page->keys[index].light_mode;
+    if (mode < MC_SELECT) return;
+    mc->selected[mode - MC_SELECT] = (int8_t)index;
+    for (unsigned i = 0; i < MC_KEYS; ++i) {
+        if (i != index && page->keys[i].light_mode == mode) {
+            McKeyState *other = &mc->keys[i];
+            if (other->stable && other->eligible) other->feedback_step = 1;
+            else other->step = 0;
+            other->displayed_step = 0;
+            other->triggered = other->rgb_override = false;
+        }
+    }
+}
+
 static void action(McController *mc, unsigned index, McEvent event) {
     if (!(mc->platform.active_keys & (1u << index))) return;
     const McPage *page = mc->view.page;
@@ -234,15 +265,7 @@ static void action(McController *mc, unsigned index, McEvent event) {
         state->triggered = true;
         state->displayed_step = (uint8_t)(state->step + 1u);
         state->rgb_override = false;
-        if (config->light_mode >= MC_SELECT) {
-            mc->selected[config->light_mode - MC_SELECT] = (int8_t)index;
-            for (unsigned i = 0; i < MC_KEYS; ++i) {
-                if (i != index && page->keys[i].light_mode == config->light_mode) {
-                    mc->keys[i].step = mc->keys[i].displayed_step = 0;
-                    mc->keys[i].triggered = false;
-                }
-            }
-        }
+        select_scene(mc, index);
     }
     const McList *press = &config->events[state->step][MC_DOWN];
     const McList *release = &config->events[state->step][MC_UP];
@@ -321,7 +344,7 @@ static bool choose_page(McController *mc, unsigned page) {
     for (unsigned i = 0; i < 16; ++i) mc->program[i] = candidate->pc_open;
     for (unsigned i = 0; i < MC_KEYS; ++i) {
         McKeyState *key = &mc->keys[i];
-        key->step = key->displayed_step = 0;
+        key->step = key->displayed_step = key->feedback_step = 0;
         key->tap_at = 0;
         key->eligible = key->held = key->menu_press = key->triggered = key->rgb_override = false;
     }
@@ -355,8 +378,10 @@ static void picker_preview(McController *mc, unsigned slot) {
 
 static void disarm_keys(McController *mc) {
     for (unsigned i = 0; i < MC_KEYS; ++i) {
-        mc->keys[i].eligible = false;
-        mc->keys[i].menu_press = false;
+        McKeyState *state = &mc->keys[i];
+        if (state->feedback_step) state->step = state->feedback_step - 1u;
+        state->feedback_step = 0;
+        state->eligible = state->menu_press = false;
     }
 }
 
@@ -418,10 +443,14 @@ static void prepare_loop(McController *mc, unsigned bars) {
 }
 
 static void track_action(McController *mc, McValueOp op, unsigned value) {
+    if (mc->view.track_unsaved) return;
     if (mc->view.track_state == MC_TRACK_RECORDING && op != MC_RECORD) {
         if (op == MC_RECORD_LOOP && mc->view.track_fixed) return;
         if (mc->view.track_fixed) stop_track(mc);
-        else save_recording(mc, mc->now - mc->track_started);
+        else {
+            finish_recording(mc, mc->now - mc->track_started);
+            if (mc->view.track_unsaved) return;
+        }
     }
     switch (op) {
         case MC_INC:
@@ -605,6 +634,21 @@ static bool command_run(McController *mc, const McCommand *command) {
         case MC_CMD_PAGE: request_page(mc, command->op, command->value); break;
         case MC_CMD_PAGE_PICKER: picker_open(mc); break;
         case MC_CMD_MENU: open_menu(mc); break;
+        case MC_CMD_PANIC:
+            mc->view.track_loop = false;
+            memset(mc->loop_notes, 0, sizeof(mc->loop_notes));
+            mc->loop_sustain = 0;
+            stop_track(mc);
+            disarm_keys(mc);
+            mc->read_job = mc->write_job;
+            mc->pending_page = MC_NO_PAGE;
+            for (unsigned channel = 1; channel <= 16; ++channel) {
+                cc_out(mc, channel, 64, 0);
+                cc_out(mc, channel, 123, 0);
+            }
+            mc->view.midi_feedback[0] = 0;
+            snprintf(mc->view.action, sizeof(mc->view.action), "MIDI panic");
+            return false;
         case MC_CMD_TRACK: track_action(mc, command->op, command->value); break;
         case MC_CMD_HID:
             if (mc->platform.hid &&
@@ -716,6 +760,8 @@ static void scan(McController *mc, uint16_t keys) {
                 menu_tap_hold(mc, mc->now - state->down_since);
             } else if (state->eligible) {
                 action(mc, i, state->held ? MC_LONG_UP : MC_UP);
+                if (state->feedback_step) state->step = state->feedback_step - 1u;
+                state->feedback_step = 0;
                 state->eligible = false;
             }
         }
@@ -1010,6 +1056,38 @@ static bool receive_host_text(McController *mc, McPort port, unsigned cc, unsign
     return false;
 }
 
+static bool receive_key_feedback(McController *mc, const uint8_t *bytes, unsigned length) {
+    const unsigned kind = bytes[0] & 0xf0u;
+    if (!((kind == 0xb0u && length == 3) || (kind == 0xc0u && length == 2))) return false;
+    bool matched_cc = false;
+    for (unsigned i = 0; i < MC_KEYS; ++i) {
+        if (!(mc->platform.active_keys & (1u << i))) continue;
+        const McKeyConfig *key = &mc->view.page->keys[i];
+        const McKeyFeedback feedback = key->feedback;
+        if (feedback.status != bytes[0]) continue;
+        bool on = bytes[1] == feedback.number;
+        if (kind == 0xb0u) {
+            if (!on || (bytes[2] != feedback.on && bytes[2] != feedback.off)) continue;
+            matched_cc = true;
+            on = bytes[2] == feedback.on;
+        }
+        McKeyState *state = &mc->keys[i];
+        if (key->steps == 2) {
+            if (state->stable && state->eligible) state->feedback_step = on ? 2 : 1;
+            else state->step = on ? 1 : 0;
+        }
+        state->triggered = on;
+        state->displayed_step = on ? 1 : 0;
+        state->rgb_override = false;
+        if (on) select_scene(mc, i);
+        else if (key->light_mode >= MC_SELECT &&
+                 mc->selected[key->light_mode - MC_SELECT] == (int)i)
+            mc->selected[key->light_mode - MC_SELECT] = -1;
+        mc->dirty = true;
+    }
+    return matched_cc;
+}
+
 static void received(void *context, const uint8_t *bytes, unsigned length) {
     const Receive *rx = context;
     McController *mc = rx->mc;
@@ -1026,7 +1104,8 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
     if (length == 3 && page->display_text_ch && mc->view.menu_controls != MC_MENU_TAP_HOLD &&
         bytes[0] == (0xb0u | (page->display_text_ch - 1u)) &&
         receive_host_text(mc, rx->port, bytes[1], bytes[2])) return;
-    if (page->external &&
+    const bool feedback_cc = receive_key_feedback(mc, bytes, length);
+    if (page->external && !feedback_cc &&
         ((length == 3 && bytes[0] == (0xb0u | (page->external_ch - 1u)) &&
           remote_cc(mc, bytes[1], bytes[2])) || remote_rgb(mc, bytes, length))) return;
     if (length == 3 && (bytes[0] & 0xf0u) == 0xb0) {
@@ -1118,13 +1197,13 @@ void mc_controller_expression(McController *mc, unsigned index, unsigned value) 
 }
 
 unsigned mc_view_menu_count(const McView *view) {
-    const unsigned count = view->radio_available ? MC_MENU_COUNT : MC_MENU_WIRELESS;
-    return count - view->no_expression;
+    return MC_MENU_COUNT - !view->radio_available - view->no_expression - !view->track_unsaved;
 }
 
 bool mc_view_menu_has_item(const McView *view, McMenuItem item) {
     if (item == MC_MENU_EXP_CALIBRATION) return !view->no_expression;
     if (item == MC_MENU_WIRELESS) return view->radio_available;
+    if (item == MC_MENU_TRACK_TAKE) return view->track_unsaved;
     return item < MC_MENU_COUNT;
 }
 
@@ -1188,7 +1267,23 @@ static void edit_setting(McController *mc, McSetting setting, int delta, bool cl
 
 static bool menu_control(McController *mc, int delta, bool click) {
     if (mc->view.setting_open) {
-        edit_setting(mc, mc_menu_setting(mc->view.menu_item), delta, click);
+        if (mc->view.menu_item == MC_MENU_TRACK_TAKE) {
+            if (delta) {
+                mc->view.setting_choice ^= 1u;
+                mc->view.setting_save_failed = false;
+                mc->dirty = true;
+            }
+            if (click) {
+                const bool discard = mc->view.setting_choice != 0;
+                if (discard || write_take(mc)) {
+                    mc->view.track_unsaved = false;
+                    mc->view.setting_open = mc->view.menu_open = false;
+                    snprintf(mc->view.action, sizeof(mc->view.action), "%s",
+                             discard ? "Take discarded" : "Track saved");
+                } else mc->view.setting_save_failed = true;
+                mc->dirty = true;
+            }
+        } else edit_setting(mc, mc_menu_setting(mc->view.menu_item), delta, click);
         return true;
     }
     if (mc->view.picker_open) {
@@ -1224,8 +1319,13 @@ static bool menu_control(McController *mc, int delta, bool click) {
             mc->view.calibration_open = true;
             mc->dirty = true;
         } else if (mc->view.menu_item == MC_MENU_USB_SETUP &&
-                   !mc->view.setup_missing && mc->view.track_state == MC_TRACK_IDLE) {
+                   !mc->view.setup_missing && mc->view.track_state == MC_TRACK_IDLE &&
+                   !mc->view.track_unsaved) {
             mc->view.setup_requested = true;
+        } else if (mc->view.menu_item == MC_MENU_TRACK_TAKE) {
+            mc->view.setting_open = mc->dirty = true;
+            mc->view.setting_choice = 0;
+            mc->view.setting_save_failed = false;
         } else if (setting != MC_SETTING_COUNT) {
             mc->view.setting_open = true;
             mc->view.setting_choice = mc_setting_value(mc->view.settings, setting);

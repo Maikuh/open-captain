@@ -24,7 +24,8 @@ def main():
                 "-std=c11", "-Wall", "-Wextra", "-Wpedantic", "-Oz",
                 "-nostartfiles", "-Wl,--no-entry", "-Wl,--strip-all",
                 "-I", root / "include",
-                root / "src/config.c", editor / "validator.c", "-o", binary,
+                *(root / "src" / name for name in ("config.c", "controller.c", "clock.c", "midi.c", "kemper.c")),
+                editor / "validator.c", "-o", binary,
             ],
             check=True,
         )

@@ -145,6 +145,7 @@
             <input type="number" data-setting="ledbright" data-default="45" min="0" max="100" step="1" required>
           </label>
         </div>
+        <label><input type="checkbox" data-setting="ledselectlowlight" data-default="on"> Dim unselected scenes</label>
         <div class="checks" data-model-control="10s">
           <label><input type="checkbox" data-setting="display_expression" data-default="on"> Expression meter</label>
           <label><input type="checkbox" data-setting="display_battery" data-default="off"> Battery icon</label>
@@ -226,9 +227,10 @@
         <div class="form-grid switch-settings">
           <label><span id="led-mode-label">LED mode</span>
             <select id="led-mode" aria-labelledby="led-mode-label">
-              <option value="normal">Normal</option><option value="tap">Tap tempo</option><option value="select">Select</option>
-              <option value="select1">Select 1</option><option value="select2">Select 2</option><option value="select3">Select 3</option>
-              <option value="select4">Select 4</option><option value="select5">Select 5</option>
+              <option value="normal">Independent</option><option value="tap">Tap tempo</option>
+              <option value="select">Scene group 1</option><option value="select1">Scene group 2</option>
+              <option value="select2">Scene group 3</option><option value="select3">Scene group 4</option>
+              <option value="select4">Scene group 5</option><option value="select5">Scene group 6</option>
             </select>
           </label>
           <label>Cycle length
@@ -258,9 +260,26 @@
           <button type="button" data-command="[preset][value_inc]">+ Next page</button>
           <button type="button" data-command="[preset][value_dec]">+ Previous page</button>
           <button type="button" data-command="[page_picker]">+ Page picker</button>
+          <button type="button" data-command="[panic]">+ MIDI panic</button>
         </div>
         <button id="learn-midi" type="button">Learn MIDI</button>
         <p id="command-help" class="hint">Commands run left to right. The SysEx example sends an Identity Request.</p>
+        <details>
+          <summary>Incoming MIDI feedback</summary>
+          <fieldset id="switch-feedback" class="form-grid">
+            <legend>Feedback for the selected switch</legend>
+            <label>Message
+              <select id="feedback-kind"><option value="off">Off</option><option value="cc">Control Change</option><option value="pc">Program Change</option></select>
+            </label>
+            <label>Channel <input id="feedback-channel" type="number" min="1" max="16" value="1" required></label>
+            <label><span id="feedback-number-label">CC or program number</span>
+              <input id="feedback-number" type="number" min="0" max="127" value="0" required>
+            </label>
+            <label>Off value <input id="feedback-off" type="number" min="0" max="127" value="0" required></label>
+            <label>On value <input id="feedback-on" type="number" min="0" max="127" value="127" required></label>
+          </fieldset>
+          <p class="hint">Feedback uses the idle and first cycle colors. A matching message updates the switch without running its commands.</p>
+        </details>
         <details class="led-settings">
           <summary>LED colors</summary>
           <p class="hint">A preset sets the whole ring. Custom hex accepts one RGB value or three for individual LEDs.</p>
@@ -289,6 +308,31 @@
       <summary>Configuration text</summary>
       <p class="hint">Edit advanced settings or paste an existing page here.</p>
       <textarea id="source" rows="12" aria-label="Configuration text" spellcheck="false"></textarea>
+    </details>
+    <details class="validation" id="simulator">
+      <summary>Preset simulator</summary>
+      <p class="hint">Run the open drafts with the firmware’s switch logic. MIDI stays in this preview.</p>
+      <div class="file-actions">
+        <label>Gesture
+          <select id="simulator-gesture">
+            <option value="0">Tap (press and release)</option>
+            <option value="1">Press</option>
+            <option value="2">Hold</option>
+            <option value="3">Release</option>
+          </select>
+        </label>
+        <button type="button" id="simulator-reset">Run current drafts</button>
+      </div>
+      <p id="simulator-status" role="status"></p>
+      <div id="simulator-session" hidden>
+        <div class="lcd" id="simulator-display" aria-label="Simulated display">
+          <span id="simulator-page"></span>
+          <strong id="simulator-action"></strong>
+          <span id="simulator-caption"></span>
+        </div>
+        <div class="switches simulator-switches" id="simulator-switches" role="group" aria-label="Virtual footswitches"></div>
+        <ul class="diagnostics" id="simulator-midi" aria-label="Simulated MIDI output"></ul>
+      </div>
     </details>
     <section class="validation" aria-labelledby="validation-title">
       <div class="section-heading">

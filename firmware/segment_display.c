@@ -94,7 +94,7 @@ void mc_display_view(const McView *view) {
     static const char menu[][4] = {
         [MC_MENU_PAGE_PICKER] = "PAG", [MC_MENU_EXP_CALIBRATION] = "CAL", [MC_MENU_USB_SETUP] = "USb",
         [MC_MENU_MIDI_CLOCK] = "CLo", [MC_MENU_TAP_LED] = "LEd", [MC_MENU_TRACK_START] = "trC",
-        [MC_MENU_WIRELESS] = "rF ",
+        [MC_MENU_WIRELESS] = "rF ", [MC_MENU_TRACK_TAKE] = "UnS",
     };
     static const char clock[][4] = {
         [MC_CLOCK_OFF] = "OFF", [MC_CLOCK_SEND_USB] = "SUb", [MC_CLOCK_SEND_DIN] = "Sdn",
@@ -111,7 +111,11 @@ void mc_display_view(const McView *view) {
         [MC_SETTING_WIRELESS] = wireless
     };
 
-    if (view->setting_open) {
+    if (view->setting_open && view->menu_item == MC_MENU_TRACK_TAKE) {
+        if (view->setting_choice) show("dEL", false);
+        else if (mc_clock_outputs(view->settings.clock_mode)) show("CLo", false);
+        else show(view->setting_save_failed ? "Err" : "SAv", false);
+    } else if (view->setting_open) {
         const McSetting setting = mc_menu_setting(view->menu_item);
         show(view->setting_save_failed ? "Err" : options[setting][view->setting_choice], false);
     } else if (view->picker_open) {
@@ -120,13 +124,15 @@ void mc_display_view(const McView *view) {
     } else if (view->menu_open) {
         const bool usb_setup = view->menu_item == MC_MENU_USB_SETUP;
         if (usb_setup && (view->setup_missing || view->setup_sync_failed)) show("Err", false);
-        else if (usb_setup && view->track_state != MC_TRACK_IDLE) show("bSY", false);
+        else if (usb_setup && (view->track_state != MC_TRACK_IDLE || view->track_unsaved)) show("bSY", false);
         else show(menu[view->menu_item], false);
     } else if (view->tuner_active) {
         const char note[] = {view->tuner[0], ' ', ' '};
         show(note, view->tuner[1] == '#');
     } else if (view->page_error || view->setup_missing) {
         show("Err", false);
+    } else if (view->track_unsaved) {
+        show("UnS", false);
     } else if (view->track_state == MC_TRACK_ARMED ||
                (view->track_fixed && view->track_state == MC_TRACK_RECORDING)) {
         show(view->track_state == MC_TRACK_ARMED ? "ArM" : "rEC", false);
