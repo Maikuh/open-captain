@@ -35,6 +35,8 @@ static void show_midi(McController *mc, const uint8_t *bytes, unsigned length) {
 
 static void out(McController *mc, const uint8_t *bytes, unsigned length) {
     if (!mc->platform.midi) return;
+    if (length == 3 && (bytes[0] & 0xf0u) == 0xb0)
+        mc->known_cc[bytes[0] & 0x0fu][bytes[1]] = bytes[2];
     mc->platform.midi(mc->platform.context, MC_USB, bytes, length);
     mc->platform.midi(mc->platform.context, mc_view_midi_port(&mc->view), bytes, length);
     if (mc->command_midi) show_midi(mc, bytes, length);
@@ -149,6 +151,43 @@ static void queue(McController *mc, unsigned command) {
     mc->write_job = next;
 }
 
+static int expression_cc(const McExpression *exp, unsigned position) {
+    const int span = (int)exp->max - exp->min;
+    if (exp->curve == MC_EXP_SLOW) return exp->min + span * (int)(position * position) / (127 * 127);
+    if (exp->curve == MC_EXP_FAST) {
+        const unsigned remaining = 127u - position;
+        return exp->min + span * (int)(127u * 127u - remaining * remaining) / (127 * 127);
+    }
+    return exp->min + span * (int)position / 127;
+}
+
+static int pickup_side(const McController *mc, unsigned index, unsigned position) {
+    const McExpression *exp = &mc->expressions[index];
+    if (!exp->pickup || !exp->channel || exp->min == exp->max || position > 127) return 0;
+    const int known = mc->known_cc[exp->channel - 1][exp->cc];
+    if (known > 127) return 0;
+    const bool reverse = exp->min > exp->max;
+    const int target = reverse ? clamp(known, exp->max, exp->min) : clamp(known, exp->min, exp->max);
+    const int value = expression_cc(exp, position);
+    const int difference = reverse ? target - value : value - target;
+    return difference < -1 ? -1 : difference > 1 ? 1 : 0;
+}
+
+static void set_expression_cue(McController *mc, unsigned index, int side) {
+    const McExpressionZone cue = side < 0 ? MC_EXP_TOE : side > 0 ? MC_EXP_HEEL : MC_EXP_MIDDLE;
+    mc->exp_cue[index] = cue;
+    if (mc->view.expression_input == index + 1u && mc->view.expression_cue != cue) {
+        mc->view.expression_cue = cue;
+        mc->dirty = true;
+    }
+}
+
+static void reset_expression(McController *mc, unsigned index) {
+    mc->last_exp[index] = UINT8_MAX;
+    mc->exp_acquired[index] = false;
+    set_expression_cue(mc, index, pickup_side(mc, index, mc->expression_position[index]));
+}
+
 static void action(McController *mc, unsigned index, McEvent event) {
     if (!(mc->platform.active_keys & (1u << index))) return;
     const McPage *page = mc->view.page;
@@ -237,7 +276,7 @@ static bool choose_page(McController *mc, unsigned page) {
     mc_kemper_init(&mc->kemper, mc->now);
     mc->expressions[0] = candidate->expression[0];
     mc->expressions[1] = candidate->expression[1];
-    memset(mc->last_exp, 255, sizeof(mc->last_exp));
+    for (unsigned i = 0; i < 2; ++i) reset_expression(mc, i);
     memset(mc->toggle, 0, sizeof(mc->toggle));
     memset(mc->cc, 0, sizeof(mc->cc));
     memset(mc->selected, -1, sizeof(mc->selected));
@@ -527,10 +566,15 @@ static bool command_run(McController *mc, const McCommand *command) {
             break;
         case MC_CMD_SONG_POSITION:
         case MC_CMD_SONG_SELECT: system_common(mc, command); break;
-        case MC_CMD_EXP:
-            mc->expressions[command->number] = (McExpression){data[0], data[1], data[2], data[3]};
-            mc->last_exp[command->number] = 255;
+        case MC_CMD_EXP: {
+            McExpression *exp = &mc->expressions[command->number];
+            exp->channel = data[0];
+            exp->cc = data[1];
+            exp->min = data[2];
+            exp->max = data[3];
+            reset_expression(mc, command->number);
             break;
+        }
     }
     return true;
 }
@@ -746,6 +790,7 @@ void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
     mc->now = now;
     mc->encoder_value = 64;
     memset(mc->expression_position, 255, sizeof(mc->expression_position));
+    memset(mc->known_cc, 255, sizeof(mc->known_cc));
     memset(mc->selected, -1, sizeof(mc->selected));
     const bool requested_page_loaded = choose_page(mc, page);
     if (!requested_page_loaded && page != 0) choose_page(mc, 0);
@@ -902,6 +947,17 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
     if (page->external &&
         ((length == 3 && bytes[0] == (0xb0u | (page->external_ch - 1u)) &&
           remote_cc(mc, bytes[1], bytes[2])) || remote_rgb(mc, bytes, length))) return;
+    if (length == 3 && (bytes[0] & 0xf0u) == 0xb0) {
+        const unsigned channel = bytes[0] & 0x0fu;
+        uint8_t *known = &mc->known_cc[channel][bytes[1]];
+        if (*known != bytes[2]) {
+            *known = bytes[2];
+            for (unsigned i = 0; i < 2; ++i) {
+                const McExpression *exp = &mc->expressions[i];
+                if (exp->pickup && exp->channel == channel + 1u && exp->cc == bytes[1]) reset_expression(mc, i);
+            }
+        }
+    }
     if (mc->view.page->kemper_player && mc_kemper_receive(&mc->kemper, bytes, length, mc->now)) {
         show_kemper(mc);
         return;
@@ -928,26 +984,48 @@ void mc_controller_midi_reset(McController *mc, McPort port) {
 
 void mc_controller_expression_lost(McController *mc, unsigned index) {
     if (index >= 2) return;
-    mc->expression_position[index] = mc->last_exp[index] = UINT8_MAX;
+    mc->expression_position[index] = UINT8_MAX;
+    reset_expression(mc, index);
     if (mc->view.expression_input != index + 1u) return;
     const unsigned other = index ^ 1u;
     const unsigned position = mc->expression_position[other];
     mc->view.expression_input = position <= 127u ? (uint8_t)(other + 1u) : 0;
     mc->view.expression_value = position <= 127u ? (uint8_t)((position * 100u + 63u) / 127u) : 0;
+    mc->view.expression_cue = position <= 127u ? mc->exp_cue[other] : MC_EXP_MIDDLE;
     if (mc->view.page->display_expression) mc->dirty = true;
 }
 
 void mc_controller_expression(McController *mc, unsigned index, unsigned value) {
     if (index >= 2 || value > 127 || mc->view.calibration_open) return;
-    if (mc->expression_position[index] != value) {
+    const unsigned previous = mc->expression_position[index];
+    if (previous != value) {
         mc->expression_position[index] = (uint8_t)value;
         mc->view.expression_input = (uint8_t)(index + 1u);
         mc->view.expression_value = (uint8_t)((value * 100u + 63u) / 127u);
+        mc->view.expression_cue = mc->exp_cue[index];
         if (mc->view.page->display_expression) mc->dirty = true;
     }
     const McExpression *expression = &mc->expressions[index];
+    const McExpressionZone old_zone = previous > 127 ? MC_EXP_MIDDLE : mc->exp_zone[index];
+    const McExpressionZone zone = value <= (old_zone == MC_EXP_HEEL ? 5u : 2u) ? MC_EXP_HEEL :
+                                  value >= (old_zone == MC_EXP_TOE ? 122u : 125u) ? MC_EXP_TOE : MC_EXP_MIDDLE;
+    mc->exp_zone[index] = zone;
+    if (previous <= 127 && zone != old_zone) {
+        if (zone == MC_EXP_HEEL) queue(mc, expression->heel.first);
+        else if (zone == MC_EXP_TOE) queue(mc, expression->toe.first);
+    }
     if (!expression->channel) return;
-    const int scaled_value = expression->min + ((int)expression->max - expression->min) * (int)value / 127;
+    if (expression->pickup && !mc->exp_acquired[index]) {
+        const int side = pickup_side(mc, index, value);
+        const int before = pickup_side(mc, index, previous);
+        if (side && (previous > 127 || before == side)) {
+            set_expression_cue(mc, index, side);
+            return;
+        }
+        mc->exp_acquired[index] = true;
+        set_expression_cue(mc, index, 0);
+    }
+    const int scaled_value = expression_cc(expression, value);
     if (mc->last_exp[index] != (uint8_t)scaled_value) {
         mc->last_exp[index] = (uint8_t)scaled_value;
         cc_out(mc, expression->channel, expression->cc, (unsigned)scaled_value);

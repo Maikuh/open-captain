@@ -93,8 +93,8 @@ void mc_page_defaults(McPage *page) {
     page->wireless_id = 8;
     page->wireless_db = 6;
     page->dim_selection = true;
-    page->expression[0] = (McExpression){1, 1, 0, 127};
-    page->expression[1] = (McExpression){1, 7, 0, 127};
+    page->expression[0] = (McExpression){.channel = 1, .cc = 1, .max = 127};
+    page->expression[1] = (McExpression){.channel = 1, .cc = 7, .max = 127};
     for (unsigned i = 0; i < MC_KEYS; ++i) page->keys[i].steps = 1;
 }
 
@@ -357,6 +357,10 @@ typedef struct { const char *name; size_t offset; unsigned max; } Setting;
 #define PAGE_FIELD(field, max) {#field, offsetof(McPage, field), max}
 
 static Field global_settings(McPage *page, const char *key, char *value) {
+    const bool expression = !strncmp(key, "exp", 3) && (key[3] == '1' || key[3] == '2') && key[4] == '_';
+    McExpression *exp = expression ? &page->expression[key[3] - '1'] : NULL;
+    if (exp && same(key + 5, "heel")) return commands(page, &exp->heel, value);
+    if (exp && same(key + 5, "toe")) return commands(page, &exp->toe, value);
     static const Setting integers[] = {
         {"ledbright", offsetof(McPage, led_brightness), 100},
         {"screenbright", offsetof(McPage, screen_brightness), 100},
@@ -464,9 +468,16 @@ static Field global_settings(McPage *page, const char *key, char *value) {
                             ? (uint8_t)n : 0;
         return VALID;
     }
-    if (!strncmp(key, "exp", 3) && (key[3] == '1' || key[3] == '2') && key[4] == '_') {
-        McExpression *exp = &page->expression[key[3] - '1'];
+    if (exp) {
         const char *field = key + 5;
+        if (same(field, "pickup")) return boolean(first, &exp->pickup) ? VALID : INVALID;
+        if (same(field, "curve")) {
+            if (same(first, "linear")) exp->curve = MC_EXP_LINEAR;
+            else if (same(first, "slow")) exp->curve = MC_EXP_SLOW;
+            else if (same(first, "fast")) exp->curve = MC_EXP_FAST;
+            else return INVALID;
+            return VALID;
+        }
         if (same(field, "ch")) {
             if (!number(first, 16, &n) || !n) return INVALID;
             exp->channel = (uint8_t)n;

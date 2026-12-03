@@ -151,6 +151,19 @@ exp2_min = [0]
 exp2_max = [127]
 ```
 
+### Expression pickup, curves, and endpoint actions
+
+Under **Expression pedals** in the editor, turn on **Pickup** for an input to avoid a jump when the pedal and the rig are at different positions. Open Captain uses the latest matching CC it received or sent this session. The screen says **Move to heel** or **Move to toe** until the pedal reaches or crosses that value. With no match, the pedal responds immediately. Pickup is off by default and resets when the page or expression mapping changes. The position meter always shows the physical pedal position.
+
+**Slower near heel** gives finer control near heel down. **Faster near heel** makes more of the change early in the sweep. **Linear** is the default. Heel and toe commands use the same syntax as footswitch commands. They run once per entry into that endpoint, after the pedal has moved away far enough to rearm. They are independent of pickup and stay quiet on the first reading after connection.
+
+```text
+exp1_pickup = [on]
+exp1_curve = [slow]
+exp1_heel = [1][CC][43][0]
+exp1_toe = [1][CC][43][127]
+```
+
 ### Calibrate an expression pedal
 
 1. Plug the pedal into **EXP 1** or **EXP 2**. In SuperMode, press the rotary knob to open **Menu**, turn to **Exp Calibration**, and press the knob to open it. The wizard pauses expression MIDI and uses the footswitches for calibration until you return to the preset.

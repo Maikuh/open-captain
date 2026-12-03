@@ -169,6 +169,35 @@
           </div>
           <p id="page-load-help" class="hint">Enter [channel][CC][value], or leave blank to disable.</p>
         </details>
+        <details data-model-control="10s">
+          <summary>Expression pedals</summary>
+          <fieldset>
+            <legend>EXP 1</legend>
+            <div class="form-grid">
+              <label>Channel <input type="number" data-setting="exp1_ch" data-default="1" min="1" max="16" required></label>
+              <label>CC <input type="number" data-setting="exp1_cc" data-default="1" min="0" max="127" required></label>
+              <label>Heel CC value <input type="number" data-setting="exp1_min" data-default="0" min="0" max="127" required></label>
+              <label>Toe CC value <input type="number" data-setting="exp1_max" data-default="127" min="0" max="127" required></label>
+              <label>Response curve <select data-setting="exp1_curve" data-default="linear"><option value="linear">Linear</option><option value="slow">Slower near heel</option><option value="fast">Faster near heel</option></select></label>
+              <label><input type="checkbox" data-setting="exp1_pickup" data-default="off"> Pickup</label>
+              <label>Heel commands <input type="text" data-command-setting="exp1_heel" spellcheck="false"></label>
+              <label>Toe commands <input type="text" data-command-setting="exp1_toe" spellcheck="false"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>EXP 2</legend>
+            <div class="form-grid">
+              <label>Channel <input type="number" data-setting="exp2_ch" data-default="1" min="1" max="16" required></label>
+              <label>CC <input type="number" data-setting="exp2_cc" data-default="7" min="0" max="127" required></label>
+              <label>Heel CC value <input type="number" data-setting="exp2_min" data-default="0" min="0" max="127" required></label>
+              <label>Toe CC value <input type="number" data-setting="exp2_max" data-default="127" min="0" max="127" required></label>
+              <label>Response curve <select data-setting="exp2_curve" data-default="linear"><option value="linear">Linear</option><option value="slow">Slower near heel</option><option value="fast">Faster near heel</option></select></label>
+              <label><input type="checkbox" data-setting="exp2_pickup" data-default="off"> Pickup</label>
+              <label>Heel commands <input type="text" data-command-setting="exp2_heel" spellcheck="false"></label>
+              <label>Toe commands <input type="text" data-command-setting="exp2_toe" spellcheck="false"></label>
+            </div>
+          </fieldset>
+        </details>
         <figure class="preview">
           <figcaption>Display preview</figcaption>
           <div id="lcd" class="lcd" role="img">

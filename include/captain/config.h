@@ -39,7 +39,14 @@ typedef struct {
     uint16_t next, data, value;
     uint8_t opcode, op, channel, number, size;
 } McCommand;
-typedef struct { uint8_t channel, cc, min, max; } McExpression;
+typedef enum { MC_EXP_LINEAR, MC_EXP_SLOW, MC_EXP_FAST } McExpressionCurve;
+typedef enum { MC_EXP_MIDDLE, MC_EXP_HEEL, MC_EXP_TOE } McExpressionZone;
+typedef struct {
+    uint8_t channel, cc, min, max;
+    bool pickup;
+    McExpressionCurve curve;
+    McList heel, toe;
+} McExpression;
 typedef struct { uint8_t channel, cc, value; } McPageLoadCc;
 typedef struct {
     McList events[MC_STEPS][MC_EVENTS];

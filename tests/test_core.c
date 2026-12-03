@@ -1258,6 +1258,49 @@ static void test_track_clock_loop(void) {
     assert(!strcmp(controller.view.action, "Enable MIDI Clock"));
 }
 
+static bool expression_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    (void)page;
+    return load_text(target,
+        "[GlobalSetup]\nexp1_pickup=[on]\nexp1_curve=[slow]\n"
+        "exp1_heel=[1][CC][43][0]\nexp1_toe=[1][CC][43][127]\n"
+        "exp2_pickup=[on]\nexp2_min=[127]\nexp2_max=[0]\n");
+}
+
+static void test_expression_pickup_and_endpoints(void) {
+    memset(&fixture, 0, sizeof(fixture));
+    const McPlatform platform = {.context = &fixture, .load_page = expression_page, .midi = midi};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    const uint8_t cc[] = {0xb0, 1, 30};
+    input(cc, sizeof(cc));
+    mc_controller_expression(&controller, 0, 0);
+    mc_controller_expression(&controller, 0, 55);
+    assert(controller.view.expression_cue == MC_EXP_TOE && fixture.midi_count == 0);
+    mc_controller_expression(&controller, 0, 64);
+    assert(controller.view.expression_cue == MC_EXP_MIDDLE);
+    assert(fixture.midi_count == 1 && fixture.midi[0][2] == 32);
+    mc_controller_expression(&controller, 0, 126);
+    poll(0, 10);
+    assert(fixture.midi_count == 3 && fixture.midi[2][1] == 43 && fixture.midi[2][2] == 127);
+    mc_controller_expression(&controller, 0, 123);
+    mc_controller_expression(&controller, 0, 126);
+    poll(0, 11);
+    assert(fixture.midi_count == 5); /* Only the two CC1 changes. */
+    mc_controller_expression(&controller, 0, 0);
+    poll(0, 12);
+    assert(fixture.midi_count == 7 && fixture.midi[6][1] == 43 && fixture.midi[6][2] == 0);
+
+    const uint8_t reverse[] = {0xb0, 7, 40};
+    input(reverse, sizeof(reverse));
+    mc_controller_expression(&controller, 1, 127);
+    assert(controller.view.expression_cue == MC_EXP_HEEL && fixture.midi_count == 7);
+    mc_controller_expression(&controller, 1, 80);
+    assert(fixture.midi_count == 8 && fixture.midi[7][2] == 47);
+    mc_controller_expression_lost(&controller, 1);
+    mc_controller_expression(&controller, 1, 127);
+    assert(controller.view.expression_cue == MC_EXP_HEEL && fixture.midi_count == 8);
+}
+
 static void test_charge_control(void) {
     McCharge charge = {0};
     assert(!mc_charge_update(&charge, false, 5000, 2500));
@@ -1331,6 +1374,7 @@ int main(void) {
     test_global_clock();
     test_track_clock_start();
     test_track_clock_loop();
+    test_expression_pickup_and_endpoints();
     puts("Controller checks passed");
     return 0;
 }

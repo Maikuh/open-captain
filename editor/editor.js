@@ -29,6 +29,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   const commands = byId("commands");
   const pageLoadCc = byId("page-load-cc");
   const globalControls = [...root.querySelectorAll("[data-setting]")];
+  const globalCommands = [...root.querySelectorAll("[data-command-setting]")];
   const modelControls = [...root.querySelectorAll("[data-model-control]")];
   const keyNames = captainModels.keyOrder;
   const switchGrid = byId("switches");
@@ -300,10 +301,14 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       else if (input instanceof HTMLSelectElement) input.value = value.toLowerCase();
       else input.value = value;
     }
+    for (const input of globalCommands) input.value = commandList(page, "globalsetup", input.dataset.commandSetting);
     const loadCc = page.properties.get("globalsetup/page_load_cc")?.at(-1);
     const loadCcText = loadCc?.tokens ?? "";
     pageLoadCc.value = /^\[\s*off\s*\]$/i.test(loadCcText) ? "" : loadCcText;
     renderSwitch(page);
+  }
+  for (const input of globalCommands) {
+    input.addEventListener("change", () => setProperty("globalsetup", input.dataset.commandSetting, input.value.trim(), true));
   }
 
   for (const input of globalControls) {

@@ -43,6 +43,7 @@ typedef struct {
     char picker_name[32], midi_feedback[32];
     uint16_t held_keys;
     uint8_t expression_input, expression_value, picker_slot;
+    McExpressionZone expression_cue;
     int8_t cents;
     McMenuItem menu_item;
     McMenuControls menu_controls;
@@ -97,6 +98,9 @@ typedef struct {
     McKemper kemper;
     McExpression expressions[2];
     uint8_t expression_position[2], last_exp[2], encoder_value, encoder_pressed;
+    uint8_t known_cc[16][128];
+    McExpressionZone exp_zone[2], exp_cue[2];
+    bool exp_acquired[2];
     bool encoder_toggle;
     uint16_t program[16];
     uint8_t cc[16][128];
