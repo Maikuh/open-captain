@@ -39,5 +39,3 @@ Stock comparisons use the ten-switch FW 5.17.1. For hardware testing, see [Compa
 | [Kemper Profiler Player](supermode.md#kemper-profiler-player) | 🟡 | ✅ | Open Captain uses a SuperMode feedback preset. Hardware testing pending. Stock has dedicated KPP modes. |
 | GeekMode | ❌ | ✅ | On-device command editing in stock firmware. |
 | NiMH charging | 🟡 | ✅ | Open Captain offers an optional trial build with hardware verification pending. Stock supports charging on equipped models. |
-
-The stock bundle also includes LPSW files. Their behavior is unverified, and Open Captain currently focuses on SuperMode.
