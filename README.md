@@ -6,11 +6,11 @@ Open Captain is independent, MIT-licensed C firmware for the ten-switch PaintAud
 - Send and receive MIDI, SysEx, and clock over USB or DIN. Gold and Blue can use the built-in wireless MIDI radio.
 - Use the rotary menu, English display, expression pedal calibration, Time Engine, and optional Kemper Profiler Player feedback.
 
-The Gold has been tested with a live rig. See the [compatibility report](docs/compatibility.md) and [roadmap](ROADMAP.md) for checks still open on other hardware and hosts. Battery charging is disabled in the standard firmware.
+The Gold has been tested with a live rig. See [device compatibility](https://maikuh.github.io/open-captain/docs/compatibility.html) for tested devices. Battery charging is disabled in the standard firmware.
 
 ## Installation
 
-Back up the pedal's configuration and keep a copy of the factory UF2 before installing. Download `open_captain.uf2` from **Releases**, then follow the [installation guide](docs/getting-started.md) for the bootloader steps and your first preset.
+Back up the pedal's configuration and keep a copy of the factory UF2 before installing. Get `open_captain.uf2` from [GitHub Releases](https://github.com/Maikuh/open-captain/releases) when available, or [build it from source](#build-from-source). Follow the [installation guide](https://maikuh.github.io/open-captain/docs/getting-started.html) for the bootloader steps and your first preset.
 
 If you need to reinstall FW5, follow the [stock recovery guide](docs/recovery.md#restore-stock-after-a-persistent-installation).
 
@@ -20,7 +20,7 @@ If you need to reinstall FW5, follow the [stock recovery guide](docs/recovery.md
 
 Press the rotary knob to open the [menu](docs/supermode.md#rotary-menu). **Page Picker** changes presets. **USB Setup** mounts the `OPENCP` configuration drive. Copy presets to `supersetup/pageN.txt` and recordings to `timeengine/timetrackN.txt`, then eject `OPENCP` and hold **E** to return to SuperMode. You can also hold **1** at power-on to open USB Setup.
 
-Start with an existing FW5 SuperMode preset or the [example presets](examples/). The project site includes the **Preset Editor** for editing, validation, MIDI Learn, and setup backups, plus the **MIDI Monitor** for inspecting and sending USB MIDI and SysEx. For offline use, open `editor/index.html` or `editor/midi-monitor.html` from a local clone. See the [SuperMode guide](docs/supermode.md) for the full workflow.
+Start with an existing FW5 SuperMode preset or the [example presets](https://maikuh.github.io/open-captain/docs/examples.html). The [Open Captain site](https://maikuh.github.io/open-captain/) includes the [Preset Editor](https://maikuh.github.io/open-captain/editor/) for editing, validation, MIDI Learn, and setup backups, plus the [MIDI Monitor](https://maikuh.github.io/open-captain/monitor/) for inspecting and sending USB MIDI and SysEx. For offline use, open `editor/index.html` or `editor/midi-monitor.html` from a local clone. See the [SuperMode guide](docs/supermode.md) for the full workflow.
 
 ### MIDI and performance
 
@@ -50,11 +50,11 @@ The firmware is `build-rp2040/firmware/open_captain.uf2`. If the compiler is out
 ### Optional builds
 
 - **RAM trial** uses volatile storage and leaves the firmware in flash intact. Use the same build flags with `-B build-ram -DCAPTAIN_RAM_TRIAL=ON`. The result is `build-ram/firmware/open_captain_ram_trial.uf2`. Follow the [RAM trial instructions](docs/recovery.md#try-open-captain-without-replacing-fw5).
-- **NiMH charging trial** has a separate build flag and preset. See the [charging trial guide](docs/compatibility.md#charging-trial) and [remaining hardware checks](TODO.md#charging-trial).
+- **NiMH charging trial** has a separate build flag and preset. See the [charging trial guide](engineering/firmware-notes.md#charging-trial) and [remaining hardware checks](TODO.md#charging-trial).
 
 ## Contributing
 
-Use the [roadmap](ROADMAP.md) and [compatibility report](docs/compatibility.md) to find open work. For hardware reports, include the pedal variant, firmware version, and steps to reproduce.
+Use the [roadmap](ROADMAP.md) and [firmware notes](engineering/firmware-notes.md) to find open work. For hardware reports, include the pedal variant, firmware version, and steps to reproduce.
 
 Portable C lives in `src/`, RP2040 drivers and USB/storage code in `firmware/`, and the browser tools in `editor/`.
 
@@ -69,6 +69,8 @@ ctest --test-dir build-host --output-on-failure
 ./build-host/captain_check examples/supersetup/page0.txt
 bun run test
 ```
+
+The browser uses the included `validator-wasm.js`. After changing `src/config.c`, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
 
 ### Docs and browser tools
 
@@ -86,7 +88,7 @@ CAPTAIN_SITE_BASE=/open-captain/ bun run build
 CAPTAIN_SITE_BASE=/open-captain/ bun run preview
 ```
 
-The first time you set up the repository on GitHub, select **Settings → Pages → Source → GitHub Actions**. Run **Publish Open Captain site** from the Actions tab for the first deployment. Subsequent site-related pushes to `main` publish automatically. The workflow reads the base path and repository URL from GitHub.
+The first time you set up the repository on GitHub, select **Settings → Pages → Source → GitHub Actions**. Run [Publish Open Captain site](https://github.com/Maikuh/open-captain/actions/workflows/pages.yml) from the Actions tab for the first deployment. Subsequent site-related pushes to `main` publish automatically. The workflow reads the base path and repository URL from GitHub.
 
 ### Publishing a release
 

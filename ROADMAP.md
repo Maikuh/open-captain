@@ -35,7 +35,7 @@ The owner reported the 0.2.18 wireless trial working on Gold with a MIDI Mate ru
 
 ## Battery charging
 
-The [stock charging trace](docs/compatibility.md#charging-investigation) identifies the GP26 and GP29 sense inputs, the GP6 enable output, and the stock thresholds. The [charging trial](docs/compatibility.md#charging-trial) uses the stock start and cutoff thresholds and per-preset opt-in. The default builds keep the output low.
+The [stock charging trace](engineering/firmware-notes.md#charging-investigation) identifies the GP26 and GP29 sense inputs, the GP6 enable output, and the stock thresholds. The [charging trial](engineering/firmware-notes.md#charging-trial) uses the stock start and cutoff thresholds and per-preset opt-in. The default builds keep the output low.
 
 See [TODO.md](TODO.md#charging-trial) for the latest bench result and open charging checks. Before promoting charging to the default build, compare cutoff and power-source transitions with stock and confirm hardware termination on each applicable PCB revision.
 

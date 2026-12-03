@@ -10,11 +10,7 @@ on:
       - 'editor/**'
       - 'examples/**'
       - 'public/**'
-      - 'README.md'
-      - 'ROADMAP.md'
-      - 'TODO.md'
       - 'LICENSE'
-      - 'third_party/fatfs/README.md'
       - 'package.json'
       - 'bun.lock'
   workflow_dispatch:

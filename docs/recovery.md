@@ -2,7 +2,7 @@
 
 ## Try Open Captain without replacing FW5
 
-The **RAM trial** targets RP2040 SRAM and uses a volatile setup disk. The chip can load this image over its BOOTSEL USB interface while keeping the existing flash contents. A complete power cycle discards the trial and boots the installed firmware. [Build the RAM trial from source](../README.md#optional-builds) · [RP2040 datasheet §2.8.4](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf#page=144)
+The **RAM trial** targets RP2040 SRAM and uses a volatile setup disk. The chip can load this image over its BOOTSEL USB interface while keeping the existing flash contents. A complete power cycle discards the trial and boots the installed firmware. [Build the RAM trial from source](https://github.com/Maikuh/open-captain/blob/main/README.md#optional-builds) · [RP2040 datasheet §2.8.4](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf#page=144)
 
 1. While stock FW5 is still installed, hold **1** while powering on to open its configuration drive. Copy the entire drive to your Mac and keep the matching 10-switch factory UF2.
 2. Follow the update instructions in the PaintAudio archive to open `RPI-RP2`. The included `MIDICAPTAINBOOT.HTML` uses Chrome or Edge Web Serial to request a bootloader reset. The target is the **`RPI-RP2`** boot drive.

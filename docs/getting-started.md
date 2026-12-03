@@ -1,10 +1,10 @@
 # Installation
 
-Open Captain runs on the **ten-switch PaintAudio MIDI Captain** Gold, Blue, and STD. See the [compatibility report](compatibility.md) for hardware and host testing.
+Open Captain runs on the **ten-switch PaintAudio MIDI Captain** Gold, Blue, and STD. See [Compatibility](compatibility.md) for tested devices.
 
 ## Install or update
 
-1. Download `open_captain.uf2` from the project's Releases page, or [build it from source](../README.md#build-from-source).
+1. Download `open_captain.uf2` from [GitHub Releases](https://github.com/Maikuh/open-captain/releases) when available, or [build it from source](https://github.com/Maikuh/open-captain/blob/main/README.md#build-from-source).
 2. Back up the pedal's configuration. From stock FW5, keep the matching factory UF2 and a copy of its entire setup drive. From Open Captain, back up `OPENCP`.
 3. Open the `RPI-RP2` boot drive. From stock FW5, hold **1** at power-on to mount the stock setup drive, then use the matching `MIDICAPTAINBOOT.HTML` in desktop Chrome or Edge. From Open Captain, power off fully and hold **footswitch 1 + rotary knob press** at power-on. Release the controls when `RPI-RP2` appears.
 4. Copy `open_captain.uf2` to `RPI-RP2` and let the pedal reboot.
