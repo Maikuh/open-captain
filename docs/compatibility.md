@@ -4,7 +4,7 @@
 
 ## Controllers
 
-The current Open Captain image targets ten-switch Gold, Blue, and STD MIDI Captains.
+The persistent image targets ten-switch Gold, Blue, and STD MIDI Captains.
 
 | Device | Status | Notes |
 | --- | :---: | --- |
@@ -12,8 +12,8 @@ The current Open Captain image targets ten-switch Gold, Blue, and STD MIDI Capta
 | MIDI Captain Blue (10-switch) | ⚠️ | Shared ten-switch build. Hardware testing pending. |
 | MIDI Captain STD (10-switch, black) | ⚠️ | Shared ten-switch build. Hardware testing pending. |
 | MIDI Captain Lite 8 | ❔ | Eight-switch layout. |
-| MIDI Captain Mini 6 | ❔ | Six-switch layout. |
-| MIDI Captain Nano 4 | ❔ | Four-switch layout. |
+| MIDI Captain Mini 6 | ⚠️ | [RAM trial](recovery.md#midi-captain-mini-6) available from source. Hardware testing pending. |
+| MIDI Captain Nano 4 | ⚠️ | [RAM trial](recovery.md#midi-captain-nano-4) available from source. Hardware testing pending. |
 | MIDI Captain Duo | ❔ | Two-switch layout. |
 | MIDI Captain One | ❔ | Single-switch layout. |
 | EXP/SW Captain | ❔ | Standalone expression and footswitch-to-MIDI converter with its own stock firmware. |

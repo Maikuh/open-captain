@@ -212,9 +212,11 @@ void mc_display_view(const McView *view) {
         } else if (view->setup_missing || setting == MC_SETTING_WIRELESS) {
             fitted_line(&frame, 179, 2, palette->warning, "Session only");
         } else {
-            fitted_line(&frame, 179, 2, palette->accent, "Turn knob to choose");
+            fitted_line(&frame, 179, 2, palette->accent,
+                        view->footswitch_menu ? "1 / 2 to choose" : "Turn knob to choose");
         }
-        fitted_line(&frame, 209, 2, palette->secondary, "Push to apply  E back");
+        fitted_line(&frame, 209, 2, palette->secondary,
+                    view->footswitch_menu ? "A apply  B back" : "Push to apply  E back");
     } else if (view->picker_open) {
         fitted_line(&frame, 30, 3, palette->accent, "Page Picker");
         snprintf(data, sizeof(data), "Page %02u%s", view->picker_slot,
@@ -222,30 +224,38 @@ void mc_display_view(const McView *view) {
         fitted_line(&frame, 73, 2, palette->secondary, data);
         fitted_line(&frame, 119, 5, view->picker_valid ? palette->text : palette->warning,
                     *view->picker_name ? view->picker_name : data);
-        fitted_line(&frame, 178, 2, palette->accent, "Turn knob to browse");
+        fitted_line(&frame, 178, 2, palette->accent,
+                    view->footswitch_menu ? "1 / 2 to browse" : "Turn knob to browse");
+        const char *footer = view->menu_open ? "Push to load  E back" : "Push to load  E cancel";
         fitted_line(&frame, 208, 2, palette->secondary,
-                    view->menu_open ? "Push to load  E back" : "Push to load  E cancel");
+                    view->footswitch_menu ? "A load  B back" : footer);
     } else if (view->menu_open) {
         fitted_line(&frame, 30, 3, palette->accent, "Menu");
-        const unsigned count = mc_view_menu_count(view);
         const unsigned spacing = view->radio_available ? 18u : 21u;
-        for (unsigned i = 0; i < count; ++i) {
+        unsigned y = 62;
+        for (unsigned i = 0; i < MC_MENU_COUNT; ++i) {
+            if (!mc_view_menu_has_item(view, (McMenuItem)i)) continue;
             const bool selected = i == view->menu_item;
             snprintf(data, sizeof(data), "%s%s", selected ? "> " : "", items[i]);
-            fitted_line(&frame, 62 + spacing * i, 2, selected ? palette->accent : palette->text, data);
+            fitted_line(&frame, y, 2, selected ? palette->accent : palette->text, data);
+            y += spacing;
         }
+        const char *back = view->footswitch_menu ? "B back" : "E back";
         if (view->menu_item == MC_MENU_USB_SETUP && view->setup_missing) {
             fitted_line(&frame, 187, 2, palette->warning, "Setup drive unavailable");
-            fitted_line(&frame, 210, 2, palette->secondary, "E back");
+            fitted_line(&frame, 210, 2, palette->secondary, back);
         } else if (view->menu_item == MC_MENU_USB_SETUP && view->track_state) {
             fitted_line(&frame, 187, 2, palette->warning, "Stop Time Engine first");
-            fitted_line(&frame, 210, 2, palette->secondary, "E back");
+            fitted_line(&frame, 210, 2, palette->secondary, back);
         } else if (view->menu_item == MC_MENU_USB_SETUP && view->setup_sync_failed) {
             fitted_line(&frame, 187, 2, palette->warning, "Could not save setup drive");
-            fitted_line(&frame, 210, 2, palette->secondary, "Push to retry  E back");
+            fitted_line(&frame, 210, 2, palette->secondary,
+                        view->footswitch_menu ? "A retry  B back" : "Push to retry  E back");
         } else {
-            fitted_line(&frame, 187, 2, palette->accent, "Turn knob to move");
-            fitted_line(&frame, 210, 2, palette->secondary, "Push to select  E back");
+            fitted_line(&frame, 187, 2, palette->accent,
+                        view->footswitch_menu ? "1 / 2 to move" : "Turn knob to move");
+            fitted_line(&frame, 210, 2, palette->secondary,
+                        view->footswitch_menu ? "A select  B back" : "Push to select  E back");
         }
     } else if (view->tuner_active) {
         frame.tuner = true;
@@ -405,10 +415,14 @@ static void draw_row(unsigned y, unsigned subrow) {
     if (drawing.battery_icon && y >= BAT_TOP && y < BAT_TOP + BAT_HEIGHT * BAT_SCALE)
         draw_battery_row((y - BAT_TOP) / BAT_SCALE, subrow, palette);
     if (drawing.held_keys && y >= 55 && y <= 58) {
+        const unsigned spacing = 210u / MC_BOARD_SWITCH_COUNT;
+        unsigned left = 16u;
         for (unsigned i = 0; i < MC_KEYS; ++i) {
-            if (!(drawing.held_keys & (1u << i))) continue;
-            const unsigned left = 16u + i * 21u;
-            for (unsigned x = left; x < left + 19u; ++x) pixel(x, subrow, palette->accent);
+            if (!(MC_BOARD_ACTIVE_KEYS & (1u << i))) continue;
+            if (drawing.held_keys & (1u << i)) {
+                for (unsigned x = left; x < left + spacing - 2u; ++x) pixel(x, subrow, palette->accent);
+            }
+            left += spacing;
         }
     }
     if (drawing.expression_bar && y >= EXP_TOP && y < EXP_TOP + EXP_HEIGHT) {

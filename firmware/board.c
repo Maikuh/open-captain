@@ -29,11 +29,19 @@ static uint8_t radio_id, radio_db;
 static bool queued_wireless;
 static uint8_t queued_radio_id, queued_radio_db;
 #endif
+#if defined(CAPTAIN_BOARD_MINI6)
+static const uint8_t footswitch[] = {1, 25, 24, 9, 10, 11};
+#elif defined(CAPTAIN_BOARD_NANO4)
+static const uint8_t footswitch[] = {1, 25, 9, 10};
+#else
 static const uint8_t footswitch[] = {1, 25, 24, 23, 20, 9, 10, 11, 18, 19};
+#endif
+_Static_assert(sizeof(footswitch) == MC_BOARD_SWITCH_COUNT, "Incorrect switch pin count");
 static uint8_t tx_data[512];
 static unsigned tx_read, tx_write;
 static unsigned pixel_sm;
 static uint32_t pixels[MC_KEYS][3];
+#if !MC_BOARD_COMPACT
 static uint32_t last_battery, encoder_changed;
 static unsigned encoder_state;
 static int encoder_accumulator;
@@ -44,32 +52,39 @@ static void output(unsigned pin, bool level) {
     gpio_put(pin, level);
     gpio_set_dir(pin, GPIO_OUT);
 }
+#endif
 
 static void input(unsigned pin) {
     gpio_init(pin);
     gpio_pull_up(pin);
 }
 
+#if !MC_BOARD_COMPACT
 static unsigned encoder_position(void) {
     return (unsigned)gpio_get(ENCODER_A) << 1 | (unsigned)gpio_get(ENCODER_B);
 }
+#endif
 
 void mc_board_init(void) {
-    for (unsigned i = 0; i < MC_KEYS; ++i) input(footswitch[i]);
+    for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) input(footswitch[i]);
+#if !MC_BOARD_COMPACT
     input(ENCODER_PUSH);
     input(ENCODER_A);
     input(ENCODER_B);
     output(MIDI_ROUTE, true);
     output(RADIO_MODE, true);
     output(CHARGER_ENABLE, false);
+#endif
     uart_init(uart0, MIDI_BAUD);
     gpio_set_function(MIDI_TX, GPIO_FUNC_UART);
     gpio_set_function(MIDI_RX, GPIO_FUNC_UART);
     gpio_pull_up(MIDI_RX);
+#if !MC_BOARD_COMPACT
     adc_init();
     adc_gpio_init(SUPPLY_ADC);
     adc_gpio_init(BATTERY_ADC);
     mc_expression_inputs_init();
+#endif
 
     pixel_sm = pio_claim_unused_sm(pio0, true);
     const unsigned offset = pio_add_program(pio0, &captain_pixels_program);
@@ -82,28 +97,45 @@ void mc_board_init(void) {
     pio_sm_set_consecutive_pindirs(pio0, pixel_sm, PIXELS, 1, true);
     pio_sm_init(pio0, pixel_sm, offset, &config);
     pio_sm_set_enabled(pio0, pixel_sm, true);
-    for (unsigned i = 0; i < MC_KEYS * 3; ++i) pio_sm_put_blocking(pio0, pixel_sm, 0);
+    for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT * 3; ++i) pio_sm_put_blocking(pio0, pixel_sm, 0);
+}
+
+static unsigned switch_slot(unsigned index) {
+    const unsigned row_size = MC_BOARD_SWITCH_COUNT / 2u;
+    return index < row_size ? index : 5u + index - row_size;
 }
 
 uint16_t mc_board_keys(void) {
     uint16_t keys = 0;
-    for (unsigned i = 0; i < MC_KEYS; ++i) {
-        if (!gpio_get(footswitch[i])) keys |= (uint16_t)(1u << i);
+    for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) {
+        if (!gpio_get(footswitch[i])) keys |= (uint16_t)(1u << switch_slot(i));
     }
     return keys;
 }
 
-bool mc_board_encoder_pressed(void) { return !gpio_get(ENCODER_PUSH); }
+bool mc_board_encoder_pressed(void) {
+#if MC_BOARD_COMPACT
+    return false;
+#else
+    return !gpio_get(ENCODER_PUSH);
+#endif
+}
 
 void mc_board_sync_encoder(void) {
+#if !MC_BOARD_COMPACT
     encoder_state = encoder_position();
     encoder_accumulator = 0;
     encoder_raw = encoder_stable = mc_board_encoder_pressed();
+#endif
 }
 
 void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]) {
+#if MC_BOARD_COMPACT
+    (void)calibration;
+#else
     mc_board_sync_encoder();
     mc_expression_inputs_prepare(calibration);
+#endif
     while (uart_is_readable(uart0)) (void)uart_getc(uart0);
 }
 
@@ -190,6 +222,7 @@ static bool radio_task(const McView *view, uint32_t now) {
 
 #endif
 
+#if !MC_BOARD_COMPACT
 static uint16_t read_voltage(unsigned gpio) {
     adc_select_input(gpio - 26u);
     (void)adc_read(); /* Discard the first conversion after switching the mux. */
@@ -234,6 +267,7 @@ static void poll_encoder(McController *mc, uint32_t now) {
     if (now - encoder_changed >= 15) encoder_stable = encoder_raw;
     mc_controller_encoder(mc, step, encoder_stable);
 }
+#endif
 
 void mc_board_poll(McController *mc, uint32_t now) {
     sync_midi_output(&mc->view);
@@ -241,6 +275,7 @@ void mc_board_poll(McController *mc, uint32_t now) {
     const bool ready = radio_task(&mc->view, now);
 #else
     const bool ready = true;
+    (void)now;
 #endif
     if (ready) {
         const McPort port = mc_view_midi_port(&mc->view);
@@ -251,15 +286,18 @@ void mc_board_poll(McController *mc, uint32_t now) {
             tx_read = (tx_read + 1u) % sizeof(tx_data);
         }
     }
+#if !MC_BOARD_COMPACT
     if (!mc->view.calibration_open) poll_encoder(mc, now);
     if (!mc->view.calibration_open) mc_expression_inputs_poll(mc, now);
     poll_power(mc, now);
+#endif
 }
 
 static void show_leds(const uint32_t colors[MC_KEYS][3]) {
     if (memcmp(pixels, colors, sizeof(pixels))) {
         memcpy(pixels, colors, sizeof(pixels));
-        for (unsigned key = 0; key < MC_KEYS; ++key) {
+        for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) {
+            const unsigned key = switch_slot(i);
             for (unsigned led = 0; led < 3; ++led) {
                 const unsigned physical = key >= 5 && led ? 3u - led : led;
                 const uint32_t rgb = pixels[key][physical], grb = ((rgb & 0x00ff00u) << 8)
@@ -274,7 +312,9 @@ void mc_board_enter_setup(void) {
     static const uint32_t dark[MC_KEYS][3];
     show_leds(dark);
     tx_read = tx_write = 0;
+#if !MC_BOARD_COMPACT
     mc_expression_inputs_suspend();
+#endif
 #if CAPTAIN_ENABLE_CHARGE
     gpio_put(CHARGER_ENABLE, false);
     charge = (McCharge){0};

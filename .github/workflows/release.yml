@@ -36,15 +36,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          firmware=build-release/firmware/open_captain.uf2
+          firmware=build-release/firmware/open_captain_10s.uf2
           docs_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME"
           notes_file="$RUNNER_TEMP/release-notes.md"
           sdk="$RUNNER_TEMP/pico-sdk"
 
           {
-            printf 'Download `open_captain.uf2` and follow the [installation instructions](%s/README.md#installation).\n\n' "$docs_url"
+            printf 'Download `%s` and follow the [installation instructions](%s/README.md#installation).\n\n' "${firmware##*/}" "$docs_url"
             printf '### SHA-256\n\n```text\n'
-            (cd build-release/firmware && sha256sum open_captain.uf2)
+            (cd build-release/firmware && sha256sum "${firmware##*/}")
             printf '```\n\n### Firmware notices\n\n'
             printf '[Open Captain license](%s/LICENSE) · [FatFs attribution](%s/third_party/fatfs/README.md)\n' "$docs_url" "$docs_url"
             for notice in "$sdk/LICENSE.TXT" "$sdk/src/rp2_common/pico_printf/LICENSE" "$sdk/lib/tinyusb/LICENSE"; do

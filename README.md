@@ -1,6 +1,6 @@
 # Open Captain
 
-Open Captain is independent, MIT-licensed C firmware for the ten-switch PaintAudio MIDI Captain. It focuses on SuperMode and uses a single firmware image for Gold, Blue, and STD.
+Open Captain is independent, MIT-licensed C firmware for the PaintAudio MIDI Captain. It focuses on SuperMode and uses a single 10s firmware image for Gold, Blue, and STD. Mini 6 and Nano 4 have experimental RAM trials.
 
 - Configure footswitch gestures, MIDI messages, RGB rings, and presets in SuperMode.
 - Send and receive MIDI, SysEx, and clock over USB or DIN. Gold and Blue can use the built-in wireless MIDI radio.
@@ -10,7 +10,7 @@ The Gold has been tested with a live rig. See [Features](https://maikuh.github.i
 
 ## Installation
 
-Back up the pedal's configuration and keep a copy of the factory UF2 before installing. Get `open_captain.uf2` from [GitHub Releases](https://github.com/Maikuh/open-captain/releases) when available, or [build it from source](#build-from-source). Follow the [installation guide](https://maikuh.github.io/open-captain/docs/getting-started.html) for the bootloader steps and your first preset.
+Back up the pedal's configuration and keep a copy of the factory UF2 before installing. For a 10s, get `open_captain_10s.uf2` from [GitHub Releases](https://github.com/Maikuh/open-captain/releases) when available, or [build it from source](#build-from-source). Follow the [installation guide](https://maikuh.github.io/open-captain/docs/getting-started.html) for the bootloader steps and your first preset. For Mini 6 or Nano 4, use the [model-specific RAM trial](docs/recovery.md#build-a-ram-trial).
 
 If you need to reinstall FW5, follow the [stock recovery guide](docs/recovery.md#restore-stock-after-a-persistent-installation).
 
@@ -39,17 +39,17 @@ git clone --depth 1 --branch 2.2.0 https://github.com/raspberrypi/pico-sdk.git
 git -C pico-sdk submodule update --init --depth 1 lib/tinyusb
 
 cmake -S . -B build-rp2040 -G Ninja \
-  -DCAPTAIN_RP2040=ON \
+  -DCAPTAIN_RP2040=ON -DCAPTAIN_DEVICE=10s \
   -DPICO_SDK_PATH="$PWD/pico-sdk" \
   -DCMAKE_BUILD_TYPE=Release
 cmake --build build-rp2040
 ```
 
-The firmware is `build-rp2040/firmware/open_captain.uf2`. If the compiler is outside your `PATH`, set `PICO_TOOLCHAIN_PATH` to its installation directory. Local builds default to the private test USB IDs `1209:0001`. For distribution, set `CAPTAIN_USB_VID` and `CAPTAIN_USB_PID` to an assigned pair. [pid.codes test PID](https://pid.codes/1209/0001/)
+The firmware is `build-rp2040/firmware/open_captain_10s.uf2`. If the compiler is outside your `PATH`, set `PICO_TOOLCHAIN_PATH` to its installation directory. Local builds default to the private test USB IDs `1209:0001`. For distribution, set `CAPTAIN_USB_VID` and `CAPTAIN_USB_PID` to an assigned pair. [pid.codes test PID](https://pid.codes/1209/0001/)
 
 ### Optional builds
 
-- **RAM trial** uses volatile storage and leaves the firmware in flash intact. Use the same build flags with `-B build-ram -DCAPTAIN_RAM_TRIAL=ON`. The result is `build-ram/firmware/open_captain_ram_trial.uf2`. Follow the [RAM trial instructions](docs/recovery.md#try-open-captain-without-replacing-fw5).
+- **RAM trials** for 10s, Mini 6, and Nano 4 use volatile storage. Follow the [copy-and-paste RAM trial builds](docs/recovery.md#build-a-ram-trial) to build and verify the UF2 for your model.
 - **NiMH charging trial** has a separate build flag and preset. See the [charging trial guide](engineering/firmware-notes.md#charging-trial) and [remaining hardware checks](TODO.md#charging-trial).
 
 ## Contributing
@@ -92,7 +92,7 @@ The first time you set up the repository on GitHub, select **Settings → Pages 
 
 ### Publishing a release
 
-Set the repository’s GitHub Actions variables `CAPTAIN_USB_VID` and `CAPTAIN_USB_PID` to the assigned IDs, with `0x` followed by four hex digits. Update `CAPTAIN_VERSION` in `CMakeLists.txt`, then push a new matching `vMAJOR.MINOR.PATCH` tag. The firmware release workflow (`.github/workflows/release.yml`) runs the tests, verifies that the persistent UF2 ends before the setup volume, and creates a GitHub Release with `open_captain.uf2` and its SHA-256 in the release notes.
+Set the repository’s GitHub Actions variables `CAPTAIN_USB_VID` and `CAPTAIN_USB_PID` to the assigned IDs, with `0x` followed by four hex digits. Update `CAPTAIN_VERSION` in `CMakeLists.txt`, then push a new matching `vMAJOR.MINOR.PATCH` tag. The firmware release workflow (`.github/workflows/release.yml`) runs the tests, verifies that the persistent UF2 ends before the setup volume, and creates a GitHub Release with `open_captain_10s.uf2` and its SHA-256 in the release notes.
 
 ## License
 

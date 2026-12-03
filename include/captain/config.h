@@ -15,13 +15,16 @@
 #define MC_NO_PAGE 255u
 
 /* Switch order is 1–5 across the top and A–E across the bottom. */
+enum { MC_KEY_1 = 1u << 0, MC_KEY_2 = 1u << 1, MC_KEY_3 = 1u << 2,
+       MC_KEY_A = 1u << 5, MC_KEY_B = 1u << 6, MC_KEY_C = 1u << 7,
+       MC_KEY_E = 1u << 9, MC_ALL_KEYS = (1u << MC_KEYS) - 1u };
 typedef enum { MC_DOWN, MC_HOLD, MC_UP, MC_LONG_UP, MC_EVENTS } McEvent;
 typedef enum { MC_NORMAL, MC_TAP, MC_SELECT, MC_SELECT1, MC_SELECT2,
                MC_SELECT3, MC_SELECT4, MC_SELECT5 } McLightMode;
 typedef enum {
     MC_CMD_MIDI, MC_CMD_PC, MC_CMD_CC, MC_CMD_TOGGLE, MC_CMD_PAGE, MC_CMD_TRACK,
     MC_CMD_HID, MC_CMD_WAIT, MC_CMD_SONG_POSITION, MC_CMD_SONG_SELECT, MC_CMD_EXP,
-    MC_CMD_PAGE_PICKER
+    MC_CMD_PAGE_PICKER, MC_CMD_MENU
 } McOpcode;
 typedef enum { MC_SET, MC_INC, MC_DEC, MC_BANK_INC, MC_BANK_DEC, MC_AUTO,
                MC_AUTO_TAP, MC_RESET, MC_PLAY, MC_STOP, MC_RECORD } McValueOp;
@@ -76,7 +79,7 @@ typedef void (*McParseDiagnostic)(void *context, unsigned line, McParseIssue iss
                                   const char *setting);
 
 void mc_page_defaults(McPage *page);
-void mc_page_demo(McPage *page, unsigned number);
+void mc_page_demo(McPage *page, unsigned number, uint16_t active_keys, bool footswitch_menu);
 bool mc_page_parse(McPage *page, McReadByte read, void *context,
                    McParseReport *report);
 bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,

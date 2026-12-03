@@ -48,10 +48,11 @@ typedef struct {
     unsigned setting_choice;
     bool has_program, tuner_active, page_error, setup_missing, picker_open, picker_valid;
     bool menu_open, calibration_open, setup_requested, setup_sync_failed;
-    bool setting_open, setting_save_failed, radio_available, charging;
+    bool setting_open, setting_save_failed, radio_available, charging, footswitch_menu, no_expression;
 } McView;
 
 unsigned mc_view_menu_count(const McView *view);
+bool mc_view_menu_has_item(const McView *view, McMenuItem item);
 McPort mc_view_midi_port(const McView *view);
 
 typedef struct {
@@ -61,7 +62,8 @@ typedef struct {
 
 typedef struct {
     void *context;
-    bool radio_available;
+    uint16_t active_keys; /* Zero selects the full ten-switch layout. */
+    bool radio_available, footswitch_menu, no_expression;
     bool (*has_page)(void *context, unsigned page);
     bool (*load_page)(void *context, unsigned page, McPage *target);
     void (*remember_page)(void *context, unsigned page);

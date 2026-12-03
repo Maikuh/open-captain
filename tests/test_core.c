@@ -11,6 +11,7 @@
 
 typedef struct {
     unsigned midi_count, hid_count, page, tracks_saved;
+    uint16_t active_keys;
     uint8_t midi[128][MC_MIDI_MAX];
     unsigned length[128];
     McView view;
@@ -407,6 +408,78 @@ static void test_page_picker(void) {
     poll(0, 2230);
     assert(fixture.view.page_index == 0 && fixture.page == 0);
     assert(fixture.midi_count == 5 && !memcmp(fixture.midi[4], "\xb0\x66\x00", 3));
+}
+
+static bool compact_demo_page(void *context, unsigned page, McPage *target) {
+    if (page > 1) return false;
+    mc_page_demo(target, page, ((Fixture *)context)->active_keys, true);
+    return true;
+}
+
+static void test_compact_menu(void) {
+    const uint16_t nano = MC_KEY_1 | MC_KEY_2 | MC_KEY_A | MC_KEY_B;
+    const uint16_t mini = nano | MC_KEY_3 | MC_KEY_C;
+    const McPlatform base = {.context = &fixture, .footswitch_menu = true, .no_expression = true,
+        .has_page = page_exists,
+        .load_page = compact_demo_page, .remember_page = page_remember, .midi = midi, .show = show};
+    for (unsigned model = 0; model < 2; ++model) {
+        memset(&fixture, 0, sizeof(fixture));
+        McPlatform platform = base;
+        platform.active_keys = fixture.active_keys = model ? mini : nano;
+        mc_controller_init(&controller, platform, 0, 0, 0);
+        uint32_t now = 10;
+        for (unsigned i = 0; i < MC_KEYS; ++i) {
+            const uint16_t key = (uint16_t)(1u << i);
+            if (!(platform.active_keys & key)) continue;
+            const unsigned message = fixture.midi_count;
+            set_keys(key, now);
+            assert(fixture.view.held_keys == key);
+            set_keys(0, now + 20);
+            assert(fixture.midi_count == message + 1 && fixture.midi[message][0] == 0xc0 &&
+                   fixture.midi[message][1] == i);
+            now += 40;
+        }
+        const unsigned messages_before_menu = fixture.midi_count;
+        set_keys(MC_KEY_B, now);
+        poll(MC_KEY_B, now + 1050);
+        assert(fixture.view.menu_open && fixture.view.menu_item == MC_MENU_PAGE_PICKER);
+        assert(!mc_view_menu_has_item(&fixture.view, MC_MENU_EXP_CALIBRATION));
+        assert(!mc_view_menu_has_item(&fixture.view, MC_MENU_WIRELESS));
+        now += 1080;
+        set_keys(0, now);
+        set_keys(MC_KEY_1, now + 20);
+        assert(fixture.view.menu_item == MC_MENU_TRACK_START);
+        set_keys(0, now + 40);
+        set_keys(MC_KEY_2, now + 60);
+        assert(fixture.view.menu_item == MC_MENU_PAGE_PICKER);
+        set_keys(0, now + 80);
+        set_keys(MC_KEY_A, now + 100);
+        assert(fixture.view.picker_open);
+        set_keys(0, now + 120);
+        set_keys(MC_KEY_B, now + 140);
+        assert(!fixture.view.picker_open && fixture.view.menu_open);
+        set_keys(0, now + 160);
+        set_keys(MC_KEY_A, now + 180);
+        assert(fixture.view.picker_open);
+        set_keys(0, now + 200);
+        set_keys(MC_KEY_2, now + 220);
+        assert(fixture.view.picker_slot == 1 && fixture.view.picker_valid);
+        set_keys(0, now + 240);
+        set_keys(MC_KEY_A, now + 260);
+        assert(fixture.view.page_index == 1 && !fixture.view.menu_open && !fixture.view.picker_open);
+        set_keys(0, now + 280);
+
+        set_keys(MC_KEY_B, now + 300);
+        poll(MC_KEY_B, now + 1350);
+        assert(fixture.view.menu_open);
+        set_keys(0, now + 1370);
+        set_keys(MC_KEY_2, now + 1390);
+        assert(fixture.view.menu_item == MC_MENU_USB_SETUP);
+        set_keys(0, now + 1410);
+        set_keys(MC_KEY_A, now + 1430);
+        assert(fixture.view.setup_requested);
+        assert(fixture.midi_count == messages_before_menu);
+    }
 }
 
 static bool feedback_page(void *context, unsigned page, McPage *target) {
@@ -1110,6 +1183,7 @@ int main(void) {
     test_hid_number_row();
     test_display_settings();
     test_page_picker();
+    test_compact_menu();
     test_runtime_calibration_and_midi_feedback();
     test_usb_setup_menu();
     test_expression_calibration();

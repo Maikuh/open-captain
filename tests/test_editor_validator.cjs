@@ -57,6 +57,7 @@ async function main() {
   assert.equal(validate("encoder_press = [midi]").valid, true);
   assert.equal(validate("encoder_press = [page_picker]").valid, true);
   assert.equal(validate("encoder_press = [toggle]").valid, false);
+  assert.deepEqual(validate("[keyB]\nlong1 = [menu]"), { valid: true, diagnostics: [] });
   const hid = (keys) => validate("[key1]\nshort_dw1 = [HID][send]" + keys + "[END]");
   assert.deepEqual(hid("[ctrl][0]['9'][PN_1]"), { valid: true, diagnostics: [] });
   for (const invalid of ["[10]", "['10']", "['A']", "['1]", "[1']"]) {

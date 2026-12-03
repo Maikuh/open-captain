@@ -32,7 +32,7 @@ node tests/test_midi_monitor.cjs
 
 cmake -S . -B build-release -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DPICO_BOARD=pico -DPICO_SDK_PATH="$PICO_SDK_PATH" \
-    -DCAPTAIN_RP2040=ON -DCAPTAIN_RAM_TRIAL=OFF -DCAPTAIN_ENABLE_CHARGE=OFF \
+    -DCAPTAIN_RP2040=ON -DCAPTAIN_DEVICE=10s -DCAPTAIN_RAM_TRIAL=OFF -DCAPTAIN_ENABLE_CHARGE=OFF \
     -DCAPTAIN_RELEASE_TAG="$release_tag" -DCAPTAIN_USB_VID="$usb_vid" -DCAPTAIN_USB_PID="$usb_pid"
 cmake --build build-release
-python3 scripts/verify-release-uf2.py build-release/firmware/open_captain.uf2
+python3 scripts/verify-release-uf2.py build-release/firmware/open_captain_10s.uf2

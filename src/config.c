@@ -301,6 +301,10 @@ static bool parse_command(McPage *page, Tokens *tokens, const char *type, McComm
         command->opcode = MC_CMD_PAGE_PICKER;
         return true;
     }
+    if (same(type, "menu")) {
+        command->opcode = MC_CMD_MENU;
+        return true;
+    }
     const char *arg = next_token(tokens);
     if (!arg) return false;
     if (same(type, "preset") || same(type, "timeengine")) {
@@ -614,14 +618,15 @@ bool mc_page_parse(McPage *page, McReadByte read, void *context, McParseReport *
     return mc_page_parse_diagnostics(page, read, context, report, NULL);
 }
 
-void mc_page_demo(McPage *page, unsigned number) {
+void mc_page_demo(McPage *page, unsigned number, uint16_t active_keys, bool footswitch_menu) {
     mc_page_defaults(page);
     page->external = true;
     page->screen_brightness = 70;
     snprintf(page->name, sizeof(page->name), "%s", number ? "Effects" : "Programs");
     for (unsigned i = 0; i < MC_KEYS; ++i) {
+        if (!(active_keys & (1u << i))) continue;
         McKeyConfig *key = &page->keys[i];
-        const bool nav = i == 4 || i == 9;
+        const bool nav = !footswitch_menu && (i == 4 || i == 9);
         McCommand command = {.channel = 1, .number = (uint8_t)(40u + i), .value = (uint16_t)i};
         command.opcode = number ? MC_CMD_TOGGLE : MC_CMD_PC;
         if (number) command.value = 127;
@@ -639,5 +644,8 @@ void mc_page_demo(McPage *page, unsigned number) {
         else snprintf(label, sizeof(label), number ? "Effect %u" : "Program %u", i);
         action->name = save(page, label, strlen(label) + 1u);
         append(page, action, command);
+        if (footswitch_menu && (1u << i) == MC_KEY_B) {
+            append(page, &key->events[0][MC_HOLD], (McCommand){.opcode = MC_CMD_MENU});
+        }
     }
 }

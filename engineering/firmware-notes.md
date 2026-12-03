@@ -49,12 +49,12 @@ On the owner's Gold, the 0.2.20 trial displayed 3.1 V with USB connected and 2.4
 
 ### Charging trial
 
-Use the [standard flash build flags](../README.md#build-from-source) with `-B build-charging -DCAPTAIN_ENABLE_CHARGE=ON`. The output is `build-charging/firmware/open_captain_charge_trial.uf2`. Charging is off in the default flash and RAM builds.
+Use the [standard 10s flash build flags](../README.md#build-from-source) with `-B build-charging -DCAPTAIN_ENABLE_CHARGE=ON`. The output is `build-charging/firmware/open_captain_10s_charge_trial.uf2`. Charging is off in the default flash and RAM builds.
 
 The trial uses stock's per-page `battery_charge` switch, start window, sudden-drop check, and upper cutoff. It also deasserts the output when supply sense drops below 4.0 V, battery sense drops below 1.90 V, the page turns charging off, or the pedal enters USB Setup or expression calibration.
 
 1. Keep a setup backup. With the pedal powered off, fit a matching pair of rechargeable NiMH AA cells. Use the same external power source that worked with stock on this unit.
-2. Enter [BOOTSEL](../docs/recovery.md#enter-bootsel-from-open-captain) and copy `open_captain_charge_trial.uf2` to `RPI-RP2`.
+2. Enter [BOOTSEL](../docs/recovery.md#enter-bootsel-from-open-captain) and copy `open_captain_10s_charge_trial.uf2` to `RPI-RP2`.
 3. In USB Setup, copy the [Charge test preset](../examples/charging/page0.txt) to a free `OPENCP/supersetup/pageN.txt` slot. Eject the drive and hold **E**. Use **Page Picker** to open **Charge test**.
 4. Watch the battery icon in the lower left. A lightning bolt indicates that the firmware has enabled GP6. A GP29 estimate of 3.1 V exceeds stock's 2.8 V start threshold. Switch to a preset with `battery_charge = [off]` after checking and verify that the bolt clears if it was shown.
 
@@ -64,14 +64,18 @@ Stock's display routine derives its fill from the GP29 reading in 40 mV steps st
 
 The controller tests check the voltage boundaries, sudden-drop behavior, cutoff, and stopping when power or permission is lost. Checking charge current requires a separate electrical measurement.
 
+## Mini 6 and Nano 4 board maps
+
+The RAM trials use the switch GPIO maps from MAX and the matching PySwitch definitions. The LED chain is on GP7 with three pixels per switch and the bottom row's two side pixels swapped. The trials reuse the 240 × 240 ST7789 driver and the GP16/17 MIDI UART. The compact targets initialize the switch inputs, LEDs, display, and UART. The 10s encoder, ADC, and power-control pins are omitted from compact initialization. Hardware and stock recovery verification are still pending. [MAX board maps](https://github.com/MC-Music-Workshop/midi-captain-max/tree/64c58fced71728423c20baad501078cd7f803ecd/firmware/dev/devices) · [PySwitch board maps](https://github.com/Tunetown/PySwitch/tree/955fdd076a51ecf01eb8a15c917b20fe2c915a97/content/lib/pyswitch/hardware/devices)
+
 ## Verify locally
 
 Run the host tests from the README. To check the factory pages, set `factory` to the `MIDICAPTAIN 10S FS文件` folder in the extracted bundle.
 
 ```sh
 ./build-host/captain_check "$factory/supersetup/"*.txt examples/*/page0.txt
-picotool info -a build-ram/firmware/open_captain_ram_trial.uf2
-picotool info -a build-rp2040/firmware/open_captain.uf2
+picotool info -a build-ram-10s/firmware/open_captain_10s_ram_trial.uf2
+picotool info -a build-rp2040/firmware/open_captain_10s.uf2
 ```
 
 The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.

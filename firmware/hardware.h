@@ -4,8 +4,7 @@
 #include "captain/controller.h"
 #include "captain/expression.h"
 
-enum { MC_KEY_1 = 1u << 0, MC_KEY_2 = 1u << 1, MC_KEY_A = 1u << 5,
-       MC_KEY_B = 1u << 6, MC_KEY_E = 1u << 9 };
+#include "board_profile.h"
 
 void mc_board_init(void);
 uint16_t mc_board_keys(void);

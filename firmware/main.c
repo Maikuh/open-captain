@@ -44,14 +44,14 @@ static bool run_setup(const char *title, bool allow_calibration) {
             ejected = safe_to_play;
             released = false;
             requested = SETUP_WAIT;
-            if (ejected) mc_display_setup("Drive ejected", "Hold E to play");
+            if (ejected) mc_display_setup("Drive ejected", MC_BOARD_COMPACT ? "Hold B to play" : "Hold E to play");
             else mc_display_setup(title, instructions);
         }
         mc_display_poll();
         if (ejected) {
             const uint16_t keys = mc_board_keys();
             SetupAction action = SETUP_WAIT;
-            if (keys & MC_KEY_E) action = SETUP_PLAY;
+            if (keys & (MC_BOARD_COMPACT ? MC_KEY_B : MC_KEY_E)) action = SETUP_PLAY;
             else if (allow_calibration && calibration_requested(keys, mc_board_encoder_pressed()))
                 action = SETUP_CALIBRATE;
             if (action == SETUP_WAIT) {
@@ -102,18 +102,21 @@ static bool ram_setup(void) {
         mc_display_setup("Setup failed", "Power cycle to return to stock");
         for (;;) mc_display_poll();
     }
-    return run_setup("RAM trial", true);
+    return run_setup(CAPTAIN_DEVICE_LABEL " RAM trial", !MC_BOARD_COMPACT);
 }
 #endif
 
 static void play(bool configured, unsigned preferred_page, bool was_on_disk, bool calibrate) {
     McExpressionCalibration calibration[MC_EXPRESSION_INPUTS];
     mc_storage_load_calibration(calibration);
-    if (calibrate) mc_calibration_run(calibration, configured, mc_display_poll);
+    if (!MC_BOARD_COMPACT && calibrate) mc_calibration_run(calibration, configured, mc_display_poll);
     mc_board_prepare_play(calibration);
     mc_storage_init_pages();
     const unsigned page = preferred_page == MC_NO_PAGE ? mc_storage_recall_page() : preferred_page;
     const McPlatform platform = {
+        .active_keys = MC_BOARD_ACTIVE_KEYS,
+        .footswitch_menu = MC_BOARD_COMPACT,
+        .no_expression = MC_BOARD_COMPACT,
         .radio_available = !CAPTAIN_RAM_TRIAL,
         .has_page = mc_storage_page_exists, .load_page = mc_storage_load_page,
         .remember_page = mc_storage_remember_page,
@@ -143,7 +146,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
             controller.view.setup_sync_failed = true;
             controller.dirty = true;
         }
-        if (controller.view.calibration_open) {
+        if (!MC_BOARD_COMPACT && controller.view.calibration_open) {
             mc_expression_inputs_suspend();
             mc_calibration_run(calibration, configured, poll_performance);
             mc_expression_inputs_resume(&controller, calibration);

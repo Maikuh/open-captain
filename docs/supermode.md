@@ -42,6 +42,8 @@ Use separate `send` commands to enter digits in order. For example, `[HID][send]
 
 **Press the rotary knob down** to open **Menu**. Turn one notch per step to highlight an item, then press the knob to open it. Press **E** to go back while browsing the menu. The flash build includes **Wireless MIDI** alongside **Page Picker**, **Exp Calibration**, **USB Setup**, **MIDI Clock**, **Tap LED**, and **Track Start**.
 
+On the Mini 6 and Nano 4 RAM trials, hold **B** on the built-in pages to open the menu. Tap **1** or **2** to move, **A** to select, and **B** to go back. See the [RAM trial controls](recovery.md#mini-6-and-nano-4-controls) for custom presets.
+
 If you use the knob press to send the configured MIDI toggle, set `encoder_press = [midi]` in `[GlobalSetup]`, or choose **MIDI toggle** under **MIDI settings → Knob press**. Choose **Menu** to restore menu access. The setting for **Menu** is `encoder_press = [page_picker]`, so existing presets keep working. Turning the knob during performance still sends the configured encoder CC.
 
 ### Page Picker

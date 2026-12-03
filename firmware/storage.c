@@ -233,7 +233,7 @@ static bool parse_path(const char *path, McPage *target) {
 bool mc_storage_load_page(void *context, unsigned page, McPage *target) {
     if (!mc_storage_page_exists(context, page)) return false;
     if (!pages[page]) {
-        mc_page_demo(target, page);
+        mc_page_demo(target, page, MC_BOARD_ACTIVE_KEYS, MC_BOARD_COMPACT);
         return true;
     }
     char path[32];

@@ -6,3 +6,9 @@
 - [ ] Measure charge current and verify that charging stops at the voltage cutoff and when USB power is removed. Run these checks on each charging-capable board revision before enabling charging in the standard build. The bolt reports the firmware's GP6 command.
 
 In the USB-only check with the battery bay empty, the owner reported GP26 at 5.0 V and GP29 at 0.3 V with `battery_charge` both on and off. The GP29 reading is below the 1.90 V minimum for starting a charge.
+
+## Controller ports
+
+- [ ] Test the [Mini 6 and Nano 4 RAM trials](docs/recovery.md#run-the-trial) on physical units. Confirm flash layout and recovery before enabling persistent builds.
+- [ ] Reverse-engineer Lite 8 stock FW5 to map the switches, LEDs, display, flash layout, and recovery path.
+- [ ] Reverse-engineer EXP/SW Captain stock FW1.2 to identify its processor, expression and switch inputs, MIDI, storage, and recovery path.
