@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-set(CAPTAIN_VERSION 0.2.23)
+set(CAPTAIN_VERSION 0.2.24)
 option(CAPTAIN_RP2040 "Build Open Captain for the RP2040" OFF)
 option(CAPTAIN_RAM_TRIAL "Build the RP2040 firmware with volatile storage" OFF)
 if(CAPTAIN_RAM_TRIAL AND NOT CAPTAIN_RP2040)

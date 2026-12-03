@@ -57,6 +57,11 @@ async function main() {
   assert.equal(validate("encoder_press = [midi]").valid, true);
   assert.equal(validate("encoder_press = [page_picker]").valid, true);
   assert.equal(validate("encoder_press = [toggle]").valid, false);
+  const hid = (keys) => validate("[key1]\nshort_dw1 = [HID][send]" + keys + "[END]");
+  assert.deepEqual(hid("[ctrl][0]['9'][PN_1]"), { valid: true, diagnostics: [] });
+  for (const invalid of ["[10]", "['10']", "['A']", "['1]", "[1']"]) {
+    assert.equal(hid(invalid).valid, false, invalid);
+  }
   const navigationPage = [
     "[key5]", "keytimes = [2]", "short_dw1 = [preset][value_inc]",
     "short_up1 = [preset][value_dec]", "long2 = [preset][0x0C]",

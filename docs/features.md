@@ -11,7 +11,7 @@ Stock comparisons use the ten-switch FW 5.17.1. For hardware testing, see [Compa
 | [SuperMode footswitches](supermode.md) | ✅ | ✅ | Named press, hold, and release actions. Assign sequences and cycle through switch states. |
 | MIDI commands | ✅ | ✅ | PC, CC, CC toggles, notes, SysEx, System Common, and Real-Time. PC and CC banking. |
 | [MIDI routing and feedback](supermode.md#bidirectional-midi-and-sysex) | ✅ | ✅ | Two-way USB and DIN with MIDI thru, incoming CC control, and RGB SysEx feedback. |
-| USB HID | 🟡 | ✅ | Keyboard, keypad, mouse, and media. Number-row digits are pending in Open Captain. |
+| [USB HID](supermode.md#keyboard-number-keys) | ✅ | ✅ | Keyboard shortcuts, number row, numeric keypad, mouse, and media. |
 | [Tap tempo and RGB rings](supermode.md#tap-tempo) | ✅ | ✅ | Tap BPM, scaled CC, and RGB colors. Open Captain can dim or turn off LEDs between flashes. |
 | [Continuous MIDI Clock](supermode.md#midi-clock) | ✅ | ❌ | Send clock over USB, DIN, or both. Follow a host over USB or DIN. |
 | [Time Engine](supermode.md#start-time-engine-playback-on-a-beat) | ✅ | ✅ | Record and play MIDI tracks. |

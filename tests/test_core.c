@@ -274,6 +274,38 @@ static void test_player_preset(void) {
     assert(!fixture.view.remote_name[0] && fixture.midi_count == 1);
 }
 
+static void test_hid_number_row(void) {
+    static McPage page;
+    static const struct { const char *name; McHidOp op; } operations[] = {
+        {"send", MC_HID_SEND}, {"press", MC_HID_PRESS}, {"release", MC_HID_RELEASE},
+    };
+    for (unsigned i = 0; i < sizeof(operations) / sizeof(operations[0]); ++i) {
+        const char *op = operations[i].name;
+        for (unsigned digit = 0; digit <= 9; ++digit) {
+            char source[128];
+            snprintf(source, sizeof(source),
+                     "[key1]\nshort_dw1 = [HID][%s][%u][END] [HID][%s]['%u'][END]\n",
+                     op, digit, op, digit);
+            assert(load_text(&page, source));
+            const uint8_t expected[9] = {0, 0, 0, digit ? 0x1d + digit : 0x27};
+            const McList list = page.keys[0].events[0][MC_DOWN];
+            assert(list.first && list.last && list.first != list.last);
+            for (uint16_t index = list.first; index; index = page.commands[index].next) {
+                const McCommand command = page.commands[index];
+                assert(command.opcode == MC_CMD_HID && command.op == operations[i].op);
+                assert(command.size == sizeof(expected));
+                assert(!memcmp(page.payload + command.data, expected, sizeof(expected)));
+            }
+        }
+    }
+
+    assert(load_text(&page, "[key1]\nshort_dw1 = [HID][send][ctrl][0]['1'][PN_0][PN_1][END]\n"));
+    const McCommand chord = page.commands[page.keys[0].events[0][MC_DOWN].first];
+    const uint8_t expected[9] = {1, 0, 0, 0x27, 0x1e, 0x62, 0x59};
+    assert(chord.op == MC_HID_SEND && chord.size == sizeof(expected));
+    assert(!memcmp(page.payload + chord.data, expected, sizeof(expected)));
+}
+
 static void test_display_settings(void) {
     static McPage page;
     assert(load_text(&page, "[GlobalSetup]\npage_name=[Scene]\n"));
@@ -1075,6 +1107,7 @@ int main(void) {
     test_usb_packets();
     test_kemper();
     test_player_preset();
+    test_hid_number_row();
     test_display_settings();
     test_page_picker();
     test_runtime_calibration_and_midi_feedback();

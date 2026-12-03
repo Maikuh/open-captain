@@ -32,6 +32,12 @@ MIDI Learn preserves message order, channel, and wire numbers. It sends the sequ
 
 All file handling runs locally in the browser. Restore ZIPs contain only additions and replacements. The browser reads the source and destination and leaves file copying and removal to you. If your browser cannot open a compressed ZIP, extract it and choose its setup folder. Leave enough free space on the destination for the files and filesystem overhead. The RAM trial drive is smaller than the installed firmware's drive.
 
+### Keyboard number keys
+
+In a switch command, use `[HID][send][1][END]` or `[HID][send]['1'][END]` for the main keyboard's **1** key. Both forms work for **0–9** with `send`, `press`, and `release`. Use `[HID][send][ctrl][1][END]` for a shortcut or `[HID][send][PN_1][END]` for the numeric keypad.
+
+Use separate `send` commands to enter digits in order. For example, `[HID][send][1][END] [HID][send][0][END]` enters **10**.
+
 ## Rotary menu
 
 **Press the rotary knob down** to open **Menu**. Turn one notch per step to highlight an item, then press the knob to open it. Press **E** to go back while browsing the menu. The flash build includes **Wireless MIDI** alongside **Page Picker**, **Exp Calibration**, **USB Setup**, **MIDI Clock**, **Tap LED**, and **Track Start**.

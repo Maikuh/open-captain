@@ -229,13 +229,19 @@ static bool hid_command(McPage *page, Tokens *tokens, McCommand *command) {
             continue;
         }
         usage = named_byte(keys, COUNT_OF(keys), arg);
+        const size_t length = strlen(arg);
+        char digit = length == 1 ? arg[0] : '\0';
+        if (length == 3 && arg[0] == '\'' && arg[2] == '\'') digit = arg[1];
         unsigned n;
-        if (!usage && strlen(arg) == 1 && isalpha((unsigned char)*arg)) {
+        if (!usage && length == 1 && isalpha((unsigned char)*arg)) {
             if (letters < 6) text[letters++] = *arg;
             usage = 4u + (unsigned)(tolower((unsigned char)*arg) - 'a');
+        } else if (!usage && digit >= '0' && digit <= '9') {
+            /* USB HID places the main keyboard's 0 after 1-9. */
+            usage = digit == '0' ? 0x27u : 0x1eu + (unsigned)(digit - '1');
         } else if (!usage && (arg[0] == 'f' || arg[0] == 'F') && number(arg + 1, 12, &n) && n) {
             usage = 57 + n;
-        } else if (!usage && strlen(arg) == 4 && !strncasecmp(arg, "pn_", 3) &&
+        } else if (!usage && length == 4 && !strncasecmp(arg, "pn_", 3) &&
                    number(arg + 3, 9, &n) && n) {
             usage = 88 + n;
         }
