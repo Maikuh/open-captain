@@ -3,6 +3,8 @@
 .captain-tool .midi-connection { border-block: 1px solid var(--border); margin-block: 1.5rem; padding-block: 1rem; }
 .captain-tool .midi-connection .section-heading { margin-bottom: .15rem; }
 .captain-tool .midi-ports { margin: .75rem 0 0; }
+.captain-tool .midi-filters { margin-top: .55rem; }
+.captain-tool #midi-capture-status:empty { margin: 0; }
 .captain-tool .midi-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .captain-tool .midi-check { display: inline-flex; gap: .45rem; align-items: center; }
 .captain-tool .monitor button:disabled { cursor: default; }

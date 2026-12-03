@@ -22,6 +22,11 @@ function mountMidiMonitor(root, hash) {
   const controlChannel = byId("midi-control-channel");
   const color = byId("midi-color");
   const log = byId("midi-log");
+  const filterPort = byId("midi-filter-port");
+  const filterChannel = byId("midi-filter-channel");
+  const filterType = byId("midi-filter-type");
+  const exportButton = byId("midi-export");
+  const captureStatus = byId("midi-capture-status");
   const scroll = byId("midi-scroll");
   const clockIn = byId("clock-input-tempo");
   const clockTempo = byId("clock-output-bpm");
@@ -33,8 +38,10 @@ function mountMidiMonitor(root, hash) {
   const outputDeadlines = new WeakMap();
   const logLimit = 250;
   const rawPreviewLimit = 256;
+  const rawCaptureLimit = 8192;
   const portsUsedForOutput = new Set();
   const records = [];
+  const logRows = new WeakMap();
   let model = captainModels.current();
   let logFrame = null;
   let access = null;
@@ -52,11 +59,32 @@ function mountMidiMonitor(root, hash) {
     element.toggleAttribute("data-error", error);
   }
 
+  for (let channel = 1; channel <= 16; channel++) filterChannel.add(new Option(String(channel), channel));
+
+  function matchingRecords() {
+    return records.filter(({ port, channel, type }) =>
+      (!filterPort.value || filterPort.value === port) &&
+      (!filterChannel.value || Number(filterChannel.value) === channel) &&
+      (!filterType.value || filterType.value === type));
+  }
+
   function showLog() {
     logFrame = null;
+    const selected = filterPort.value;
+    const ports = new Map(records.map(({ port, name, portType }) => [port, name + " (" + portType + ")"]));
+    if (selected && !ports.has(selected)) ports.set(selected, filterPort.selectedOptions[0].textContent);
+    if (filterPort.options.length !== ports.size + 1 ||
+        [...ports].some(([id, name], index) => filterPort.options[index + 1]?.value !== id ||
+          filterPort.options[index + 1]?.textContent !== name)) {
+      filterPort.replaceChildren(new Option("All ports", ""), ...Array.from(ports, ([id, name]) => new Option(name, id)));
+      filterPort.value = selected;
+    }
     const follow = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop < 12;
-    const batch = document.createDocumentFragment();
-    for (const { time, direction, name, detail, raw, state } of records) {
+    const top = scroll.scrollTop;
+    const entries = matchingRecords();
+    const rows = entries.map((entry) => {
+      if (logRows.has(entry)) return logRows.get(entry);
+      const { time, direction, name, detail, bytes: raw, size, state } = entry;
       const row = document.createElement("li");
       row.className = "midi-row";
       row.dataset.kind = state;
@@ -73,19 +101,28 @@ function mountMidiMonitor(root, hash) {
       port.textContent = name;
       message.append(tag, detail, port);
       row.append(timestamp, message);
-      if (raw) {
+      if (raw?.length) {
         const bytes = document.createElement("code");
         bytes.className = "midi-bytes";
-        bytes.textContent = raw;
+        bytes.textContent = hexBytes(raw.subarray(0, rawPreviewLimit)) +
+          (size > rawPreviewLimit ? " … +" + (size - rawPreviewLimit) + " bytes" : "");
         row.append(bytes);
       }
-      batch.append(row);
+      logRows.set(entry, row);
+      return row;
+    });
+    const visible = new Set(rows);
+    for (const row of [...log.children]) if (!visible.has(row)) row.remove();
+    let next = log.firstElementChild;
+    for (const row of rows) {
+      if (row === next) next = next.nextElementSibling;
+      else log.insertBefore(row, next);
     }
-    log.append(batch);
-    while (log.children.length > logLimit) log.firstElementChild.remove();
-    records.length = 0;
-    byId("midi-empty").hidden = Boolean(log.children.length);
-    if (follow) scroll.scrollTop = scroll.scrollHeight;
+    const empty = byId("midi-empty");
+    empty.textContent = records.length ? "No events match these filters." : "Select an input and press a footswitch to begin.";
+    empty.hidden = entries.length > 0;
+    exportButton.disabled = !entries.length;
+    scroll.scrollTop = follow ? scroll.scrollHeight : top;
   }
 
   function record(entry) {
@@ -94,11 +131,18 @@ function mountMidiMonitor(root, hash) {
     if (logFrame === null) logFrame = requestAnimationFrame(showLog);
   }
 
-  function recordMidi(direction, port, bytes, time) {
-    const raw = hexBytes(bytes.subarray(0, rawPreviewLimit));
-    const remainder = bytes.length > rawPreviewLimit ? " … +" + (bytes.length - rawPreviewLimit) + " bytes" : "";
-    const detail = describeMidi(bytes, (key) => captainModels.label(model, key));
-    record({ time, direction, name: portName(port), detail, raw: raw + remainder, state: "message" });
+  function portDetails(port) {
+    return { port: port.type + ":" + port.id, name: portName(port), portType: port.type };
+  }
+
+  function recordMidi(direction, port, bytes, time, label) {
+    const status = bytes[0];
+    const channel = status < 0xf0 ? (status & 15) + 1 : null;
+    const type = status < 0xf0 ? ["note", "note", "pressure", "cc", "pc", "pressure", "pitch"][(status >> 4) - 8] :
+      status === 0xf0 ? "sysex" : status >= 0xf8 ? "realtime" : "system";
+    const detail = label ?? describeMidi(bytes, (key) => captainModels.label(model, key));
+    record({ time, direction, ...portDetails(port), detail, type, channel, size: bytes.length,
+      bytes: Uint8Array.from(bytes.subarray(0, rawCaptureLimit)), state: "message" });
   }
 
   function receive(event) {
@@ -265,14 +309,14 @@ function mountMidiMonitor(root, hash) {
     const ports = new Map([...inputs, ...outputs].map((port) => [port.type + ":" + port.id, port]));
     for (const [id, port] of knownPorts) {
       if (!ports.has(id)) {
-        record({ time: performance.now(), direction: "Disconnected", name: portName(port),
-          detail: port.type === "input" ? "Input" : "Output", state: "disconnected" });
+        record({ time: performance.now(), direction: "Disconnected", ...portDetails(port),
+          detail: port.type === "input" ? "Input" : "Output", type: "connection", state: "disconnected" });
       }
     }
     for (const [id, port] of ports) {
       if (!knownPorts.has(id)) {
-        record({ time: performance.now(), direction: "Connected", name: portName(port),
-          detail: port.type === "input" ? "Input" : "Output", state: "connected" });
+        record({ time: performance.now(), direction: "Connected", ...portDetails(port),
+          detail: port.type === "input" ? "Input" : "Output", type: "connection", state: "connected" });
       }
     }
     const changed = ports.size !== knownPorts.size || [...ports.keys()].some((id) => !knownPorts.has(id));
@@ -371,12 +415,42 @@ function mountMidiMonitor(root, hash) {
     pause.setAttribute("aria-pressed", String(paused));
   });
 
-  byId("midi-clear").addEventListener("click", () => {
+  function refreshLog() {
     if (logFrame !== null) cancelAnimationFrame(logFrame);
-    logFrame = null;
+    showLog();
+  }
+
+  for (const filter of [filterPort, filterChannel, filterType]) {
+    filter.addEventListener("change", () => {
+      refreshLog();
+      captureStatus.textContent = matchingRecords().length + " matching events.";
+    });
+  }
+
+  exportButton.addEventListener("click", () => {
+    const entries = matchingRecords().map(({ time, direction, name, portType, type, channel, detail, bytes, size }) => ({
+      timeMs: time, direction, port: name, portType, type, channel: channel ?? null, detail,
+      hex: bytes ? hexBytes(bytes) : null, byteCount: size ?? 0, truncated: Boolean(bytes && size > bytes.length),
+    }));
+    if (!entries.length) return;
+    const file = new Blob([JSON.stringify({ timeOrigin: new Date(performance.timeOrigin).toISOString(),
+      events: entries }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "open-captain-midi.json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    captureStatus.textContent = "Exported " + entries.length + " events.";
+  });
+
+  byId("midi-clear").addEventListener("click", () => {
     records.length = 0;
-    log.replaceChildren();
-    byId("midi-empty").hidden = false;
+    filterPort.value = "";
+    refreshLog();
+    captureStatus.textContent = "Activity cleared.";
   });
 
   function updateComposer() {
@@ -481,12 +555,10 @@ function mountMidiMonitor(root, hash) {
       }
       const start = performance.now();
       output.send(bytes, start);
-      if (displayText) record({ time: start, direction: "Sent", name: portName(output),
-        detail: "Host display text", raw: hexBytes(bytes), state: "message" });
-      else recordMidi("Sent", output, bytes, start);
+      recordMidi("Sent", output, bytes, start, displayText ? "Host display text" : undefined);
       if (interval) {
         output.send(bytes, start + interval);
-        recordMidi("Queued", output, bytes, start);
+        recordMidi("Queued", output, bytes, start + interval);
         updateStatus(sendStatus, "Queued two taps " + interval + " ms apart. Check BPM on the pedal.");
       } else updateStatus(sendStatus, "Sent to " + portName(output) + ".");
     } catch (error) {

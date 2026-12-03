@@ -57,14 +57,29 @@
           <div class="midi-actions">
             <button type="button" id="midi-pause" aria-pressed="false">Pause input</button>
             <button type="button" id="midi-clear">Clear</button>
+            <button type="button" id="midi-export" disabled>Export JSON</button>
           </div>
         </div>
         <label class="midi-check hint"><input type="checkbox" id="midi-clock"> Show clock and active sensing</label>
+        <div class="form-grid midi-filters">
+          <label>Filter port <select id="midi-filter-port"><option value="">All ports</option></select></label>
+          <label>Filter channel <select id="midi-filter-channel"><option value="">All channels</option></select></label>
+          <label>Message type
+            <select id="midi-filter-type">
+              <option value="">All events</option><option value="note">Notes</option>
+              <option value="cc">Control Change</option><option value="pc">Program Change</option>
+              <option value="pitch">Pitch Bend</option><option value="pressure">Aftertouch</option>
+              <option value="sysex">SysEx</option><option value="system">System Common</option>
+              <option value="realtime">System Real-Time</option><option value="connection">Connection</option>
+            </select>
+          </label>
+        </div>
         <div id="midi-scroll" class="midi-scroll" tabindex="0" role="region" aria-label="MIDI activity log">
           <p id="midi-empty">Select an input and press a footswitch to begin.</p>
           <ol id="midi-log" role="list"></ol>
         </div>
         <p class="hint">Time is measured from when this tab opened. The log keeps the latest 250 events.</p>
+        <p id="midi-capture-status" class="hint" role="status"></p>
       </section>
 
       <section class="midi-composer" aria-labelledby="send-title">
