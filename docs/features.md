@@ -28,7 +28,7 @@ Stock comparisons use the ten-switch FW 5.17.1. For hardware testing, see [Compa
 | [Preset navigation](supermode.md#page-picker) | ✅ | ✅ | Open Captain includes a named page picker and optional page-load CC across 100 slots. |
 | [Rotary controls](supermode.md#rotary-menu) | ✅ | ✅ | Configurable rotary CC and push toggle. Open Captain can open its menu with a press. |
 | [USB Setup](supermode.md#usb-setup) | ✅ | ✅ | Open Captain also opens USB Setup from the rotary menu. |
-| [Preset Editor](../editor/index.html) | ✅ | 🟡 | Open Captain adds multi-page editing, validation, and MIDI Learn. The stock editor leaves SysEx and HID to page text. |
+| [Preset Editor](../editor/index.html) | ✅ | 🟡 | Open Captain adds multi-page editing, validation, MIDI Learn, and [applying edits with a backup and preview](supermode.md#apply-preset-edits-to-the-pedal). The stock editor leaves SysEx and HID to page text. |
 | [MIDI Monitor](../editor/midi-monitor.html) | ✅ | ❌ | Inspect and send MIDI or SysEx. Test switch gestures, RGB, and tap tempo. |
 | [Setup backup and restore](supermode.md#back-up-or-restore-a-setup) | ✅ | ✅ | Open Captain adds ZIP backups and restore previews. Stock uses file copies. |
 | [Installation and recovery](recovery.md) | ✅ | ✅ | Open Captain offers a persistent UF2, a RAM trial build, and a rotary BOOTSEL shortcut. Stock uses its HTML updater. |

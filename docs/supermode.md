@@ -5,7 +5,7 @@
 1. Open the [Preset Editor](../editor/index.html) and select your **Captain model**. The switch layout and display preview follow that model.
 2. **Open pages** accepts multiple `pageN.txt` files. Use **Current page** to switch between drafts. **New page** and **New starter preset** use the first free slot. The starter adds Program Changes, LED colors, and the model's menu shortcut. Choose a footswitch, gesture, and cycle step to edit its commands.
 3. Use **Configuration text** for advanced or imported settings. Structured edits preserve other settings and comments. Export uses UTF-8 with LF line endings. The display preview illustrates the selected layout and palette.
-4. **Download page** saves the selected page. **Download all (.zip)** saves every open page. Extract the ZIP and copy its `supersetup/pageN.txt` files to `OPENCP/supersetup`. Use `page0.txt` through `page99.txt`, picking a free slot or replacing the intended page. See [USB Setup](#usb-setup) to return to play and try the changes.
+4. Use [Apply to OPENCP](#apply-preset-edits-to-the-pedal) to write the open pages to the pedal. To install manually, use **Download page** or **Download all (.zip)** and copy the `pageN.txt` files to `OPENCP/supersetup`. Use `page0.txt` through `page99.txt`, picking a free slot or replacing the intended page. See [USB Setup](#usb-setup) to return to play and try the changes.
 
 **Check page** validates the preset. Select a line number to fix an error before downloading. Unknown settings and assignments for unavailable switches are shown as warnings and preserved in downloads.
 
@@ -31,6 +31,14 @@ MIDI Learn preserves message order, channel, and wire numbers. It sends the sequ
 4. Review the preview and remove only the listed files if you want the destination to match the backup. This includes any older calibration slot or global setting that is absent from the backup. Extract **Download restore files**, then copy the individual files into their matching locations on `OPENCP`. Leave the `supersetup` and `timeengine` folders in place. Eject the drive and hold **E** to apply the setup. Resuming from USB Setup tries the previously active page first.
 
 All file handling runs locally in the browser. Restore ZIPs contain only additions and replacements. The browser reads the source and destination and leaves file copying and removal to you. If your browser cannot open a compressed ZIP, extract it and choose its setup folder. Leave enough free space on the destination for the files and filesystem overhead. The RAM trial drive is smaller than the installed firmware's drive.
+
+### Apply preset edits to the pedal
+
+1. Enter [USB Setup](#usb-setup) and wait for `OPENCP` to mount. Open or create the presets you want to install in the editor.
+2. Select **Apply to OPENCP → Choose OPENCP drive** and grant write access to `OPENCP`. The preview lists the page files that will be added or replaced.
+3. Select **Back up and apply**. Save `open-captain-before-apply.zip` on your computer. The editor saves the backup, checks the drive against the preview, writes the changed pages, and reads them back to verify them. When it finishes, eject `OPENCP` and use the pedal's resume switch.
+
+Apply adds or replaces preset pages. If you moved a page to a different slot, remove its old file separately. If your browser or operating system restricts writing to the drive, use **Download page** or **Download all (.zip)** and copy the files manually. [Browser directory access](https://developer.chrome.com/docs/capabilities/web-apis/file-system-access#opening_a_directory_and_enumerating_its_contents)
 
 ### Keyboard number keys
 

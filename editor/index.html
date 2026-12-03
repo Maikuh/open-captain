@@ -57,6 +57,17 @@
       <button autofocus>Close</button>
     </form>
   </dialog>
+  <dialog class="editor-dialog" id="apply-dialog" aria-labelledby="apply-title">
+    <h1 id="apply-title">Apply to OPENCP</h1>
+    <p>Put the pedal in USB Setup, then choose its <code>OPENCP</code> drive.</p>
+    <p id="apply-status" role="status"></p>
+    <ul id="apply-changes" class="setup-changes" hidden></ul>
+    <form id="apply-form" method="dialog" class="file-actions setup-actions" aria-labelledby="apply-title">
+      <button id="apply-close" value="close" autofocus>Close</button>
+      <button id="apply-choose" type="button">Choose OPENCP drive</button>
+      <button id="apply-confirm" class="primary" value="apply" hidden>Back up and apply</button>
+    </form>
+  </dialog>
   <dialog class="editor-dialog" id="learn-dialog" aria-labelledby="learn-title" aria-describedby="learn-target">
     <h1 id="learn-title">Learn MIDI</h1>
     <p id="learn-target"></p>
@@ -84,7 +95,7 @@
   <main>
     <div class="intro">
       <h1>Preset editor</h1>
-      <p>Edit SuperMode pages and copy them to <code>OPENCP/supersetup</code>.</p>
+      <p>Edit SuperMode pages for your <code>OPENCP</code> setup drive.</p>
     </div>
     <div class="device-selection">
       <label for="preset-model">Captain model</label>
@@ -96,6 +107,7 @@
       <button id="open-page" type="button">Open pages</button>
       <input id="page-file" type="file" accept=".txt,text/plain" multiple hidden>
       <button id="open-setup" type="button">Open setup</button>
+      <button id="apply-setup" type="button" hidden>Apply to OPENCP</button>
       <button id="download" class="primary" type="button">Download page</button>
       <button id="download-all" type="button">Download all (.zip)</button>
     </div>

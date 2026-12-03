@@ -14,6 +14,12 @@ function mountSetup(editor) {
   const setupStatus = byId("setup-status");
   const setupPreview = byId("setup-preview");
   const setupRestore = byId("setup-restore");
+  const applyDialog = byId("apply-dialog");
+  const applyStatus = byId("apply-status");
+  const applyChanges = byId("apply-changes");
+  const applyChoose = byId("apply-choose");
+  const applyConfirm = byId("apply-confirm");
+  const applyClose = byId("apply-close");
   const markerName = "OPENCP.ID";
   const folderPickerAvailable = "webkitdirectory" in setupFolder;
   const setupEncoder = new TextEncoder();
@@ -24,6 +30,8 @@ function mountSetup(editor) {
   let restore;
   let setupSession = 0;
   let setupBusy = false;
+  let applyPreview;
+  let applyBusy = false;
 
   function setupPath(path) {
     if (/^(?:supersetup\/page(?:0|[1-9]\d?)|timeengine\/timetrack[1-9]\d?)\.txt$/i.test(path)) {
@@ -146,6 +154,13 @@ function mountSetup(editor) {
     }
     for (const [number, text] of changes) files.set("supersetup/" + fileName(number), setupEncoder.encode(text));
     const numbers = [...files.keys()].map(setupPageSlot).filter((number) => number !== null);
+    await validateEdits(changes, numbers);
+    const size = [...files.values()].reduce((total, bytes) => total + bytes.length, 0);
+    if (size > driveCapacity) throw new Error("The edited setup exceeds 512 KiB.");
+    return files;
+  }
+
+  async function validateEdits(changes, numbers) {
     if (changes.length) {
       const validate = await captainValidator;
       if (!validate) throw new Error(validatorUnavailable().diagnostics[0].message);
@@ -153,19 +168,20 @@ function mountSetup(editor) {
         const result = validate(text, number, numbers);
         const error = result.diagnostics.find((diagnostic) => !diagnostic.warning);
         if (!result.valid) {
-          throw new Error("Fix " + fileName(number) + " before exporting. " + (error?.message ?? "Check the page in the editor."));
+          throw new Error("Fix " + fileName(number) + " first. " + (error?.message ?? "Check the page in the editor."));
         }
       }
     }
-    const size = [...files.values()].reduce((total, bytes) => total + bytes.length, 0);
-    if (size > driveCapacity) throw new Error("The edited setup exceeds 512 KiB.");
-    return files;
   }
 
   function downloadSetup(name, files) {
+    downloadFile(name, setupArchive(files));
+  }
+
+  function setupArchive(files) {
     const entries = [...files].sort(([first], [second]) => first.localeCompare(second))
       .map(([path, bytes]) => ({ name: path, bytes }));
-    downloadFile(name, makeZipArchive(entries));
+    return makeZipArchive(entries);
   }
 
   function previewRestore(destination, desired, name) {
@@ -272,5 +288,204 @@ function mountSetup(editor) {
   setupRestore.addEventListener("click", () => {
     downloadSetup("open-captain-restore.zip", restore.writes);
     reportSetup("Downloaded the restore files. Use the preview to apply them to OPENCP.");
+  });
+
+  async function readDrive(root) {
+    const entries = [];
+    const pageHandles = new Map();
+    let presetDirectory;
+    async function collect(handle, name) {
+      if (handle.kind !== "file" || !setupPath(name)) return;
+      const file = await handle.getFile();
+      entries.push({ name, size: file.size, read: async () => new Uint8Array(await file.arrayBuffer()) });
+      const slot = setupPageSlot(name.toLowerCase());
+      if (slot !== null) pageHandles.set(slot, handle);
+    }
+    for await (const [name, handle] of root.entries()) {
+      const directory = name.toLowerCase();
+      if (handle.kind === "directory" && (directory === "supersetup" || directory === "timeengine")) {
+        if (directory === "supersetup") {
+          if (presetDirectory) throw new Error("The setup has more than one supersetup folder.");
+          presetDirectory = handle;
+        }
+        for await (const [fileName, file] of handle.entries()) await collect(file, directory + "/" + fileName);
+      } else await collect(handle, name);
+    }
+    const files = await readSetup(entries);
+    if (!presetDirectory) throw new Error("The selected drive is missing its supersetup folder.");
+    return { files, presetDirectory, pageHandles };
+  }
+
+  function showApplyStatus(message, error = false) {
+    applyStatus.textContent = message;
+    applyStatus.toggleAttribute("data-error", error);
+  }
+
+  function clearApplyPreview() {
+    applyPreview = null;
+    applyChanges.replaceChildren();
+    applyChanges.hidden = applyConfirm.hidden = true;
+  }
+
+  async function withApplyControls(work) {
+    if (applyBusy) return;
+    applyBusy = applyChoose.disabled = applyConfirm.disabled = applyClose.disabled = true;
+    try {
+      await work();
+    } catch (error) {
+      if (applyDialog.open) showApplyStatus(error.message, true);
+    } finally {
+      applyBusy = applyChoose.disabled = applyConfirm.disabled = applyClose.disabled = false;
+    }
+  }
+
+  async function previewApply(root) {
+    if (![...pages.values()].some((page) => !page.placeholder)) {
+      throw new Error("Open or create a preset page before applying changes.");
+    }
+    const drive = await readDrive(root);
+    const inventory = new Set(drive.pageHandles.keys());
+    const changes = [];
+    let size = [...drive.files.values()].reduce((total, bytes) => total + bytes.length, 0);
+    for (const slot of pageNumbers()) {
+      const page = pages.get(slot);
+      if (page.placeholder) continue;
+      const path = "supersetup/" + fileName(slot);
+      const before = drive.files.get(path);
+      const text = exportText(page.text);
+      const bytes = setupEncoder.encode(text);
+      if (before) {
+        let previousText;
+        try { previousText = exportText(setupDecoder.decode(before).replace(/\r\n?/g, "\n")); }
+        catch { /* Preserve the original bytes in the backup if this page is replaced. */ }
+        if (text === previousText) continue;
+      }
+      inventory.add(slot);
+      size += bytes.length - (before?.length ?? 0);
+      changes.push({ slot, path, before, text, bytes });
+    }
+    if (size > driveCapacity) throw new Error("The edited setup exceeds 512 KiB.");
+    await validateEdits(changes.map(({ slot, text }) => [slot, text]), [...inventory]);
+    if (!applyDialog.open) return;
+    if (!changes.length) {
+      showApplyStatus("The open pages already match " + root.name + ".");
+      return;
+    }
+    applyPreview = { root, drive, changes };
+    for (const { path, before } of changes) {
+      const item = document.createElement("li");
+      item.textContent = (before ? "Replace " : "Add ") + path;
+      applyChanges.append(item);
+    }
+    applyChanges.hidden = applyConfirm.hidden = false;
+    showApplyStatus("Review the changes for " + root.name + ". Save a backup on your computer before writing.");
+  }
+
+  async function writeFile(handle, data) {
+    const stream = await handle.createWritable({ mode: "exclusive" });
+    try {
+      await stream.write(data);
+      await stream.close();
+    } catch (error) {
+      await stream.abort().catch(() => {});
+      throw error;
+    }
+  }
+
+  async function applyPage(drive, change) {
+    const { slot, before, bytes } = change;
+    const name = fileName(slot);
+    const existing = drive.pageHandles.get(slot);
+    const current = await drive.presetDirectory.getFileHandle(existing?.name ?? name).catch((error) => {
+      if (error.name !== "NotFoundError") throw error;
+      return null;
+    });
+    if (Boolean(current) !== Boolean(before) ||
+        (current && !sameFile(new Uint8Array(await (await current.getFile()).arrayBuffer()), before))) {
+      throw new Error(name + " changed on the drive. Preview the changes again.");
+    }
+    const target = current ?? await drive.presetDirectory.getFileHandle(name, { create: true });
+    try {
+      await writeFile(target, bytes);
+    } catch (error) {
+      // Creating a new handle can leave an empty file when its write fails.
+      if (!current) {
+        const file = await target.getFile().catch(() => null);
+        if (file?.size === 0) await drive.presetDirectory.removeEntry(name).catch(() => {});
+      }
+      throw error;
+    }
+    const saved = new Uint8Array(await (await target.getFile()).arrayBuffer());
+    if (!sameFile(saved, bytes)) throw new Error("Could not verify " + name + " after writing.");
+  }
+
+  byId("apply-setup").hidden = typeof window.showDirectoryPicker !== "function" ||
+    typeof window.showSaveFilePicker !== "function";
+  byId("apply-setup").addEventListener("click", () => {
+    clearApplyPreview();
+    showApplyStatus("");
+    applyDialog.showModal();
+    applyChoose.focus();
+  });
+  applyDialog.addEventListener("cancel", (event) => {
+    if (applyBusy) event.preventDefault();
+  });
+  applyChoose.addEventListener("click", () => {
+    clearApplyPreview();
+    showApplyStatus("");
+    void withApplyControls(async () => {
+      let root;
+      try { root = await window.showDirectoryPicker({ mode: "readwrite", id: "open-captain-setup" }); }
+      catch (error) {
+        if (error.name === "AbortError") return;
+        throw error;
+      }
+      await previewApply(root);
+    });
+  });
+  byId("apply-form").addEventListener("submit", (event) => {
+    if (event.submitter !== applyConfirm) return;
+    event.preventDefault();
+    if (!applyPreview || applyBusy) return;
+    const { root, drive, changes } = applyPreview;
+    void withApplyControls(async () => {
+      let backup;
+      try {
+        backup = await window.showSaveFilePicker({ id: "open-captain-backup",
+          suggestedName: "open-captain-before-apply.zip", excludeAcceptAllOption: true,
+          types: [{ description: "Open Captain setup backup", accept: { "application/zip": [".zip"] } }] });
+      } catch (error) {
+        if (error.name === "AbortError") return;
+        throw error;
+      }
+      if (!applyDialog.open) return;
+      if (await root.resolve(backup)) throw new Error("Save the backup outside the selected setup drive.");
+      await writeFile(backup, setupArchive(drive.files));
+      const fresh = await readDrive(root);
+      if (!applyDialog.open) return;
+      if (drive.files.size !== fresh.files.size || [...drive.files].some(([path, bytes]) =>
+        !fresh.files.has(path) || !sameFile(bytes, fresh.files.get(path)))) {
+        clearApplyPreview();
+        throw new Error("The drive changed after the preview. Choose it again to compare the latest files.");
+      }
+      let applied = 0;
+      try {
+        for (const change of changes) {
+          if (!applyDialog.open) return;
+          await applyPage(fresh, change);
+          const page = pages.get(change.slot);
+          if (page && exportText(page.text) === change.text) markSaved(change.slot);
+          applied += 1;
+        }
+      } catch (error) {
+        throw new Error(applied + " of " + changes.length + " pages verified. " +
+          error.message + " Reopen the drive to preview the remaining changes.");
+      } finally {
+        clearApplyPreview();
+        renderPagePicker();
+      }
+      showApplyStatus("Applied " + applied + (applied === 1 ? " page. " : " pages. ") +
+        "Eject OPENCP and use the pedal's resume switch to return to play.");
+    });
   });
 }

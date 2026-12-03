@@ -174,7 +174,7 @@ body.captain-tool { margin: 0; }
 .captain-tool .setup-actions { margin-top: .7rem; }
 .captain-tool .setup-close { text-align: end; }
 .captain-tool .setup-changes { list-style: disc; display: grid; gap: .25rem; padding-inline-start: 1.3rem; margin-block: .65rem; }
-.captain-tool #setup-status[data-error], .captain-tool #learn-status[data-error], .captain-tool .setup-changes [data-removal] { color: var(--danger); }
+.captain-tool #setup-status[data-error], .captain-tool #apply-status[data-error], .captain-tool #learn-status[data-error], .captain-tool .setup-changes [data-removal] { color: var(--danger); }
 .captain-tool #learn-midi, .captain-tool .learn-port, .captain-tool .learn-actions { margin-top: .7rem; }
 .captain-tool .learn-sysex { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.6rem; }
 .captain-tool .learn-messages { padding-inline-start: 1.6rem; margin: .5rem 0; }
