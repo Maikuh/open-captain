@@ -9,8 +9,8 @@ The current Open Captain image targets ten-switch Gold, Blue, and STD MIDI Capta
 | Device | Status | Notes |
 | --- | :---: | --- |
 | MIDI Captain Gold (10-switch) | ✅ | SuperMode, USB MIDI, USB Setup, and rollback to stock tested. |
-| MIDI Captain Blue (10-switch) | ⚠️ | Shared ten-switch build. Wireless MIDI testing pending. |
-| MIDI Captain STD (10-switch, black) | ⚠️ | Shared ten-switch build. Wired DIN MIDI testing pending. |
+| MIDI Captain Blue (10-switch) | ⚠️ | Shared ten-switch build. Hardware testing pending. |
+| MIDI Captain STD (10-switch, black) | ⚠️ | Shared ten-switch build. Hardware testing pending. |
 | MIDI Captain Lite 8 | ❔ | Eight-switch layout. |
 | MIDI Captain Mini 6 | ❔ | Six-switch layout. |
 | MIDI Captain Nano 4 | ❔ | Four-switch layout. |
