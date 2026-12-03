@@ -6,9 +6,11 @@
     "dev": "bun run --bun vitepress dev",
     "build": "bun run --bun vitepress build",
     "preview": "bun run --bun vitepress preview",
-    "test": "bun tests/test_editor_validator.cjs && bun tests/test_midi_monitor.cjs"
+    "test": "bun tests/test_editor_validator.cjs && bun tests/test_midi_monitor.cjs",
+    "test:browser": "node tests/test_editor_browser.cjs"
   },
   "devDependencies": {
+    "playwright": "1.65.0",
     "vitepress": "1.6.4",
     "vue": "3.5.46"
   },

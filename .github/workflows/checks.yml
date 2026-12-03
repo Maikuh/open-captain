@@ -1,0 +1,79 @@
+name: Check Open Captain
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  host-and-editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Test the host build and example presets
+        run: |
+          cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build-host --parallel
+          ctest --test-dir build-host --output-on-failure
+          build-host/captain_check examples/*/page*.txt examples/*/supersetup/page*.txt
+      - name: Verify the firmware simulator WASM is current
+        run: |
+          sdk=wasi-sdk-25.0-x86_64-linux
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-25/$sdk.tar.gz" \
+            --output "$RUNNER_TEMP/$sdk.tar.gz"
+          tar -xf "$RUNNER_TEMP/$sdk.tar.gz" -C "$RUNNER_TEMP"
+          python3 editor/build-validator.py "$RUNNER_TEMP/$sdk"
+          git diff --exit-code --stat -- editor/validator-wasm.js
+      - run: bun install --frozen-lockfile
+      - run: bun run test
+      - name: Test editor setup apply and recovery in Chromium
+        run: |
+          bun x --no-install playwright install --with-deps chromium
+          bun run test:browser
+
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { model: 10s, ram_trial: "OFF" }
+          - { model: 10s, ram_trial: "ON" }
+          - { model: mini6, ram_trial: "ON" }
+          - { model: nano4, ram_trial: "ON" }
+          - { model: duo, ram_trial: "ON" }
+          - { model: one, ram_trial: "ON" }
+    env:
+      CAPTAIN_MODEL: ${{ matrix.model }}
+      RAM_TRIAL: ${{ matrix.ram_trial }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install RP2040 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+          git clone --depth 1 --branch 2.2.0 https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
+          git -C "$RUNNER_TEMP/pico-sdk" submodule update --init --depth 1 lib/tinyusb
+      - name: Build and verify the firmware image
+        run: |
+          cmake -S . -B build-rp2040 -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCAPTAIN_RP2040=ON -DCAPTAIN_DEVICE="$CAPTAIN_MODEL" -DCAPTAIN_RAM_TRIAL="$RAM_TRIAL" \
+            -DPICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
+          cmake --build build-rp2040
+          image="build-rp2040/firmware/open_captain_$CAPTAIN_MODEL"
+          if [[ $RAM_TRIAL == ON ]]; then
+            python3 scripts/verify-release-uf2.py --ram "${image}_ram_trial.uf2"
+          else
+            python3 scripts/verify-release-uf2.py "$image.uf2"
+          fi

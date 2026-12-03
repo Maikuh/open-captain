@@ -71,6 +71,8 @@ cmake --build build-host
 ctest --test-dir build-host --output-on-failure
 ./build-host/captain_check examples/supersetup/page0.txt
 bun run test
+bun x --no-install playwright install chromium
+bun run test:browser
 ```
 
 The editor's validator and simulator use the included `validator-wasm.js`. After changing the firmware's parser or controller, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
