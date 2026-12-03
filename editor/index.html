@@ -110,6 +110,8 @@
       <button id="apply-setup" type="button" hidden>Apply to OPENCP</button>
       <button id="download" class="primary" type="button">Download page</button>
       <button id="download-all" type="button">Download all (.zip)</button>
+      <button id="undo-edit" type="button" disabled>Undo</button>
+      <button id="redo-edit" type="button" disabled>Redo</button>
     </div>
     <div class="page-nav">
       <label for="page-picker">Current page</label>
@@ -117,6 +119,7 @@
       <button id="close-page" type="button">Close page</button>
       <p id="status" role="status"></p>
     </div>
+    <p id="draft-status" class="hint" role="status" hidden></p>
     <div class="workspace">
       <section class="page-panel" aria-labelledby="page-title">
         <h2 id="page-title">Page settings</h2>

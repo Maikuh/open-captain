@@ -4,7 +4,7 @@ function mountSetup(editor) {
   const {
     byId, pages, driveCapacity, setStatus, fileName, makePage, clearNavigation, isDirty,
     selectPage, startPage, pageNumbers, exportText, validatorUnavailable, downloadFile,
-    markSaved, renderPagePicker,
+    markSaved, renderPagePicker, resetHistory,
   } = editor;
 
   const setupDialog = byId("setup-dialog");
@@ -115,6 +115,7 @@ function mountSetup(editor) {
       return;
     }
     setup = { files, pageText: new Map() };
+    resetHistory();
     pages.clear();
     clearNavigation();
     let unreadable = 0;

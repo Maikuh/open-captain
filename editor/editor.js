@@ -5,6 +5,9 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   const source = byId("source");
   const slot = byId("page-slot");
   const status = byId("status");
+  const draftStatus = byId("draft-status");
+  const undoButton = byId("undo-edit");
+  const redoButton = byId("redo-edit");
   const fileInput = byId("page-file");
   const pagePicker = byId("page-picker");
   const fileControls = [byId("new-page"), byId("new-starter"), byId("open-page"), byId("open-setup"), byId("download"), byId("download-all"),
@@ -47,6 +50,9 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   let activeSlot = 0;
   let selectedKey = "1";
   let openingFiles = false;
+  const undoEdits = [], redoEdits = [];
+  const draftKey = "open-captain.editor-drafts.v1";
+  let draftTimer, storedDrafts, autosave = false, typingAt;
 
   function readPage(text) {
     const lines = text.split("\n");
@@ -333,6 +339,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       setStatus(fileName(target) + " is already open. Choose a free slot.", true);
       return;
     }
+    rememberEdit();
     pages.set(target, pages.get(activeSlot));
     pages.get(target).placeholder = false;
     pages.delete(activeSlot);
@@ -395,17 +402,19 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   }
 
   source.addEventListener("input", () => {
-    saveDraft();
+    saveDraft(true);
     renderPage();
   });
+  source.addEventListener("blur", () => { typingAt = undefined; });
 
   function isDirty(number, page) {
-    return page.text !== page.savedText || number !== page.savedSlot;
+    return page.text !== page.baseline.text || number !== page.baseline.slot;
   }
 
-  function saveDraft() {
+  function saveDraft(typing = false) {
     const page = pages.get(activeSlot);
     if (page.text === source.value) return;
+    rememberEdit(typing);
     page.text = source.value;
     page.title = pageTitle(page.text);
     page.placeholder = false;
@@ -429,7 +438,126 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   }
 
   function makePage(text, savedSlot, placeholder = false) {
-    return { text, title: pageTitle(text), savedText: text, savedSlot, placeholder };
+    return { text, title: pageTitle(text), baseline: { text, slot: savedSlot }, placeholder };
+  }
+
+  function updateUndoButtons() {
+    undoButton.disabled = openingFiles || !undoEdits.length;
+    redoButton.disabled = openingFiles || !redoEdits.length;
+  }
+
+  function snapshot() {
+    return { activeSlot, selectedKey, gesture: gesture.value, step: Number(cycleStep.value),
+      pages: [...pages].map(([slot, page]) => [slot, { ...page }]) };
+  }
+
+  function rememberEdit(typing = false) {
+    const now = performance.now();
+    if (!typing || typingAt === undefined || now - typingAt > 750) {
+      undoEdits.push(snapshot());
+      if (undoEdits.length > 50) undoEdits.shift();
+    }
+    typingAt = typing ? now : undefined;
+    redoEdits.length = 0;
+    updateUndoButtons();
+  }
+
+  function resetHistory() {
+    undoEdits.length = redoEdits.length = 0;
+    typingAt = undefined;
+    updateUndoButtons();
+  }
+
+  function restoreEdit(redo) {
+    if (openingFiles) return;
+    const from = redo ? redoEdits : undoEdits;
+    const to = redo ? undoEdits : redoEdits;
+    const revision = from.pop();
+    if (!revision) return;
+    to.push(snapshot());
+    pages.clear();
+    for (const [number, page] of revision.pages) pages.set(number, page);
+    clearNavigation();
+    selectPage(revision.activeSlot);
+    if (model.keys.includes(revision.selectedKey)) selectedKey = revision.selectedKey;
+    gesture.value = revision.gesture;
+    renderSwitch(readPage(source.value), revision.step || 1);
+    updateUndoButtons();
+    const previousButton = redo ? redoButton : undoButton;
+    if (document.activeElement === previousButton && previousButton.disabled) (redo ? undoButton : redoButton).focus();
+    setStatus(redo ? "Redid editor change." : "Undid editor change.");
+  }
+
+  undoButton.addEventListener("click", () => restoreEdit(false));
+  redoButton.addEventListener("click", () => restoreEdit(true));
+  root.addEventListener("keydown", (event) => {
+    if (event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey) || root.querySelector("dialog[open]")) return;
+    const key = event.key.toLowerCase();
+    if (key !== "z" && (key !== "y" || !event.ctrlKey)) return;
+    if (event.target !== source && event.target.matches("input, textarea, [contenteditable]")) return;
+    event.preventDefault();
+    restoreEdit(key === "y" || event.shiftKey);
+  });
+  source.addEventListener("beforeinput", (event) => {
+    if (event.inputType !== "historyUndo" && event.inputType !== "historyRedo") return;
+    event.preventDefault();
+    restoreEdit(event.inputType === "historyRedo");
+  });
+
+  function showDraftStatus(message) {
+    if (draftStatus.textContent !== message) draftStatus.textContent = message;
+    draftStatus.hidden = !message;
+  }
+
+  function loadDrafts() {
+    try {
+      storedDrafts = window.localStorage.getItem(draftKey);
+      autosave = true;
+      if (storedDrafts === null) return null;
+      const saved = JSON.parse(storedDrafts);
+      if (!Array.isArray(saved.pages) || !saved.pages.length || saved.pages.length > pageLimit) return null;
+      const isSlot = (slot) => Number.isInteger(slot) && slot >= 0 && slot < pageLimit;
+      const restored = new Map();
+      for (const [slot, entry] of saved.pages) {
+        if (!isSlot(slot) || restored.has(slot) || typeof entry.text !== "string" ||
+            typeof entry.baseline?.text !== "string" || (entry.baseline.slot !== null && !isSlot(entry.baseline.slot))) return null;
+        const page = makePage(entry.text, entry.baseline.slot, entry.placeholder === true);
+        page.baseline.text = entry.baseline.text;
+        restored.set(slot, page);
+      }
+      if (!restored.has(saved.activeSlot)) return null;
+      for (const [slot, page] of restored) pages.set(slot, page);
+      return saved.activeSlot;
+    } catch {
+      if (storedDrafts === undefined) autosave = false;
+      return null;
+    }
+  }
+
+  function saveWorkspace() {
+    clearTimeout(draftTimer);
+    draftTimer = undefined;
+    if (!autosave) return false;
+    try {
+      const current = window.localStorage.getItem(draftKey);
+      if (current !== storedDrafts) {
+        autosave = false;
+        showDraftStatus("Drafts changed in another tab. Download your pages to keep this version.");
+        return false;
+      }
+      const saved = pages.size === 1 && pages.get(0)?.placeholder ? null : JSON.stringify({ activeSlot,
+        pages: [...pages].map(([slot, { text, baseline, placeholder }]) => [slot, { text, baseline, placeholder }]) });
+      if (saved !== current) {
+        if (saved === null) window.localStorage.removeItem(draftKey);
+        else window.localStorage.setItem(draftKey, saved);
+        storedDrafts = saved;
+      }
+      showDraftStatus(saved ? "Drafts saved in this browser." : "");
+      return true;
+    } catch {
+      showDraftStatus("Browser storage is unavailable or full. Download your pages to keep them.");
+      return false;
+    }
   }
 
   function renderPagePicker() {
@@ -438,9 +566,14 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       return new Option(pageLabel(number) + (edited ? " (unsaved)" : ""), number);
     }));
     pagePicker.value = activeSlot;
+    if (autosave) {
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(saveWorkspace, 250);
+    }
   }
 
   function selectPage(pageNumber) {
+    typingAt = undefined;
     activeSlot = pageNumber;
     clearValidation();
     source.value = pages.get(pageNumber).text;
@@ -472,6 +605,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   byId("close-page").addEventListener("click", () => {
     const page = pages.get(activeSlot);
     if (isDirty(activeSlot, page) && !window.confirm("Discard changes to " + fileName(activeSlot) + "?")) return;
+    rememberEdit();
     const closed = activeSlot;
     pages.delete(closed);
     clearNavigation();
@@ -483,12 +617,13 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   });
 
   function createPage(starter = false) {
-    if (pages.get(activeSlot).placeholder && !isDirty(activeSlot, pages.get(activeSlot))) pages.delete(activeSlot);
-    const number = freeSlot();
+    const replacePlaceholder = pages.get(activeSlot).placeholder && !isDirty(activeSlot, pages.get(activeSlot));
+    const number = replacePlaceholder ? activeSlot : freeSlot();
     if (number === null) {
       setStatus("All 100 page slots are open. Close a page to add another.", true);
       return;
     }
+    rememberEdit();
     clearNavigation();
     startPage(number, false, starter ? captainModels.starter(model) : defaultPage);
     if (starter) {
@@ -507,6 +642,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     fileInput.value = "";
     if (!files.length || openingFiles) return;
     openingFiles = true;
+    updateUndoButtons();
     for (const control of fileControls) control.disabled = true;
     try {
       const namedSlot = (file) => {
@@ -518,6 +654,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
         ...files.filter((file) => namedSlot(file) === null)];
       const skipped = [];
       const opened = [];
+      const validFiles = [];
       for (const file of ordered) {
         const named = namedSlot(file);
         if (named !== null && named >= pageLimit) {
@@ -535,17 +672,21 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
           skipped.push(file.name + " could not be read as UTF-8.");
           continue;
         }
+        validFiles.push({ name: file.name, named, text });
+      }
+      for (const { name, named, text } of validFiles) {
         const placeholder = pages.get(activeSlot);
         const replacePlaceholder = placeholder?.placeholder && !isDirty(activeSlot, placeholder);
-        if (replacePlaceholder) pages.delete(activeSlot);
-        const number = named ?? freeSlot();
-        if (number === null || pages.has(number)) {
-          skipped.push(file.name + (number === null ? " has no free slot." : " conflicts with open " + fileName(number) + "."));
+        const number = named ?? (replacePlaceholder ? activeSlot : freeSlot());
+        if (number === null || (pages.has(number) && !(replacePlaceholder && number === activeSlot))) {
+          skipped.push(name + (number === null ? " has no free slot." : " conflicts with open " + fileName(number) + "."));
           continue;
         }
-        pages.set(number, makePage(text, file.name === fileName(number) ? number : null));
+        if (!opened.length) rememberEdit();
+        if (replacePlaceholder) pages.delete(activeSlot);
+        pages.set(number, makePage(text, name === fileName(number) ? number : null));
         if (replacePlaceholder) selectPage(number);
-        opened.push({ number, name: file.name });
+        opened.push({ number, name });
       }
       if (opened.length) {
         clearNavigation();
@@ -561,6 +702,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       setStatus([imported, ...issues, warning].filter(Boolean).join(" "), Boolean(skipped.length));
     } finally {
       openingFiles = false;
+      updateUndoButtons();
       for (const control of fileControls) control.disabled = false;
     }
   });
@@ -775,8 +917,8 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
 
   function markSaved(number) {
     const page = pages.get(number);
-    page.savedText = page.text;
-    page.savedSlot = number;
+    page.baseline.text = page.text;
+    page.baseline.slot = number;
     page.placeholder = false;
   }
 
@@ -827,18 +969,26 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   });
 
   window.addEventListener("beforeunload", (event) => {
+    if (saveWorkspace()) return;
     if (![...pages].some(([number, page]) => isDirty(number, page))) return;
     event.preventDefault();
     event.returnValue = true;
   });
 
   captainModels.bind(byId("preset-model"), renderModel);
-  startPage(0, true);
+  const recovered = loadDrafts();
+  if (recovered === null) startPage(0, true);
+  else {
+    selectPage(recovered);
+    setStatus("Restored drafts from this browser.");
+  }
+  if (!autosave) showDraftStatus("Browser autosave is unavailable. Download your pages to keep them.");
+  window.addEventListener("pagehide", saveWorkspace);
   const editor = {
     byId, source, gesture, cycleStep, commands, pages, driveCapacity, readPage, propertyText,
     switchSection, actionSetting, commitCommands, setStatus, fileName, makePage, clearNavigation,
     isDirty, selectPage, startPage, pageNumbers, pageLabel, exportText, validatorUnavailable,
-    downloadFile, markSaved, renderPagePicker,
+    downloadFile, markSaved, renderPagePicker, resetHistory,
     get activeSlot() { return activeSlot; },
     get selectedSwitchLabel() { return captainModels.label(model, selectedKey); },
   };

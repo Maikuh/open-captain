@@ -9,7 +9,9 @@
 
 **Check page** validates the preset. Select a line number to fix an error before downloading. Unknown settings and assignments for unavailable switches are shown as warnings and preserved in downloads.
 
-**Check navigation** previews `[preset][N]`, `[preset][value_inc]`, and `[preset][value_dec]` for every open page. It follows each gesture's command list, skips empty slots, and wraps from 99 to 0 or from 0 to 99. Open all pages you intend to keep on the pedal for a matching preview. Missing destinations are warnings, and you can select a result to jump to its switch and gesture. When you move a page to a new slot, update any direct links to its old number and remove the old file from the setup drive if you no longer use it. Drafts are held in the open browser tab. Download them before closing it.
+**Check navigation** previews `[preset][N]`, `[preset][value_inc]`, and `[preset][value_dec]` for every open page. It follows each gesture's command list, skips empty slots, and wraps from 99 to 0 or from 0 to 99. Open all pages you intend to keep on the pedal for a matching preview. Missing destinations are warnings, and you can select a result to jump to its switch and gesture. When you move a page to a new slot, update any direct links to its old number and remove the old file from the setup drive if you no longer use it.
+
+Open pages and recent edits are autosaved in this browser and return after a reload. **Undo** and **Redo** apply across switches and pages in the current editing session. In **Configuration text**, use **Ctrl+Z** or **Command+Z** to undo and add **Shift** to redo. If local storage is unavailable or another tab updates the saved drafts, download your pages to keep your version.
 
 Under **LED colors**, pick an idle or cycle step preset to set the whole ring. Choose **Custom hex** to enter one RGB value for the ring or up to three bracketed values for individual LEDs.
 
@@ -74,7 +76,7 @@ The [Scene](../examples/page-picker/page0.txt) and [Stomp](../examples/page-pick
 
 ### USB Setup
 
-1. Select **Menu → USB Setup** and wait for `OPENCP` to mount. SuperMode pauses and the USB MIDI and HID ports disconnect. Stop any active or queued Time Engine track before opening setup.
+1. Select **Menu → USB Setup** and wait for `OPENCP` to mount. SuperMode pauses and the USB MIDI and HID ports disconnect. Stop any active, queued, or armed Time Engine track before opening setup.
 2. Copy, update, or remove files on the drive, then eject `OPENCP` using the computer's eject control.
 3. When the pedal shows **Drive ejected**, hold **E** for about one second. If E was already pressed, release it first. Open Captain reloads the presets and USB reconnects in MIDI and HID mode.
 
@@ -243,6 +245,8 @@ B0 63 4F  B0 62 43  B0 06 02  B0 06 41  B0 06 01  B0 63 7F  B0 62 7F
 4. For manual messages, choose **Control Change** or **Program Change** with a channel from 1–16 and wire values from 0–127. **SysEx (hex)** sends one complete message, including `F0` and `F7`, up to 64 bytes. For example, use `F0 7E 7F 06 01 F7` to send an Identity Request to a device that supports it.
 
 **Pause input** keeps the current log while you inspect it. Clock and active sensing are hidden by default. Incoming messages longer than 256 bytes show the first 256 bytes and the length of the remainder.
+
+The Monitor’s **MIDI Clock** section measures the selected input's tempo even when clock is hidden from Activity. Select an output and an **Outgoing BPM**, then choose **Start** or **Continue** to send the corresponding transport command followed by timing pulses. Change BPM during a run to test how the pedal follows. **Stop** ends the pulses and sends MIDI Stop. Keep the tab visible while sending. [Web MIDI output scheduling](https://www.w3.org/TR/webmidi/#midioutput)
 
 Choose a **Captain model** to see its available switch targets. **Test switch** in the preset editor carries the model, switch, external-control channel, and uniform ring color when available. **Tap tempo** sends two switch gestures separated by the interval for the target BPM. Select a switch with `ledmode = [tap]` and use the gesture it tracks, typically **Press** or **Short release**. The pedal shows the measured BPM. The [Tempo example](../examples/tap-tempo/page0.txt) is ready to test on **E** on the 10s, using **Press** and external-control channel 16.
 
