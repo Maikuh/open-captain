@@ -3,7 +3,8 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 
-const script = readFileSync(join(__dirname, "../editor/midi-messages.js"), "utf8");
+const script = ["models.js", "midi-messages.js"]
+  .map((file) => readFileSync(join(__dirname, "../editor", file), "utf8")).join("\n");
 const messages = runInNewContext(script +
   "\n({ channelMessage, readSysEx, ledTestMessage, switchEventMessage, tapInterval, describeMidi, hexBytes });");
 const assertBytes = (actual, expected) => assert.deepEqual(Array.from(actual), expected);

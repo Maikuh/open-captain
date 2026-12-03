@@ -2,12 +2,12 @@
 
 ## Edit pages in your browser
 
-1. Open the [Preset Editor](../editor/index.html).
-2. **Open pages** accepts multiple `pageN.txt` files. Use **Current page** to switch between drafts. **New page** uses the first free slot. Set the page slot, choose a footswitch, then choose its gesture and cycle step. Add an action name and one or more commands. The command buttons insert editable examples.
+1. Open the [Preset Editor](../editor/index.html) and select your **Captain model**. The switch layout and display preview follow that model.
+2. **Open pages** accepts multiple `pageN.txt` files. Use **Current page** to switch between drafts. **New page** and **New starter preset** use the first free slot. The starter adds Program Changes, LED colors, and the model's menu shortcut. Choose a footswitch, gesture, and cycle step to edit its commands.
 3. Use **Configuration text** for advanced or imported settings. Structured edits preserve other settings and comments. Export uses UTF-8 with LF line endings. The display preview illustrates the selected layout and palette.
 4. **Download page** saves the selected page. **Download all (.zip)** saves every open page. Extract the ZIP and copy its `supersetup/pageN.txt` files to `OPENCP/supersetup`. Use `page0.txt` through `page99.txt`, picking a free slot or replacing the intended page. See [USB Setup](#usb-setup) to return to play and try the changes.
 
-**Check page** validates the preset. Select a line number to fix an error before downloading. Unknown settings are preserved and shown as warnings.
+**Check page** validates the preset. Select a line number to fix an error before downloading. Unknown settings and assignments for unavailable switches are shown as warnings and preserved in downloads.
 
 **Check navigation** previews `[preset][N]`, `[preset][value_inc]`, and `[preset][value_dec]` for every open page. It follows each gesture's command list, skips empty slots, and wraps from 99 to 0 or from 0 to 99. Open all pages you intend to keep on the pedal for a matching preview. Missing destinations are warnings, and you can select a result to jump to its switch and gesture. When you move a page to a new slot, update any direct links to its old number and remove the old file from the setup drive if you no longer use it. Drafts are held in the open browser tab. Download them before closing it.
 
@@ -203,7 +203,7 @@ The message starts with the PaintAudio manufacturer ID `00 04 10`, then switch n
 
 **Pause input** keeps the current log while you inspect it. Clock and active sensing are hidden by default. Incoming messages longer than 256 bytes show the first 256 bytes and the length of the remainder.
 
-Use **Test switch** in the preset editor to open the monitor with the selected switch, external-control channel, and a uniform ring color filled in when available. **Tap tempo** sends two switch gestures separated by the interval for the target BPM. Select a switch with `ledmode = [tap]` and use the gesture it tracks, typically **Press** or **Short release**. The pedal shows the measured BPM. The [Tempo example](../examples/tap-tempo/page0.txt) is ready to test on **E**, using **Press** and external-control channel 16.
+Choose a **Captain model** to see its available switch targets. **Test switch** in the preset editor carries the model, switch, external-control channel, and uniform ring color when available. **Tap tempo** sends two switch gestures separated by the interval for the target BPM. Select a switch with `ledmode = [tap]` and use the gesture it tracks, typically **Press** or **Short release**. The pedal shows the measured BPM. The [Tempo example](../examples/tap-tempo/page0.txt) is ready to test on **E** on the 10s, using **Press** and external-control channel 16.
 
 ## Kemper Profiler Player
 

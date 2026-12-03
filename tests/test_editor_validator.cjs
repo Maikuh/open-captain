@@ -5,7 +5,7 @@ const { runInThisContext } = require("node:vm");
 
 async function main() {
   const root = join(__dirname, "..");
-  for (const file of ["validator-wasm.js", "validator.js"]) {
+  for (const file of ["models.js", "validator-wasm.js", "validator.js"]) {
     runInThisContext(readFileSync(join(root, "editor", file), "utf8"), { filename: file });
   }
   const validate = await runInThisContext("captainValidator");
@@ -21,6 +21,30 @@ async function main() {
     const result = validate(readFileSync(path, "utf8"));
     assert.deepEqual(result, { valid: true, diagnostics: [] }, path);
   }
+
+  const models = runInThisContext("captainModels");
+  for (const [id, switches, menuKey] of [
+    ["10s", "12345ABCDE", null], ["mini6", "123ABC", "B"], ["nano4", "12AB", "B"],
+    ["duo", "21", "1"], ["one", "1", "1"],
+  ]) {
+    models.select(id);
+    const model = models.current();
+    const text = models.starter(model);
+    assert.deepEqual(validate(text), { valid: true, diagnostics: [] }, id);
+    assert.equal([...text.matchAll(/^\[key([1-5A-E])\]$/gm)].map((match) => match[1]).join(""), switches);
+    if (menuKey) {
+      const section = text.split("[key" + menuKey + "]\n")[1].split("\n\n")[0];
+      assert.match(section, /long1 = \[menu\]/);
+      assert.match(section, /short_up1 = \[1\]\[PC\]/);
+    } else assert.match(text, /encoder_press = \[page_picker\]/);
+  }
+  assert.equal(models.label(models.current(), "1"), "KEY0");
+  assert.deepEqual(models.unavailableKeys(models.current(), new Map([
+    ["globalsetup", 1], ["key1", 3], ["key2", 5], ["keya", 8], ["unknown", 10],
+  ])), [{ key: "2", line: 5 }, { key: "A", line: 8 }]);
+  models.select("mini6");
+  assert.deepEqual(models.unavailableKeys(models.current(), new Map([["keyc", 1], ["keyd", 7]])),
+    [{ key: "D", line: 7 }]);
 
   const mixed = validate([
     "\uFEFF[GlobalSetup]", "custom = [okay]", "screenbright = [110]",
@@ -81,7 +105,7 @@ async function main() {
     [link(9, 1, 2, null)]);
   assert.deepEqual(validate("[keyE]\nshort_up1 = [preset][99] [preset][0]", 0, [0, 99]).links,
     [link(9, 1, 2, 0)]);
-  console.log("Firmware validator checked " + fixtures.length + " presets and edge cases.");
+  console.log("Firmware validator checked " + fixtures.length + " presets, five model starters, and edge cases.");
 }
 
 main().catch((error) => {

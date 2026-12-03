@@ -73,6 +73,8 @@ body.captain-tool { margin: 0; }
 .captain-tool textarea::placeholder, .captain-tool input::placeholder { color: var(--tool-placeholder, #879b9d); opacity: 1; }
 .captain-tool .checks { display: flex; flex-direction: column; gap: .6rem; margin-block: .85rem; }
 .captain-tool .checks label { display: flex; align-items: center; gap: .5rem; }
+.captain-tool .device-selection { width: min(100%, 17rem); margin-block: 1rem; }
+.captain-tool .device-selection select { min-height: 3rem; }
 .captain-tool details { border-top: 1px solid var(--border); padding-top: .65rem; }
 .captain-tool summary { list-style: revert; cursor: pointer; color: var(--text); font-weight: 600; font-size: .9rem; }
 .captain-tool .preview { margin: 1.35rem 0 0; }
@@ -94,6 +96,13 @@ body.captain-tool { margin: 0; }
   transition: background-color .18s, color .18s;
 }
 .captain-tool .lcd[data-theme="amber"] { --lcd-accent: #ffc541; --lcd-divider: #745034; --lcd-background: #100a07; --lcd-text: #fff4d6; }
+.captain-tool .lcd[data-segmented] {
+  --lcd-background: #172720;
+  --lcd-text: #daffeb;
+  grid-template-rows: 1fr;
+  min-height: 4.5rem;
+  letter-spacing: .15em;
+}
 .captain-tool #lcd-page { padding-bottom: .35rem; border-bottom: 1px solid var(--lcd-divider); color: var(--lcd-accent); text-transform: uppercase; font-size: .8rem; overflow-wrap: anywhere; }
 .captain-tool #lcd-action { align-self: center; font-size: clamp(1.2rem, 3vw, 1.55rem); line-height: 1.1; text-transform: uppercase; overflow-wrap: anywhere; }
 .captain-tool .lcd-expression { color: var(--muted); font-size: .6rem; }
@@ -104,7 +113,10 @@ body.captain-tool { margin: 0; }
 .captain-tool .section-heading h2 { margin: 0; }
 .captain-tool #switch-focus { color: var(--muted); font-size: .85rem; }
 .captain-tool .switch-tools { display: flex; align-items: baseline; gap: .75rem; font-size: .85rem; }
-.captain-tool .switches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; margin-bottom: 1rem; }
+.captain-tool .model-warning { margin: 0 0 .75rem; padding-inline-start: .65rem; border-inline-start: 2px solid var(--accent); }
+.captain-tool .switches { display: grid; grid-template-columns: repeat(var(--switch-columns, 5), minmax(0, 1fr)); gap: .5rem; margin-bottom: 1rem; }
+.captain-tool .switches[data-vertical] { width: min(100%, 13rem); }
+.captain-tool .switches[data-vertical] .footswitch { grid-template-columns: 3.5em minmax(0, 1fr); text-align: left; }
 .captain-tool .footswitch {
   display: grid;
   grid-template-columns: 1.1em minmax(0, 1fr);

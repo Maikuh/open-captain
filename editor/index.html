@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Preset Editor · Open Captain</title>
   <link rel="stylesheet" href="editor.css">
+  <script defer src="models.js"></script>
   <script defer src="validator-wasm.js"></script>
   <script defer src="validator.js"></script>
   <script defer src="zip.js"></script>
@@ -85,8 +86,13 @@
       <h1>Preset editor</h1>
       <p>Edit SuperMode pages and copy them to <code>OPENCP/supersetup</code>.</p>
     </div>
+    <div class="device-selection">
+      <label for="preset-model">Captain model</label>
+      <select id="preset-model" name="model"></select>
+    </div>
     <div class="file-actions editor-actions">
       <button id="new-page" type="button">New page</button>
+      <button id="new-starter" type="button">New starter preset</button>
       <button id="open-page" type="button">Open pages</button>
       <input id="page-file" type="file" accept=".txt,text/plain" multiple hidden>
       <button id="open-setup" type="button">Open setup</button>
@@ -111,20 +117,20 @@
           </label>
         </div>
         <div class="form-grid">
-          <label><span id="theme-label">Theme</span>
+          <label data-model-control="tft"><span id="theme-label">Theme</span>
             <select aria-labelledby="theme-label" data-setting="display_theme" data-default="classic" required><option value="classic">Classic</option><option value="amber">Amber</option></select>
           </label>
-          <label><span id="readout-label">Center readout</span>
+          <label data-model-control="tft"><span id="readout-label">Center readout</span>
             <select aria-labelledby="readout-label" data-setting="display_mode" data-default="auto" required><option value="auto">Automatic</option><option value="action">Action name</option><option value="program">Program number</option></select>
           </label>
-          <label>Screen brightness
+          <label data-model-control="tft">Screen brightness
             <input type="number" data-setting="screenbright" data-default="80" min="0" max="100" step="1" required>
           </label>
           <label>LED brightness
             <input type="number" data-setting="ledbright" data-default="45" min="0" max="100" step="1" required>
           </label>
         </div>
-        <div class="checks">
+        <div class="checks" data-model-control="10s">
           <label><input type="checkbox" data-setting="display_expression" data-default="on"> Expression meter</label>
           <label><input type="checkbox" data-setting="display_battery" data-default="off"> Battery icon</label>
           <label><input type="checkbox" data-setting="debug_power" data-default="off"> Power readings (debug)</label>
@@ -142,7 +148,7 @@
             <label>Page load CC
               <input id="page-load-cc" type="text" spellcheck="false" placeholder="[1][102][0]" aria-describedby="page-load-help">
             </label>
-            <label><span id="encoder-press-label">Knob press</span>
+            <label data-model-control="10s"><span id="encoder-press-label">Knob press</span>
               <select aria-labelledby="encoder-press-label" data-setting="encoder_press" data-default="page_picker" required>
                 <option value="page_picker">Menu</option>
                 <option value="midi">MIDI toggle</option>
@@ -168,6 +174,7 @@
             <a id="test-switch" href="midi-monitor.html" target="_blank" rel="noopener">Test switch</a>
           </div>
         </div>
+        <p id="model-warning" class="hint model-warning" role="status" hidden></p>
         <div id="switches" class="switches" role="group" aria-label="Pick a footswitch"></div>
         <div class="form-grid switch-settings">
           <label><span id="led-mode-label">LED mode</span>

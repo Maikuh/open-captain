@@ -7,7 +7,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   const status = byId("status");
   const fileInput = byId("page-file");
   const pagePicker = byId("page-picker");
-  const fileControls = [byId("new-page"), byId("open-page"), byId("open-setup"), byId("download"), byId("download-all"),
+  const fileControls = [byId("new-page"), byId("new-starter"), byId("open-page"), byId("open-setup"), byId("download"), byId("download-all"),
     byId("close-page"), byId("learn-midi"), pagePicker, slot];
   const gesture = byId("gesture");
   const cycleStep = byId("cycle-step");
@@ -29,7 +29,10 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   const commands = byId("commands");
   const pageLoadCc = byId("page-load-cc");
   const globalControls = [...root.querySelectorAll("[data-setting]")];
-  const keyNames = [..."12345ABCDE"];
+  const modelControls = [...root.querySelectorAll("[data-model-control]")];
+  const keyNames = captainModels.keyOrder;
+  const switchGrid = byId("switches");
+  const modelWarning = byId("model-warning");
   const gestures = [...gesture.options].map((option) => option.value);
   const defaultPage = "[GlobalSetup]\npage_name = [MIDI]\n";
   const validationSummary = byId("validation-summary");
@@ -39,6 +42,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   const pageLimit = 100;
   const driveCapacity = 512 * 1024;
   const pages = new Map();
+  let model = captainModels.current();
   let activeSlot = 0;
   let selectedKey = "1";
   let openingFiles = false;
@@ -100,7 +104,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     const event = tapMode ? (tapRelease ? "3" : "1") :
       ({ short_dw: "1", long: "2", short_up: "3", long_up: "4" })[gesture.value];
     const params = new URLSearchParams({
-      switch: selectedKey, mode: tapMode ? "tempo" : "led", event,
+      model: model.id, switch: selectedKey, mode: tapMode ? "tempo" : "led", event,
       channel: scalar(page, "globalsetup", "externalmidicontrolch", "16"),
     });
     const colors = page.properties.get(section + "/ledcolor" + step)?.at(-1)?.tokens ??
@@ -179,9 +183,9 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   function previewProgram(page) {
     const global = "globalsetup";
     const mode = scalar(page, global, "display_mode", "auto").toLowerCase();
-    if (mode === "action") return null;
-    if (mode === "auto" && !isOn(scalar(page, global, "kemper_player"))) {
-      const hasProgram = keyNames.some((key) => {
+    if (!model.segmented && mode === "action") return null;
+    if ((model.segmented || mode === "auto") && !isOn(scalar(page, global, "kemper_player"))) {
+      const hasProgram = model.keys.some((key) => {
         const section = "key" + key.toLowerCase();
         for (let step = 1; step <= stepCount(page, section); step += 1) {
           if (gestures.some((event) => /\[\s*(?:[1-9]|1[0-6])\s*\]\s*\[\s*PC\s*\]/i
@@ -193,6 +197,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     }
     const start = scalar(page, global, "pc_open_num", scalar(page, global, "pc_opennum", "0"));
     const program = Number(start) || 0;
+    if (model.segmented) return program > 999 ? "HI-" : String(program).padStart(3, "0");
     const offset = Number(scalar(page, global, "display_bank_offset", "0")) || 0;
     const group = /^abc([1-9]|10)$/i.exec(scalar(page, global, "display_number_abc"));
     if (!group) return String(program + offset).padStart(3, "0");
@@ -200,39 +205,67 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     return String(Math.floor(program / width) + offset) + String.fromCharCode(65 + program % width);
   }
 
-  const switchButtons = new Map(keyNames.map((key) => {
+  const switchButtons = new Map([...keyNames].map((key) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "footswitch";
     const caption = document.createElement("small");
-    button.append(key, caption);
+    button.append(document.createElement("span"), caption);
     button.addEventListener("click", () => {
       selectedKey = key;
       renderSwitch(readPage(source.value), 1);
     });
     return [key, button];
   }));
-  byId("switches").append(...switchButtons.values());
+
+  function renderModel(next) {
+    model = next;
+    if (!model.keys.includes(selectedKey)) selectedKey = "1";
+    for (const control of modelControls) {
+      control.hidden = control.dataset.modelControl === "tft" ? model.segmented : model.id !== "10s";
+    }
+    switchGrid.style.setProperty("--switch-columns", model.rows[0].length);
+    switchGrid.toggleAttribute("data-vertical", model.segmented);
+    switchGrid.replaceChildren(...model.keys.map((key) => {
+      const button = switchButtons.get(key);
+      button.firstElementChild.textContent = captainModels.label(model, key);
+      return button;
+    }));
+    clearValidation();
+    clearNavigation();
+    if (pages.size) renderPage();
+  }
 
   function renderSummary(page) {
-    byId("switch-focus").textContent = "Switch " + selectedKey;
+    byId("switch-focus").textContent = "Switch " + captainModels.label(model, selectedKey);
     updateSwitchTest(page);
-    for (const [key, button] of switchButtons) {
+    for (const key of model.keys) {
+      const button = switchButtons.get(key);
       const label = assignmentSummary(page, key);
       button.lastElementChild.textContent = label;
-      button.setAttribute("aria-label", "Switch " + key + (label ? ", " + label : ""));
+      button.setAttribute("aria-label", "Switch " + captainModels.label(model, key) + (label ? ", " + label : ""));
       button.setAttribute("aria-pressed", String(key === selectedKey));
     }
     const lcd = byId("lcd");
     const name = scalar(page, "globalsetup", "page_name", "MIDI") || "Page " + Number(slot.value);
     const program = previewProgram(page);
-    const label = program ?? scalar(page, switchSection(), actionSetting() + "_name");
+    const label = program ?? (model.segmented ? "P" + String(activeSlot).padStart(2, "0") :
+      scalar(page, switchSection(), actionSetting() + "_name"));
     lcd.dataset.theme = scalar(page, "globalsetup", "display_theme", "classic").toLowerCase();
+    lcd.toggleAttribute("data-segmented", model.segmented);
     byId("lcd-page").textContent = name;
+    byId("lcd-page").hidden = model.segmented;
     byId("lcd-action").textContent = label;
-    byId("lcd-expression").hidden = !isOn(scalar(page, "globalsetup", "display_expression", "on"));
+    byId("lcd-expression").hidden = model.id !== "10s" ||
+      !isOn(scalar(page, "globalsetup", "display_expression", "on"));
     const readout = program === null ? "action name" : "program";
-    lcd.setAttribute("aria-label", name + (label ? ", " + readout + " " + label : "") + ", " + lcd.dataset.theme + " theme");
+    lcd.setAttribute("aria-label", model.segmented ? "Display " + label :
+      name + (label ? ", " + readout + " " + label : "") + ", " + lcd.dataset.theme + " theme");
+
+    const keys = captainModels.unavailableKeys(model, page.sections).map(({ key }) => "[key" + key + "]");
+    const warning = keys.length ? model.name + " cannot use " + keys.join(", ") + "." : "";
+    if (modelWarning.textContent !== warning) modelWarning.textContent = warning;
+    modelWarning.hidden = !warning;
   }
 
   function renderSwitch(page, step = Number(cycleStep.value) || 1) {
@@ -421,8 +454,8 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     return null;
   }
 
-  function startPage(number, placeholder = false) {
-    pages.set(number, makePage(defaultPage, placeholder ? number : null, placeholder));
+  function startPage(number, placeholder = false, text = defaultPage) {
+    pages.set(number, makePage(text, placeholder ? number : null, placeholder));
     selectPage(number);
   }
 
@@ -444,7 +477,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     setStatus("Closed " + fileName(closed) + ".");
   });
 
-  byId("new-page").addEventListener("click", () => {
+  function createPage(starter = false) {
     if (pages.get(activeSlot).placeholder && !isDirty(activeSlot, pages.get(activeSlot))) pages.delete(activeSlot);
     const number = freeSlot();
     if (number === null) {
@@ -452,9 +485,16 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       return;
     }
     clearNavigation();
-    startPage(number);
-    setStatus("Created " + fileName(number) + ".");
-  });
+    startPage(number, false, starter ? captainModels.starter(model) : defaultPage);
+    if (starter) {
+      gesture.value = "short_up";
+      renderSwitch(readPage(source.value), 1);
+    }
+    const description = starter ? " from the " + model.name + " starter preset" : "";
+    setStatus("Created " + fileName(number) + description + ".");
+  }
+  byId("new-page").addEventListener("click", () => createPage());
+  byId("new-starter").addEventListener("click", () => createPage(true));
 
   byId("open-page").addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
@@ -509,7 +549,11 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       const imported = opened.length === 1 ? "Opened " + opened[0].name + "." :
         opened.length ? "Opened " + opened.length + " pages." : "";
       const issues = skipped.length > 3 ? [...skipped.slice(0, 3), (skipped.length - 3) + " more skipped."] : skipped;
-      setStatus([imported, ...issues].filter(Boolean).join(" "), Boolean(skipped.length));
+      const otherWarnings = opened.filter(({ number }) => number !== activeSlot &&
+        captainModels.unavailableKeys(model, readPage(pages.get(number).text).sections).length).length;
+      const warning = otherWarnings ? "Switch assignments need review in " + otherWarnings +
+        (otherWarnings === 1 ? " other imported page." : " other imported pages.") : "";
+      setStatus([imported, ...issues, warning].filter(Boolean).join(" "), Boolean(skipped.length));
     } finally {
       openingFiles = false;
       for (const control of fileControls) control.disabled = false;
@@ -581,9 +625,21 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     }] };
   }
 
+  function validateForModel(validate, text, number, inventory) {
+    const result = validate(exportText(text), number, inventory);
+    const { sections } = readPage(text);
+    for (const { key, line } of captainModels.unavailableKeys(model, sections)) {
+      result.diagnostics.push({
+        line, setting: "[key" + key + "]", message: "Switch is unavailable on " + model.name + ".",
+        warning: true, modelWarning: true,
+      });
+    }
+    return result;
+  }
+
   async function checkPage() {
     const validate = await captainValidator;
-    const result = validate ? validate(exportText(source.value)) : validatorUnavailable();
+    const result = validate ? validateForModel(validate, source.value) : validatorUnavailable();
     showValidation(result);
     return result;
   }
@@ -609,12 +665,18 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     clearNavigation();
     const broken = [];
     const resolved = [];
+    let unavailable = 0;
     const invalid = [...results].filter(([, result]) => !result.valid).map(([number]) => number);
     const eventLabels = ["Press", "Hold", "Short release", "Long release"];
     for (const [number, { links = [] }] of results) {
       for (const link of links) {
-        const { key, step, event, target, missing } = link;
-        const origin = fileName(number) + " · " + keyNames[key] + " · " + eventLabels[event] + " · Step " + step;
+        const { step, event, target, missing } = link;
+        const key = keyNames[link.key];
+        if (!model.keys.includes(key)) {
+          unavailable += 1;
+          continue;
+        }
+        const origin = fileName(number) + " · " + captainModels.label(model, key) + " · " + eventLabels[event] + " · Step " + step;
         const open = () => showGesture(number, link);
         if (target === null) {
           const message = missing === null ? "No other open page to navigate to." : fileName(missing) + " is missing.";
@@ -631,7 +693,8 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     const summary = count ? count + (count === 1 ? " link checked." : " links checked.") : "No page links found.";
     const issues = broken.length ? " " + broken.length + (broken.length === 1 ? " needs attention." : " need attention.") : "";
     const skipped = invalid.length ? " Skipped pages with firmware errors." : "";
-    navigationSummary.textContent = summary + issues + skipped;
+    const modelSkipped = unavailable ? " Skipped links on switches unavailable on " + model.name + "." : "";
+    navigationSummary.textContent = summary + issues + skipped + modelSkipped;
     const items = [...broken, ...resolved].slice(0, 80);
     for (const { origin, message, open, warning } of items) {
       const row = document.createElement("li");
@@ -663,7 +726,8 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       return null;
     }
     const numbers = pageNumbers();
-    const results = new Map(numbers.map((number) => [number, validate(exportText(pages.get(number).text), number, numbers)]));
+    const results = new Map(numbers.map((number) => [number,
+      validateForModel(validate, pages.get(number).text, number, numbers)]));
     return { results, linkWarnings: showNavigation(results) };
   }
 
@@ -685,7 +749,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
 
   function checkEditorFields() {
     const invalid = [slot, actionName, keyTimes, ledIdle, ledStep, ...globalControls]
-      .find((input) => !input.validity.valid);
+      .find((input) => !input.closest("[data-model-control][hidden]") && !input.validity.valid);
     if (!invalid) return true;
     const disclosure = invalid.closest("details");
     if (disclosure) disclosure.open = true;
@@ -749,6 +813,8 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     renderPagePicker();
     const warnings = [
       check.linkWarnings ? "Review the page navigation warnings." : "",
+      [...check.results.values()].some((result) => result.diagnostics.some((diagnostic) => diagnostic.modelWarning)) ?
+        "Some pages use switches unavailable on " + model.name + "." : "",
       size > driveCapacity ? "The pages exceed the 512 KiB setup drive. Copy a subset." : "",
     ].filter(Boolean);
     setStatus(["Downloaded " + entries.length + (entries.length === 1 ? " page." : " pages."),
@@ -761,6 +827,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     event.returnValue = true;
   });
 
+  captainModels.bind(byId("preset-model"), renderModel);
   startPage(0, true);
   const editor = {
     byId, source, gesture, cycleStep, commands, pages, driveCapacity, readPage, propertyText,
@@ -768,7 +835,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     isDirty, selectPage, startPage, pageNumbers, pageLabel, exportText, validatorUnavailable,
     downloadFile, markSaved, renderPagePicker,
     get activeSlot() { return activeSlot; },
-    get selectedKey() { return selectedKey; },
+    get selectedSwitchLabel() { return captainModels.label(model, selectedKey); },
   };
   mountMidiLearn(editor);
   mountSetup(editor);

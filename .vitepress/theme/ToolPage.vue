@@ -1,6 +1,7 @@
 <script>
 import editorHtml from "../../editor/index.html?raw";
 import monitorHtml from "../../editor/midi-monitor.html?raw";
+import models from "../../editor/models.js?url";
 import validatorWasm from "../../editor/validator-wasm.js?url";
 import validator from "../../editor/validator.js?url";
 import zip from "../../editor/zip.js?url";
@@ -15,12 +16,12 @@ import "../../editor/midi-monitor.css";
 const tools = {
   editor: {
     html: editorHtml,
-    scripts: [validatorWasm, validator, zip, midiMessages, editor, midiLearn, setup],
+    scripts: [models, validatorWasm, validator, zip, midiMessages, editor, midiLearn, setup],
     start: (root, monitorUrl) => window.mountPresetEditor(root, monitorUrl),
   },
   monitor: {
     html: monitorHtml,
-    scripts: [midiMessages, monitor],
+    scripts: [models, midiMessages, monitor],
     start: (root) => window.mountMidiMonitor(root, window.location.hash),
   },
 };

@@ -209,7 +209,7 @@ function mountMidiLearn(editor) {
     learnSession = session;
     byId("learn-existing").textContent = session.existing;
     byId("learn-current").hidden = !session.existing;
-    byId("learn-target").textContent = [pageLabel(editor.activeSlot), "Switch " + editor.selectedKey,
+    byId("learn-target").textContent = [pageLabel(editor.activeSlot), "Switch " + editor.selectedSwitchLabel,
       gesture.selectedOptions[0].textContent, "Step " + cycleStep.value].join(" · ");
     learnConnect.hidden = true;
     learnInput.replaceChildren(new Option("Select a MIDI input", ""));
@@ -261,7 +261,7 @@ function mountMidiLearn(editor) {
     }
     commands.value = value;
     commitCommands();
-    setStatus((replace ? "Replaced commands" : "Appended MIDI messages") + " for switch " + editor.selectedKey + ".");
+    setStatus((replace ? "Replaced commands" : "Appended MIDI messages") + " for switch " + editor.selectedSwitchLabel + ".");
     learnDialog.close();
   }
 

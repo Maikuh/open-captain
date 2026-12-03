@@ -27,6 +27,7 @@ function mountMidiMonitor(root, hash) {
   const rawPreviewLimit = 256;
   const portsUsedForOutput = new Set();
   const records = [];
+  let model = captainModels.current();
   let logFrame = null;
   let access = null;
   let activeInput = null;
@@ -86,7 +87,8 @@ function mountMidiMonitor(root, hash) {
   function recordMidi(direction, port, bytes, time) {
     const raw = hexBytes(bytes.subarray(0, rawPreviewLimit));
     const remainder = bytes.length > rawPreviewLimit ? " … +" + (bytes.length - rawPreviewLimit) + " bytes" : "";
-    record({ time, direction, name: portName(port), detail: describeMidi(bytes), raw: raw + remainder, state: "message" });
+    const detail = describeMidi(bytes, (key) => captainModels.label(model, key));
+    record({ time, direction, name: portName(port), detail, raw: raw + remainder, state: "message" });
   }
 
   function receive(event) {
@@ -338,6 +340,8 @@ function mountMidiMonitor(root, hash) {
     const output = connectedOutput();
     if (!output) return;
     const sendingAccess = access;
+    const sendingModel = model;
+    const switchTest = ["led", "switch", "tempo"].includes(kind.value);
     sending = true;
     refreshSendButton();
     try {
@@ -345,6 +349,10 @@ function mountMidiMonitor(root, hash) {
       await output.open();
       if (access !== sendingAccess || connectedOutput() !== output) {
         updateStatus(sendStatus, "The selected output changed. Choose a port and try again.", true);
+        return;
+      }
+      if (switchTest && model !== sendingModel) {
+        updateStatus(sendStatus, "The Captain model changed. Send the test again.", true);
         return;
       }
       const start = performance.now();
@@ -364,9 +372,18 @@ function mountMidiMonitor(root, hash) {
   });
 
   const test = new URLSearchParams(hash.slice(1));
-  if (["led", "switch", "tempo"].includes(test.get("mode"))) kind.value = test.get("mode");
   const testSwitch = test.get("switch");
-  if (testSwitch?.length === 1 && midiSwitches.includes(testSwitch)) footswitch.value = testSwitch;
+  const legacyModel = testSwitch?.length === 1 && midiSwitches.includes(testSwitch) ? "10s" : null;
+  captainModels.select(test.get("model") ?? legacyModel);
+  captainModels.bind(byId("monitor-model"), (next) => {
+    model = next;
+    const key = footswitch.value;
+    footswitch.replaceChildren(...model.keys.map((name) => new Option(captainModels.label(model, name), name)));
+    footswitch.value = model.keys.includes(key) ? key : "1";
+    updateStatus(sendStatus, "");
+  });
+  if (["led", "switch", "tempo"].includes(test.get("mode"))) kind.value = test.get("mode");
+  if (model.keys.includes(testSwitch)) footswitch.value = testSwitch;
   const testChannel = Number(test.get("channel"));
   if (Number.isInteger(testChannel) && testChannel >= 1 && testChannel <= 16) controlChannel.value = testChannel;
   if (["1", "2", "3", "4"].includes(test.get("event"))) eventSelect.value = test.get("event");

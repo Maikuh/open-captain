@@ -1,6 +1,6 @@
 "use strict";
 
-const midiSwitches = "12345ABCDE";
+const midiSwitches = captainModels.keyOrder;
 const maxSysExBytes = 64;
 
 function portName(port) {
@@ -88,13 +88,13 @@ function tapInterval(bpm) {
   return Math.round(60000 / bpm);
 }
 
-function describeMidi(bytes) {
+function describeMidi(bytes, switchLabel = (key) => key) {
   const [status, first, second, third] = bytes.subarray(0, 4);
   if (status === 0xf0) {
     const label = "SysEx · " + bytes.length + " bytes";
     if (first === 0 && second === 0x04 && third === 0x10) {
       const key = bytes.length === 15 ? midiSwitches[bytes[4] - 1] : "";
-      return label + (key ? " · LED feedback for switch " + key : " · PaintAudio");
+      return label + (key ? " · LED feedback for switch " + switchLabel(key) : " · PaintAudio");
     }
     const identification = bytes.subarray(1, Math.min(bytes.length - 1, first === 0 ? 4 : 2));
     return label + (identification.length ? " · ID " + hexBytes(identification) : "");

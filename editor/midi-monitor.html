@@ -6,6 +6,7 @@
   <title>MIDI Monitor · Open Captain</title>
   <link rel="stylesheet" href="editor.css">
   <link rel="stylesheet" href="midi-monitor.css">
+  <script defer src="models.js"></script>
   <script defer src="midi-messages.js"></script>
   <script defer src="midi-monitor.js"></script>
   <script defer src="standalone.js"></script>
@@ -21,6 +22,10 @@
     <div class="intro">
       <h1>MIDI monitor</h1>
       <p>Watch USB MIDI from your pedal and send feedback to it.</p>
+    </div>
+    <div class="device-selection">
+      <label for="monitor-model">Captain model</label>
+      <select id="monitor-model" name="model"></select>
     </div>
 
     <section class="midi-connection" aria-labelledby="connection-title">
@@ -98,10 +103,7 @@
             <legend class="visually-hidden">Switch to test</legend>
             <div>
               <label for="midi-switch">Footswitch</label>
-              <select id="midi-switch" name="switch">
-                <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
-                <option>A</option><option>B</option><option>C</option><option>D</option><option>E</option>
-              </select>
+              <select id="midi-switch" name="switch"></select>
             </div>
             <label id="midi-control-channel-field">External control channel
               <input id="midi-control-channel" name="control-channel" type="number" min="1" max="16" value="16" required>
