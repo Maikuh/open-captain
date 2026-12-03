@@ -473,7 +473,8 @@ typedef struct { const char *path, *temp, *backup; unsigned count; } SettingFile
 static const SettingFile settings_files[MC_SETTING_COUNT] = {
     [MC_SETTING_CLOCK] = {"MCLOCK.BIN", "MCLOCK.TMP", "MCLOCK.BAK", MC_CLOCK_MODE_COUNT},
     [MC_SETTING_TAP_LED] = {"TAPLED.BIN", "TAPLED.TMP", "TAPLED.BAK", MC_TAP_LED_MODE_COUNT},
-    [MC_SETTING_TRACK_START] = {"TRKSYNC.BIN", "TRKSYNC.TMP", "TRKSYNC.BAK", MC_TRACK_START_MODE_COUNT}
+    [MC_SETTING_TRACK_START] = {"TRKSYNC.BIN", "TRKSYNC.TMP", "TRKSYNC.BAK", MC_TRACK_START_MODE_COUNT},
+    [MC_SETTING_WIRELESS] = {"WIRELESS.BIN", "WIRELESS.TMP", "WIRELESS.BAK", 2}
 };
 
 static bool read_setting(const char *path, unsigned count, unsigned *value) {
@@ -499,7 +500,8 @@ static unsigned load_setting(McSetting setting) {
 McSettings mc_storage_load_settings(void) {
     return (McSettings){.clock_mode = (McClockMode)load_setting(MC_SETTING_CLOCK),
                         .tap_led = (McTapLedMode)load_setting(MC_SETTING_TAP_LED),
-                        .track_start = (McTrackStart)load_setting(MC_SETTING_TRACK_START)};
+                        .track_start = (McTrackStart)load_setting(MC_SETTING_TRACK_START),
+                        .wireless = load_setting(MC_SETTING_WIRELESS) != 0};
 }
 
 bool mc_storage_save_setting(void *context, McSetting setting, unsigned value) {

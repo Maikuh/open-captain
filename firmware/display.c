@@ -210,7 +210,7 @@ void mc_display_view(const McView *view) {
             fitted_line(&frame, 158, 2, palette->secondary, "Gold / Blue only");
         if (view->setting_save_failed) {
             fitted_line(&frame, 179, 2, palette->warning, "Could not save setting");
-        } else if (view->setup_missing || setting == MC_SETTING_WIRELESS) {
+        } else if (view->setup_missing) {
             fitted_line(&frame, 179, 2, palette->warning, "Session only");
         } else {
             fitted_line(&frame, 179, 2, palette->accent,

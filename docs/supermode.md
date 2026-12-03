@@ -100,7 +100,7 @@ The [example preset](../examples/time-engine-sync/supersetup/page0.txt) uses **1
 
 On Gold or Blue, choose **Menu → Wireless MIDI → On** to send and receive through the built-in radio. **RF** indicates that the radio route is selected. Choose **Off** to return to DIN. USB MIDI remains available in both modes.
 
-The flash firmware starts in DIN mode at every boot. Leave wireless **Off** on STD. The menu controls the route for the session across preset changes and USB Setup. The active preset supplies `wireless_id` and `wireless_db`. An imported `wireless_2.4g` setting leaves the route choice to the menu. See the [MIDI Mate pairing and verification steps](gold-radio.md).
+The installed firmware saves your choice in `WIRELESS.BIN` on the setup drive. Wireless defaults to **Off** and stays off on STD setups unless enabled in the menu or restored from a backup. The active preset supplies `wireless_id` and `wireless_db`. An imported `wireless_2.4g` setting leaves the route choice to the menu. See the [MIDI Mate pairing and verification steps](gold-radio.md).
 
 ## Outgoing MIDI on the display
 

@@ -124,8 +124,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
         .load_track = mc_storage_load_track, .save_track = mc_storage_save_track
     };
     const uint32_t local_beat_us = controller.clock.local_beat_us;
-    McSettings settings = mc_storage_load_settings();
-    settings.wireless = controller.view.settings.wireless;
+    const McSettings settings = mc_storage_load_settings();
     mc_controller_init(&controller, platform, page, mc_board_keys(),
                        to_ms_since_boot(get_absolute_time()));
     controller.clock.local_beat_us = local_beat_us;

@@ -87,6 +87,22 @@ static void test_clock_settings(void) {
     assert(mc_storage_load_settings().tap_led == MC_TAP_LED_DIM);
 }
 
+static void test_wireless_setting(void) {
+    assert(!mc_storage_load_settings().wireless);
+    assert(mc_storage_save_setting(NULL, MC_SETTING_WIRELESS, 1));
+    mc_storage_unmount();
+    assert(!mc_storage_load_settings().wireless);
+    assert(mc_storage_mount());
+    assert(mc_storage_load_settings().wireless);
+    assert(f_rename("WIRELESS.BIN", "WIRELESS.BAK") == FR_OK);
+    upload("WIRELESS.BIN", "\x01\x07\xa3");
+    assert(mc_storage_load_settings().wireless);
+    assert(mc_storage_save_setting(NULL, MC_SETTING_WIRELESS, 0));
+    mc_storage_unmount();
+    assert(mc_storage_mount());
+    assert(!mc_storage_load_settings().wireless);
+}
+
 int main(void) {
     assert(!mc_storage_mount());
     assert(mc_disk_blocks() == 128);
@@ -118,6 +134,7 @@ int main(void) {
     assert(mc_storage_recall_page() == 0);
     test_calibration();
     test_clock_settings();
+    test_wireless_setting();
     mc_storage_init_pages();
     assert(mc_storage_recall_page() == 0 && mc_storage_page_exists(NULL, 8));
 

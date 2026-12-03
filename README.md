@@ -27,7 +27,7 @@ Start with an existing FW5 SuperMode preset or the [example presets](https://mai
 - Use **Menu → MIDI Clock** to send clock or follow a host. See [MIDI Clock and tap tempo](docs/supermode.md#midi-clock).
 - Use **Menu → Exp Calibration** to calibrate either expression input. The [display settings](docs/supermode.md#display-and-expression) cover themes, the expression meter, and the battery icon.
 - Use the [USB and DIN MIDI guide](docs/supermode.md#bidirectional-midi-and-sysex) for host control, SysEx, and forwarding.
-- On Gold or Blue, select **Menu → Wireless MIDI → On** for the session. Every boot starts in wired DIN mode. See the [MIDI Mate pairing guide](docs/gold-radio.md).
+- On Gold or Blue, select **Menu → Wireless MIDI → On**. The installed firmware remembers your choice across reboots. See the [MIDI Mate pairing guide](docs/gold-radio.md).
 - Use the [Kemper Player preset](docs/supermode.md#kemper-profiler-player) for rig names, effect states, and tuner feedback.
 
 ## Build from source

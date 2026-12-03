@@ -905,7 +905,7 @@ static void edit_setting(McController *mc, McSetting setting, int delta, bool cl
     const unsigned choice = mc->view.setting_choice;
     McSettings next = mc->view.settings;
     if (choice != mc_setting_value(next, setting)) {
-        if (setting != MC_SETTING_WIRELESS && !mc->view.setup_missing && mc->platform.save_setting &&
+        if (!mc->view.setup_missing && mc->platform.save_setting &&
             !mc->platform.save_setting(mc->platform.context, setting, choice)) {
             mc->view.setting_save_failed = mc->dirty = true;
             return;
