@@ -33,6 +33,10 @@ static uint8_t queued_radio_id, queued_radio_db;
 static const uint8_t footswitch[] = {1, 25, 24, 9, 10, 11};
 #elif defined(CAPTAIN_BOARD_NANO4)
 static const uint8_t footswitch[] = {1, 25, 9, 10};
+#elif defined(CAPTAIN_BOARD_DUO)
+static const uint8_t footswitch[] = {11, 9}; /* Bottom KEY0, then top KEY1. */
+#elif defined(CAPTAIN_BOARD_ONE)
+static const uint8_t footswitch[] = {11};
 #else
 static const uint8_t footswitch[] = {1, 25, 24, 23, 20, 9, 10, 11, 18, 19};
 #endif
@@ -41,6 +45,10 @@ static uint8_t tx_data[512];
 static unsigned tx_read, tx_write;
 static unsigned pixel_sm;
 static uint32_t pixels[MC_KEYS][3];
+#if MC_BOARD_SEGMENTED
+static uint32_t menu_dip_changed;
+static bool menu_dip_raw, menu_dip_stable;
+#endif
 #if !MC_BOARD_COMPACT
 static uint32_t last_battery, encoder_changed;
 static unsigned encoder_state;
@@ -67,6 +75,9 @@ static unsigned encoder_position(void) {
 
 void mc_board_init(void) {
     for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) input(footswitch[i]);
+#if MC_BOARD_SEGMENTED
+    input(MC_BOARD_MENU_DIP);
+#endif
 #if !MC_BOARD_COMPACT
     input(ENCODER_PUSH);
     input(ENCODER_A);
@@ -101,6 +112,7 @@ void mc_board_init(void) {
 }
 
 static unsigned switch_slot(unsigned index) {
+    if (MC_BOARD_SEGMENTED) return index;
     const unsigned row_size = MC_BOARD_SWITCH_COUNT / 2u;
     return index < row_size ? index : 5u + index - row_size;
 }
@@ -130,6 +142,9 @@ void mc_board_sync_encoder(void) {
 }
 
 void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]) {
+#if MC_BOARD_SEGMENTED
+    menu_dip_raw = menu_dip_stable = gpio_get(MC_BOARD_MENU_DIP);
+#endif
 #if MC_BOARD_COMPACT
     (void)calibration;
 #else
@@ -269,6 +284,22 @@ static void poll_encoder(McController *mc, uint32_t now) {
 }
 #endif
 
+#if MC_BOARD_SEGMENTED
+static void poll_menu_dip(McController *mc, uint32_t now) {
+    const bool raw = gpio_get(MC_BOARD_MENU_DIP);
+    if (raw != menu_dip_raw) {
+        menu_dip_raw = raw;
+        menu_dip_changed = now;
+    }
+    /* Let active performance gestures finish before changing how keys are interpreted. */
+    if (menu_dip_stable != raw && now - menu_dip_changed >= 30u &&
+        !mc->view.held_keys && !mc_board_keys()) {
+        menu_dip_stable = raw;
+        mc_controller_toggle_menu(mc);
+    }
+}
+#endif
+
 void mc_board_poll(McController *mc, uint32_t now) {
     sync_midi_output(&mc->view);
 #if !CAPTAIN_RAM_TRIAL
@@ -290,6 +321,8 @@ void mc_board_poll(McController *mc, uint32_t now) {
     if (!mc->view.calibration_open) poll_encoder(mc, now);
     if (!mc->view.calibration_open) mc_expression_inputs_poll(mc, now);
     poll_power(mc, now);
+#elif MC_BOARD_SEGMENTED
+    poll_menu_dip(mc, now);
 #endif
 }
 
@@ -299,7 +332,7 @@ static void show_leds(const uint32_t colors[MC_KEYS][3]) {
         for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) {
             const unsigned key = switch_slot(i);
             for (unsigned led = 0; led < 3; ++led) {
-                const unsigned physical = key >= 5 && led ? 3u - led : led;
+                const unsigned physical = !MC_BOARD_SEGMENTED && key >= 5 && led ? 3u - led : led;
                 const uint32_t rgb = pixels[key][physical], grb = ((rgb & 0x00ff00u) << 8)
                                     | ((rgb & 0xff0000u) >> 8) | (rgb & 0xffu);
                 pio_sm_put_blocking(pio0, pixel_sm, grb << 8);

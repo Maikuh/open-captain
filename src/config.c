@@ -618,15 +618,16 @@ bool mc_page_parse(McPage *page, McReadByte read, void *context, McParseReport *
     return mc_page_parse_diagnostics(page, read, context, report, NULL);
 }
 
-void mc_page_demo(McPage *page, unsigned number, uint16_t active_keys, bool footswitch_menu) {
+void mc_page_demo(McPage *page, unsigned number, uint16_t active_keys, McMenuControls controls) {
     mc_page_defaults(page);
     page->external = true;
     page->screen_brightness = 70;
     snprintf(page->name, sizeof(page->name), "%s", number ? "Effects" : "Programs");
+    const uint16_t menu_key = controls == MC_MENU_TAP_HOLD ? MC_KEY_1 : MC_KEY_B;
     for (unsigned i = 0; i < MC_KEYS; ++i) {
         if (!(active_keys & (1u << i))) continue;
         McKeyConfig *key = &page->keys[i];
-        const bool nav = !footswitch_menu && (i == 4 || i == 9);
+        const bool nav = controls == MC_MENU_ENCODER && (i == 4 || i == 9);
         McCommand command = {.channel = 1, .number = (uint8_t)(40u + i), .value = (uint16_t)i};
         command.opcode = number ? MC_CMD_TOGGLE : MC_CMD_PC;
         if (number) command.value = 127;
@@ -644,7 +645,7 @@ void mc_page_demo(McPage *page, unsigned number, uint16_t active_keys, bool foot
         else snprintf(label, sizeof(label), number ? "Effect %u" : "Program %u", i);
         action->name = save(page, label, strlen(label) + 1u);
         append(page, action, command);
-        if (footswitch_menu && (1u << i) == MC_KEY_B) {
+        if (controls != MC_MENU_ENCODER && (1u << i) == menu_key) {
             append(page, &key->events[0][MC_HOLD], (McCommand){.opcode = MC_CMD_MENU});
         }
     }

@@ -29,10 +29,9 @@ static void poll_performance(void) {
 
 typedef enum { SETUP_WAIT, SETUP_PLAY, SETUP_CALIBRATE } SetupAction;
 
-static bool run_setup(const char *title, bool allow_calibration) {
-    const char *const instructions = "Eject OPENCP before playing";
+static bool run_setup(McSetupScreen screen, bool allow_calibration) {
     mc_storage_unmount();
-    mc_display_setup(title, instructions);
+    mc_display_setup(screen);
     mc_usb_init(true);
     SetupAction requested = SETUP_WAIT;
     bool ejected = false, released = false;
@@ -44,14 +43,13 @@ static bool run_setup(const char *title, bool allow_calibration) {
             ejected = safe_to_play;
             released = false;
             requested = SETUP_WAIT;
-            if (ejected) mc_display_setup("Drive ejected", MC_BOARD_COMPACT ? "Hold B to play" : "Hold E to play");
-            else mc_display_setup(title, instructions);
+            mc_display_setup(ejected ? MC_SCREEN_EJECTED : screen);
         }
         mc_display_poll();
         if (ejected) {
             const uint16_t keys = mc_board_keys();
             SetupAction action = SETUP_WAIT;
-            if (keys & (MC_BOARD_COMPACT ? MC_KEY_B : MC_KEY_E)) action = SETUP_PLAY;
+            if (keys & MC_BOARD_RESUME_KEY) action = SETUP_PLAY;
             else if (allow_calibration && calibration_requested(keys, mc_board_encoder_pressed()))
                 action = SETUP_CALIBRATE;
             if (action == SETUP_WAIT) {
@@ -68,14 +66,14 @@ static bool run_setup(const char *title, bool allow_calibration) {
         tight_loop_contents();
     }
     mc_usb_stop();
-    mc_display_setup("SuperMode", "Loading presets");
+    mc_display_setup(MC_SCREEN_LOADING);
     return requested == SETUP_CALIBRATE;
 }
 
 #if !CAPTAIN_RAM_TRIAL
 static void boot_setup(bool configured, uint16_t boot_keys) {
     if (!configured && (boot_keys & MC_KEY_E)) {
-        mc_display_setup("Initialize drive", "Hold 1 and E to confirm");
+        mc_display_setup(MC_SCREEN_FORMAT);
         const uint32_t start = to_ms_since_boot(get_absolute_time());
         while ((mc_board_keys() & (MC_KEY_1 | MC_KEY_E)) == (MC_KEY_1 | MC_KEY_E)) {
             mc_display_poll();
@@ -86,10 +84,10 @@ static void boot_setup(bool configured, uint16_t boot_keys) {
         }
     }
     if (configured) {
-        run_setup("USB Setup", false);
+        run_setup(MC_SCREEN_USB_SETUP, false);
         return;
     }
-    mc_display_setup("No setup drive", "Power on holding 1 and E for 2 s");
+    mc_display_setup(MC_SCREEN_NO_DRIVE);
     for (;;) {
         mc_display_poll();
         tight_loop_contents();
@@ -99,10 +97,10 @@ static void boot_setup(bool configured, uint16_t boot_keys) {
 #else
 static bool ram_setup(void) {
     if (!mc_storage_format()) {
-        mc_display_setup("Setup failed", "Power cycle to return to stock");
+        mc_display_setup(MC_SCREEN_SETUP_FAILED);
         for (;;) mc_display_poll();
     }
-    return run_setup(CAPTAIN_DEVICE_LABEL " RAM trial", !MC_BOARD_COMPACT);
+    return run_setup(MC_SCREEN_RAM_TRIAL, !MC_BOARD_COMPACT);
 }
 #endif
 
@@ -115,7 +113,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
     const unsigned page = preferred_page == MC_NO_PAGE ? mc_storage_recall_page() : preferred_page;
     const McPlatform platform = {
         .active_keys = MC_BOARD_ACTIVE_KEYS,
-        .footswitch_menu = MC_BOARD_COMPACT,
+        .menu_controls = MC_BOARD_MENU_CONTROLS,
         .no_expression = MC_BOARD_COMPACT,
         .radio_available = !CAPTAIN_RAM_TRIAL,
         .has_page = mc_storage_page_exists, .load_page = mc_storage_load_page,
@@ -163,7 +161,7 @@ int main(void) {
     const uint16_t boot_keys = mc_board_keys();
     const bool boot_encoder = mc_board_encoder_pressed();
     mc_display_init();
-    if ((boot_keys & MC_KEY_1) && boot_encoder) {
+    if (!MC_BOARD_COMPACT && (boot_keys & MC_KEY_1) && boot_encoder) {
         mc_display_bootsel();
         reset_usb_boot(0, 0);
     }
@@ -188,7 +186,7 @@ int main(void) {
         calibrate = false;
         mc_board_enter_setup();
         mc_usb_stop();
-        run_setup("USB Setup", false);
+        run_setup(MC_SCREEN_USB_SETUP, false);
         configured = mc_storage_mount();
     }
 }

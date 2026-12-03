@@ -412,14 +412,16 @@ static void test_page_picker(void) {
 
 static bool compact_demo_page(void *context, unsigned page, McPage *target) {
     if (page > 1) return false;
-    mc_page_demo(target, page, ((Fixture *)context)->active_keys, true);
+    const uint16_t active = ((Fixture *)context)->active_keys;
+    const McMenuControls controls = active & MC_KEY_A ? MC_MENU_FOUR_SWITCH : MC_MENU_TAP_HOLD;
+    mc_page_demo(target, page, active, controls);
     return true;
 }
 
 static void test_compact_menu(void) {
     const uint16_t nano = MC_KEY_1 | MC_KEY_2 | MC_KEY_A | MC_KEY_B;
     const uint16_t mini = nano | MC_KEY_3 | MC_KEY_C;
-    const McPlatform base = {.context = &fixture, .footswitch_menu = true, .no_expression = true,
+    const McPlatform base = {.context = &fixture, .menu_controls = MC_MENU_FOUR_SWITCH, .no_expression = true,
         .has_page = page_exists,
         .load_page = compact_demo_page, .remember_page = page_remember, .midi = midi, .show = show};
     for (unsigned model = 0; model < 2; ++model) {
@@ -479,6 +481,63 @@ static void test_compact_menu(void) {
         set_keys(MC_KEY_A, now + 1430);
         assert(fixture.view.setup_requested);
         assert(fixture.midi_count == messages_before_menu);
+    }
+}
+
+static void key_gesture(uint16_t key, uint32_t duration, uint32_t *now) {
+    set_keys(key, *now);
+    set_keys(0, *now + duration);
+    *now += duration + 20;
+}
+
+static void test_segment_menu(void) {
+    for (unsigned model = 0; model < 2; ++model) {
+        memset(&fixture, 0, sizeof(fixture));
+        fixture.active_keys = MC_KEY_1 | (model ? MC_KEY_2 : 0);
+        const McPlatform platform = {.context = &fixture, .active_keys = fixture.active_keys,
+            .menu_controls = MC_MENU_TAP_HOLD, .no_expression = true, .has_page = page_exists,
+            .load_page = compact_demo_page, .midi = midi, .show = show};
+        mc_controller_init(&controller, platform, 0, 0, 0);
+        uint32_t now = 10;
+        key_gesture(MC_KEY_1, 40, &now);
+        assert(fixture.midi_count == 1 && fixture.midi[0][0] == 0xc0 && fixture.midi[0][1] == 0);
+        key_gesture(MC_KEY_2, 40, &now);
+        const unsigned messages = model ? 2 : 1;
+        assert(fixture.midi_count == messages);
+        if (model) assert(fixture.midi[1][0] == 0xc0 && fixture.midi[1][1] == 1);
+
+        set_keys(MC_KEY_1, now);
+        poll(MC_KEY_1, now + 1100);
+        assert(fixture.view.menu_open);
+        set_keys(0, now + 1150);
+        now += 1170;
+        assert(fixture.view.menu_item == MC_MENU_PAGE_PICKER && !fixture.view.picker_open);
+
+        key_gesture(MC_KEY_1, 800, &now);
+        assert(fixture.view.picker_open && fixture.view.picker_slot == 0);
+        key_gesture(MC_KEY_1, 50, &now);
+        assert(fixture.view.picker_slot == 1 && fixture.view.picker_valid);
+        key_gesture(MC_KEY_1, 2100, &now);
+        assert(!fixture.view.picker_open && fixture.view.menu_open && fixture.view.page_index == 0);
+        key_gesture(MC_KEY_1, 800, &now);
+        key_gesture(MC_KEY_1, 50, &now);
+        key_gesture(MC_KEY_1, 800, &now);
+        assert(!fixture.view.menu_open && fixture.view.page_index == 1);
+
+        mc_controller_toggle_menu(&controller);
+        assert(controller.view.menu_open);
+        if (model) {
+            key_gesture(MC_KEY_2, 40, &now);
+            assert(!fixture.view.menu_open);
+            mc_controller_toggle_menu(&controller);
+        }
+        mc_controller_toggle_menu(&controller);
+        assert(!controller.view.menu_open);
+        mc_controller_toggle_menu(&controller);
+        key_gesture(MC_KEY_1, 50, &now);
+        assert(fixture.view.menu_item == MC_MENU_USB_SETUP);
+        key_gesture(MC_KEY_1, 800, &now);
+        assert(fixture.view.setup_requested && fixture.midi_count == messages);
     }
 }
 
@@ -1184,6 +1243,7 @@ int main(void) {
     test_display_settings();
     test_page_picker();
     test_compact_menu();
+    test_segment_menu();
     test_runtime_calibration_and_midi_feedback();
     test_usb_setup_menu();
     test_expression_calibration();

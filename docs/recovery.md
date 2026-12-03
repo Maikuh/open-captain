@@ -2,7 +2,7 @@
 
 ## Try Open Captain without replacing FW5
 
-The **RAM trial** runs from RP2040 SRAM and uses a 64 KiB setup drive in memory. A complete power cycle discards the trial and boots the installed firmware. The Mini 6 and Nano 4 trials are built from community hardware maps and still need physical verification. [RP2040 datasheet §2.8.4](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf#page=144)
+The **RAM trial** runs from RP2040 SRAM and uses a 64 KiB setup drive in memory. A complete power cycle discards the trial and boots the installed firmware. The Mini 6, Nano 4, Duo, and One trials are built from community hardware maps and still need physical verification. [RP2040 datasheet §2.8.4](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf#page=144)
 
 ### Build a RAM trial
 
@@ -46,13 +46,50 @@ cmake --build build-ram-nano4 &&
 python3 scripts/verify-release-uf2.py --ram build-ram-nano4/firmware/open_captain_nano4_ram_trial.uf2
 ```
 
+#### MIDI Captain Duo
+
+```sh
+cmake -S . -B build-ram-duo -G Ninja \
+  -DCAPTAIN_RP2040=ON -DCAPTAIN_RAM_TRIAL=ON -DCAPTAIN_ENABLE_CHARGE=OFF -DCAPTAIN_DEVICE=duo \
+  -DPICO_SDK_PATH="$PICO_SDK_PATH" -DCMAKE_BUILD_TYPE=Release &&
+cmake --build build-ram-duo &&
+python3 scripts/verify-release-uf2.py --ram build-ram-duo/firmware/open_captain_duo_ram_trial.uf2
+```
+
+#### MIDI Captain One
+
+```sh
+cmake -S . -B build-ram-one -G Ninja \
+  -DCAPTAIN_RP2040=ON -DCAPTAIN_RAM_TRIAL=ON -DCAPTAIN_ENABLE_CHARGE=OFF -DCAPTAIN_DEVICE=one \
+  -DPICO_SDK_PATH="$PICO_SDK_PATH" -DCMAKE_BUILD_TYPE=Release &&
+cmake --build build-ram-one &&
+python3 scripts/verify-release-uf2.py --ram build-ram-one/firmware/open_captain_one_ram_trial.uf2
+```
+
 ### Run the trial
 
+#### Open the boot drive on 10s, Mini 6, or Nano 4
+
 1. On stock FW5, hold **1** at power-on to mount the stock setup drive. Back up its entire contents and keep the factory UF2 for your exact model.
-2. Open `MIDICAPTAINBOOT.HTML` from the matching PaintAudio FW5 package in desktop Chrome or Edge. Click **BOOT**, select the pedal's serial port, and connect. When the **`RPI-RP2`** drive appears, copy the verified `*_ram_trial.uf2` for your model to it. On macOS, drag the file onto the drive in Finder. [PaintAudio downloads and update instructions](https://paintaudio.com/pages/surports)
-3. Wait for the trial screen and the **`OPENCP`** drive. For the first run, use the built-in Programs and Effects pages. Eject the drive in Finder or Explorer, then hold **E** on the 10s or **B** on the Mini 6 and Nano 4 for about one second. The pedal reconnects as a MIDI and HID device.
-4. Tap each switch and check that its display segment responds. Program switches in the built-in Programs page also send Program Change over USB. Press the rotary knob on the **10s** or hold **B** on the **Mini 6** or **Nano 4** to open the menu. Use **Page Picker** to try Effects and **USB Setup** to check that the drive mounts again.
-5. Turn off or disconnect **all** power sources, including USB, external DC, and batteries, then power on normally. Confirm that stock firmware and the original setup return. Save any trial presets before powering off if you want to keep them.
+2. Open `MIDICAPTAINBOOT.HTML` from the matching PaintAudio FW5 package in desktop Chrome or Edge. Click **BOOT**, select the pedal's serial port, and connect. Wait for **`RPI-RP2`**. [PaintAudio downloads and update instructions](https://paintaudio.com/pages/surports)
+
+#### Open the boot drive on Duo or One
+
+1. On stock, hold **KEY0** while plugging in USB to mount `MIDICAPTAIN`. KEY0 is the lower switch on Duo and the only switch on One. Copy the entire drive, including the license folder, then eject it. Note the original DIP switch positions so you can restore them before returning to stock. [PaintAudio Duo firmware and manual](https://paintaudio.com/products/midi-captain-duo-controller-with-hid-multi-state-cycling-1) · [PaintAudio One firmware and manual](https://paintaudio.com/products/midi-captain-one-controller-with-hid-multi-state-cycling-1)
+2. If stock exposes a CircuitPython serial console, connect to it at **115200 baud** and press **Ctrl+C** for the `>>>` prompt. Enter the following lines one at a time. The reset opens **`RPI-RP2`**. If the port or prompt is unavailable, use the [physical BOOTSEL method](#what-independent-bootsel-access-means) for your board. [Community serial and hardware recovery guide](https://github.com/MC-Music-Workshop/midi-captain-max/blob/64c58fced71728423c20baad501078cd7f803ecd/docs/recovery-bootloader-entry.md)
+
+```python
+import microcontroller
+microcontroller.on_next_reset(microcontroller.RunMode.UF2)
+microcontroller.reset()
+```
+
+#### Load and check the RAM trial
+
+1. Copy the verified `*_ram_trial.uf2` for your model to **`RPI-RP2`**. On macOS, drag the file onto the drive in Finder. Wait for **`OPENCP`** to mount. Duo and One show **USb** during setup.
+2. For the first run, use the built-in Programs and Effects pages. Eject `OPENCP` in Finder or Explorer, then hold **E** on the 10s, **B** on Mini 6 and Nano 4, or **KEY0** on Duo and One for about one second. Duo and One show **rdY** after ejecting. The pedal reconnects as a MIDI and HID device.
+3. Tap each switch and check its ring and the outgoing MIDI in the [MIDI Monitor](../editor/midi-monitor.html). Open the menu with the rotary knob on 10s, a hold of **B** on Mini 6 and Nano 4, or a hold of **KEY0** on Duo and One. Use **Page Picker** to try Effects and **USB Setup** to check that the drive mounts again.
+4. Save any trial presets you want to keep. Turn off or disconnect **all** power sources, including USB, external DC, and batteries, then power on normally. Confirm that the original firmware and setup return.
 
 On the **10s**, eject `OPENCP`, then hold **footswitch 2 + encoder push** for about one second to try [expression calibration](supermode.md#calibrate-an-expression-pedal).
 
@@ -61,6 +98,21 @@ On the **10s**, eject `OPENCP`, then hold **footswitch 2 + encoder push** for ab
 On the built-in pages, hold **B** to open the menu. Tap **1** or **2** to move, **A** to select, and **B** to go back. To keep that shortcut when uploading a custom preset, assign `long1 = [menu]` under `[keyB]` before copying the page to `OPENCP/supersetup/`.
 
 The Mini 6 uses **1–3** and **A–C**. The Nano 4 uses **1–2** and **A–B**. Select those labels in the editor and MIDI Monitor. The trials use the same preset labels and MIDI switch IDs as the 10s for their available switches.
+
+### Duo and One controls
+
+Hold **KEY0** on a built-in page, or flip **DIP 1** in either direction while playing, to open the menu. In the menu, **tap KEY0** to advance, **hold for about one second and release** to select, or **hold for two seconds and release** to go back. On Duo, **KEY1** also goes back in the menu. Flipping **DIP 1** again closes the menu or picker.
+
+| LCD | Meaning |
+| --- | --- |
+| **PAG** | Page Picker. In the picker, **P00** is page 0, **P01** is page 1, and so on. |
+| **USb** | USB Setup. After ejecting `OPENCP`, **rdY** means hold KEY0 to return to play. |
+| **CLo** | MIDI Clock. **SUb**, **Sdn**, and **ALL** send clock over USB, DIN, or both. **FUb** and **Fdn** follow USB or DIN. **OFF** disables clock. |
+| **LEd** | Tap LED. **LO** dims the LED between flashes. **OFF** turns it off between flashes. |
+| **trC** | Time Engine track start. **InS** starts immediately. **bEt** starts on the next beat. |
+| **Err**, **bSY** | Setup or preset error, or a Time Engine track that must be stopped before USB Setup. |
+
+In play, the LCD shows the current tempo when present, the program number, or the page number. In presets, **KEY0** is `[key1]` and the Duo's **KEY1** is `[key2]`. To keep the hold shortcut in a custom preset, assign `long1 = [menu]` under `[key1]` and put the tap action in `short_up1`. DIP 1 remains available while playing any preset.
 
 ## Enter BOOTSEL from Open Captain
 
@@ -88,7 +140,7 @@ BOOTSEL is the RP2040's built-in USB loader. Entry is **independent** when it wo
 
 The physical path is the fallback when the installed application fails to start. Both the stock HTML updater and the Open Captain power-on shortcut require working firmware.
 
-You can use the RAM trial through the stock updater without opening the enclosure. Confirm the hardware path on your exact unit before installing a persistent replacement. If the board lacks an identifiable BOOT button, get the model-specific recovery procedure from PaintAudio before changing flash.
+The stock FW5 HTML updater and CircuitPython serial console can both open the boot drive on models that provide them. Confirm the hardware path on your exact unit before installing a persistent replacement.
 
 ## Restore stock after a persistent installation
 

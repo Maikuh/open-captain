@@ -211,7 +211,7 @@ static bool choose_page(McController *mc, unsigned page) {
         McKeyState *key = &mc->keys[i];
         key->step = key->displayed_step = 0;
         key->tap_at = 0;
-        key->eligible = key->held = key->triggered = key->rgb_override = false;
+        key->eligible = key->held = key->menu_press = key->triggered = key->rgb_override = false;
     }
     mc->dirty = true;
     return true;
@@ -242,7 +242,10 @@ static void picker_preview(McController *mc, unsigned slot) {
 }
 
 static void disarm_keys(McController *mc) {
-    for (unsigned i = 0; i < MC_KEYS; ++i) mc->keys[i].eligible = false;
+    for (unsigned i = 0; i < MC_KEYS; ++i) {
+        mc->keys[i].eligible = false;
+        mc->keys[i].menu_press = false;
+    }
 }
 
 static void open_menu(McController *mc) {
@@ -265,6 +268,17 @@ static void picker_close(McController *mc) {
     mc->view.picker_open = false;
     disarm_keys(mc);
     mc->dirty = true;
+}
+
+void mc_controller_toggle_menu(McController *mc) {
+    if (mc->view.calibration_open || mc->view.setup_requested) return;
+    if (!mc->view.menu_open && !mc->view.picker_open) {
+        open_menu(mc);
+    } else {
+        mc->view.menu_open = mc->view.setting_open = mc->view.picker_open = false;
+        disarm_keys(mc);
+        mc->dirty = true;
+    }
 }
 
 static void track_action(McController *mc, McValueOp op, unsigned value) {
@@ -493,17 +507,32 @@ static void jobs(McController *mc) {
 
 static bool menu_control(McController *mc, int delta, bool click);
 
+static void menu_back(McController *mc) {
+    if (mc->view.picker_open) picker_close(mc);
+    else if (mc->view.setting_open) mc->view.setting_open = false;
+    else mc->view.menu_open = false;
+    disarm_keys(mc);
+    mc->dirty = true;
+}
+
 static void menu_switch(McController *mc, uint16_t key) {
-    if (key == (mc->view.footswitch_menu ? MC_KEY_B : MC_KEY_E)) {
-        if (mc->view.picker_open) picker_close(mc);
-        else if (mc->view.setting_open) mc->view.setting_open = false;
-        else mc->view.menu_open = false;
-        mc->dirty = true;
-    } else if (mc->view.footswitch_menu) {
+    const McMenuControls controls = mc->view.menu_controls;
+    const uint16_t back = controls == MC_MENU_ENCODER ? MC_KEY_E :
+                          controls == MC_MENU_FOUR_SWITCH ? MC_KEY_B : MC_KEY_2;
+    if (key == back) {
+        menu_back(mc);
+    } else if (controls == MC_MENU_FOUR_SWITCH) {
         if (key == MC_KEY_1) menu_control(mc, -1, false);
         if (key == MC_KEY_2) menu_control(mc, 1, false);
         if (key == MC_KEY_A) menu_control(mc, 0, true);
     }
+}
+
+static void menu_tap_hold(McController *mc, uint32_t duration) {
+    enum { SELECT_MS = 700, BACK_MS = 2000 };
+    if (duration >= BACK_MS) menu_back(mc);
+    else if (duration >= SELECT_MS) menu_control(mc, 0, true);
+    else menu_control(mc, 1, false);
 }
 
 static void scan(McController *mc, uint16_t keys) {
@@ -522,8 +551,12 @@ static void scan(McController *mc, uint16_t keys) {
                 state->down_since = mc->now;
                 state->held = false;
                 state->eligible = !mc->view.picker_open && !mc->view.menu_open;
+                state->menu_press = !state->eligible && mc->view.menu_controls == MC_MENU_TAP_HOLD && i == 0;
                 if (state->eligible) action(mc, i, MC_DOWN);
-                else menu_switch(mc, (uint16_t)(1u << i));
+                else if (!state->menu_press) menu_switch(mc, (uint16_t)(1u << i));
+            } else if (state->menu_press) {
+                state->menu_press = false;
+                menu_tap_hold(mc, mc->now - state->down_since);
             } else if (state->eligible) {
                 action(mc, i, state->held ? MC_LONG_UP : MC_UP);
                 state->eligible = false;
@@ -626,7 +659,7 @@ static void sync_keys(McController *mc, uint16_t held) {
     mc->view.held_keys = held;
     for (unsigned i = 0; i < MC_KEYS; ++i) {
         mc->keys[i].raw = mc->keys[i].stable = (held & (1u << i)) != 0;
-        mc->keys[i].eligible = mc->keys[i].held = false;
+        mc->keys[i].eligible = mc->keys[i].held = mc->keys[i].menu_press = false;
     }
 }
 
@@ -643,7 +676,7 @@ void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
     mc->platform = platform;
     if (!mc->platform.active_keys) mc->platform.active_keys = MC_ALL_KEYS;
     mc->view.radio_available = platform.radio_available;
-    mc->view.footswitch_menu = platform.footswitch_menu;
+    mc->view.menu_controls = platform.menu_controls;
     mc->view.no_expression = platform.no_expression;
     mc->view.track = 1;
     mc->pending_page = MC_NO_PAGE;
@@ -657,7 +690,7 @@ void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
         if (i != page && platform.has_page(platform.context, i)) choose_page(mc, i);
     }
     if (!mc->view.page) {
-        mc_page_demo(&mc->pages[0], 0, mc->platform.active_keys, platform.footswitch_menu);
+        mc_page_demo(&mc->pages[0], 0, mc->platform.active_keys, platform.menu_controls);
         mc->view.page = &mc->pages[0];
         mc->view.has_program = has_program(mc->view.page, mc->platform.active_keys);
         mc->expressions[0] = mc->view.page->expression[0];

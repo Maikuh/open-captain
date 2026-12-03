@@ -26,7 +26,11 @@ uint16_t mc_board_expression_raw(unsigned input);
 
 void mc_display_init(void);
 void mc_display_view(const McView *view);
-void mc_display_setup(const char *title, const char *detail);
+typedef enum {
+    MC_SCREEN_USB_SETUP, MC_SCREEN_RAM_TRIAL, MC_SCREEN_EJECTED, MC_SCREEN_LOADING,
+    MC_SCREEN_FORMAT, MC_SCREEN_NO_DRIVE, MC_SCREEN_SETUP_FAILED, MC_SCREEN_BOOTSEL
+} McSetupScreen;
+void mc_display_setup(McSetupScreen screen);
 void mc_display_bootsel(void);
 void mc_display_calibration(const char *title, const char *prompt, const char *controls);
 void mc_display_poll(void);

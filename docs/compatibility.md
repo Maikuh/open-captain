@@ -14,8 +14,8 @@ The persistent image targets ten-switch Gold, Blue, and STD MIDI Captains.
 | MIDI Captain Lite 8 | ❔ | Eight-switch layout. |
 | MIDI Captain Mini 6 | ⚠️ | [RAM trial](recovery.md#midi-captain-mini-6) available from source. Hardware testing pending. |
 | MIDI Captain Nano 4 | ⚠️ | [RAM trial](recovery.md#midi-captain-nano-4) available from source. Hardware testing pending. |
-| MIDI Captain Duo | ❔ | Two-switch layout. |
-| MIDI Captain One | ❔ | Single-switch layout. |
+| MIDI Captain Duo | ⚠️ | [RAM trial](recovery.md#midi-captain-duo) available from source. Hardware testing pending. |
+| MIDI Captain One | ⚠️ | [RAM trial](recovery.md#midi-captain-one) available from source. Hardware testing pending. |
 | EXP/SW Captain | ❔ | Standalone expression and footswitch-to-MIDI converter with its own stock firmware. |
 
 ## Accessories

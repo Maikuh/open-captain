@@ -44,11 +44,12 @@ typedef struct {
     uint8_t expression_input, expression_value, picker_slot;
     int8_t cents;
     McMenuItem menu_item;
+    McMenuControls menu_controls;
     McSettings settings;
     unsigned setting_choice;
     bool has_program, tuner_active, page_error, setup_missing, picker_open, picker_valid;
     bool menu_open, calibration_open, setup_requested, setup_sync_failed;
-    bool setting_open, setting_save_failed, radio_available, charging, footswitch_menu, no_expression;
+    bool setting_open, setting_save_failed, radio_available, charging, no_expression;
 } McView;
 
 unsigned mc_view_menu_count(const McView *view);
@@ -63,7 +64,8 @@ typedef struct {
 typedef struct {
     void *context;
     uint16_t active_keys; /* Zero selects the full ten-switch layout. */
-    bool radio_available, footswitch_menu, no_expression;
+    McMenuControls menu_controls;
+    bool radio_available, no_expression;
     bool (*has_page)(void *context, unsigned page);
     bool (*load_page)(void *context, unsigned page, McPage *target);
     void (*remember_page)(void *context, unsigned page);
@@ -80,7 +82,7 @@ typedef struct {
 typedef struct {
     uint32_t raw_since, down_since, tap_at;
     uint8_t step, displayed_step;
-    bool raw, stable, held, eligible, triggered, rgb_override;
+    bool raw, stable, held, eligible, menu_press, triggered, rgb_override;
     uint32_t override[3];
 } McKeyState;
 
@@ -121,6 +123,7 @@ void mc_controller_notify_page(const McController *mc, McPort port);
 void mc_controller_expression(McController *mc, unsigned index, unsigned value);
 void mc_controller_expression_lost(McController *mc, unsigned index);
 void mc_controller_encoder(McController *mc, int delta, bool pressed);
+void mc_controller_toggle_menu(McController *mc);
 void mc_controller_close_calibration(McController *mc, uint16_t keys, bool encoder_pressed);
 void mc_controller_power(McController *mc, unsigned supply_mv, unsigned battery_mv, bool charging);
 

@@ -176,6 +176,7 @@ void mc_display_view(const McView *view) {
     Frame frame;
     memset(&frame, 0, sizeof(frame));
     const McPage *page = view->page;
+    const bool footswitch_menu = view->menu_controls == MC_MENU_FOUR_SWITCH;
     frame.theme = page->display_theme;
     const Palette *palette = &palettes[frame.theme];
     char data[40];
@@ -213,10 +214,10 @@ void mc_display_view(const McView *view) {
             fitted_line(&frame, 179, 2, palette->warning, "Session only");
         } else {
             fitted_line(&frame, 179, 2, palette->accent,
-                        view->footswitch_menu ? "1 / 2 to choose" : "Turn knob to choose");
+                        footswitch_menu ? "1 / 2 to choose" : "Turn knob to choose");
         }
         fitted_line(&frame, 209, 2, palette->secondary,
-                    view->footswitch_menu ? "A apply  B back" : "Push to apply  E back");
+                    footswitch_menu ? "A apply  B back" : "Push to apply  E back");
     } else if (view->picker_open) {
         fitted_line(&frame, 30, 3, palette->accent, "Page Picker");
         snprintf(data, sizeof(data), "Page %02u%s", view->picker_slot,
@@ -225,10 +226,10 @@ void mc_display_view(const McView *view) {
         fitted_line(&frame, 119, 5, view->picker_valid ? palette->text : palette->warning,
                     *view->picker_name ? view->picker_name : data);
         fitted_line(&frame, 178, 2, palette->accent,
-                    view->footswitch_menu ? "1 / 2 to browse" : "Turn knob to browse");
+                    footswitch_menu ? "1 / 2 to browse" : "Turn knob to browse");
         const char *footer = view->menu_open ? "Push to load  E back" : "Push to load  E cancel";
         fitted_line(&frame, 208, 2, palette->secondary,
-                    view->footswitch_menu ? "A load  B back" : footer);
+                    footswitch_menu ? "A load  B back" : footer);
     } else if (view->menu_open) {
         fitted_line(&frame, 30, 3, palette->accent, "Menu");
         const unsigned spacing = view->radio_available ? 18u : 21u;
@@ -240,7 +241,7 @@ void mc_display_view(const McView *view) {
             fitted_line(&frame, y, 2, selected ? palette->accent : palette->text, data);
             y += spacing;
         }
-        const char *back = view->footswitch_menu ? "B back" : "E back";
+        const char *back = footswitch_menu ? "B back" : "E back";
         if (view->menu_item == MC_MENU_USB_SETUP && view->setup_missing) {
             fitted_line(&frame, 187, 2, palette->warning, "Setup drive unavailable");
             fitted_line(&frame, 210, 2, palette->secondary, back);
@@ -250,12 +251,12 @@ void mc_display_view(const McView *view) {
         } else if (view->menu_item == MC_MENU_USB_SETUP && view->setup_sync_failed) {
             fitted_line(&frame, 187, 2, palette->warning, "Could not save setup drive");
             fitted_line(&frame, 210, 2, palette->secondary,
-                        view->footswitch_menu ? "A retry  B back" : "Push to retry  E back");
+                        footswitch_menu ? "A retry  B back" : "Push to retry  E back");
         } else {
             fitted_line(&frame, 187, 2, palette->accent,
-                        view->footswitch_menu ? "1 / 2 to move" : "Turn knob to move");
+                        footswitch_menu ? "1 / 2 to move" : "Turn knob to move");
             fitted_line(&frame, 210, 2, palette->secondary,
-                        view->footswitch_menu ? "A select  B back" : "Push to select  E back");
+                        footswitch_menu ? "A select  B back" : "Push to select  E back");
         }
     } else if (view->tuner_active) {
         frame.tuner = true;
@@ -349,18 +350,28 @@ void mc_display_view(const McView *view) {
     if (panel_state == PANEL_READY) set_backlight_duty(backlight_target);
 }
 
-void mc_display_setup(const char *title, const char *detail) {
+void mc_display_setup(McSetupScreen screen) {
+    static const struct { const char *title, *detail; } screens[] = {
+        [MC_SCREEN_USB_SETUP] = {"USB Setup", "Eject OPENCP before playing"},
+        [MC_SCREEN_RAM_TRIAL] = {CAPTAIN_DEVICE_LABEL " RAM trial", "Eject OPENCP before playing"},
+        [MC_SCREEN_EJECTED] = {"Drive ejected", MC_BOARD_COMPACT ? "Hold B to play" : "Hold E to play"},
+        [MC_SCREEN_LOADING] = {"SuperMode", "Loading presets"},
+        [MC_SCREEN_FORMAT] = {"Initialize drive", "Hold 1 and E to confirm"},
+        [MC_SCREEN_NO_DRIVE] = {"No setup drive", "Power on holding 1 and E for 2 s"},
+        [MC_SCREEN_SETUP_FAILED] = {"Setup failed", "Power cycle to return to stock"},
+        [MC_SCREEN_BOOTSEL] = {"BOOTSEL", ""},
+    };
     memset(&requested, 0, sizeof(requested));
     const Palette *palette = &palettes[MC_THEME_CLASSIC];
     fitted_line(&requested, 30, 3, palette->accent, "Open Captain");
-    fitted_line(&requested, 94, 3, palette->text, title);
-    fitted_line(&requested, 143, 2, palette->secondary, detail);
+    fitted_line(&requested, 94, 3, palette->text, screens[screen].title);
+    fitted_line(&requested, 143, 2, palette->secondary, screens[screen].detail);
     backlight_target = 70 * PWM_STEPS_PER_PERCENT;
     if (panel_state == PANEL_READY) set_backlight_duty(backlight_target);
 }
 
 void mc_display_bootsel(void) {
-    mc_display_setup("BOOTSEL", "");
+    mc_display_setup(MC_SCREEN_BOOTSEL);
     const Palette *palette = &palettes[MC_THEME_CLASSIC];
     fitted_line(&requested, 132, 3, palette->accent, "RPI-RP2");
     fitted_line(&requested, 174, 2, palette->secondary, "Find in USB drives");

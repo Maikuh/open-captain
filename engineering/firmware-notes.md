@@ -68,6 +68,10 @@ The controller tests check the voltage boundaries, sudden-drop behavior, cutoff,
 
 The RAM trials use the switch GPIO maps from MAX and the matching PySwitch definitions. The LED chain is on GP7 with three pixels per switch and the bottom row's two side pixels swapped. The trials reuse the 240 × 240 ST7789 driver and the GP16/17 MIDI UART. The compact targets initialize the switch inputs, LEDs, display, and UART. The 10s encoder, ADC, and power-control pins are omitted from compact initialization. Hardware and stock recovery verification are still pending. [MAX board maps](https://github.com/MC-Music-Workshop/midi-captain-max/tree/64c58fced71728423c20baad501078cd7f803ecd/firmware/dev/devices) · [PySwitch board maps](https://github.com/Tunetown/PySwitch/tree/955fdd076a51ecf01eb8a15c917b20fe2c915a97/content/lib/pyswitch/hardware/devices)
 
+## Duo and One board maps
+
+KEY0 is GP11 on both targets. The Duo also uses GP9 for KEY1. The GP7 pixel chain starts with the KEY0 ring. DIP 1 uses GP0 on Duo and GP2 on One. The 3-digit LCD uses UART1 at 9600 baud on GP4/5. Its frame is `A5 <left segments> <middle segments> <right segments> 5A`, transmitted three times at 40 ms intervals. Wired MIDI uses UART0 on GP16/17. The C display driver and DIP menu control use the published board maps. Physical RAM trial and bootloader entry still need verification. [MAX hardware reference](https://github.com/MC-Music-Workshop/midi-captain-max/blob/64c58fced71728423c20baad501078cd7f803ecd/docs/hardware-reference.md#duo2-2-switch)
+
 ## Verify locally
 
 Run the host tests from the README. To check the factory pages, set `factory` to the `MIDICAPTAIN 10S FS文件` folder in the extracted bundle.

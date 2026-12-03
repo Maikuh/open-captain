@@ -31,6 +31,7 @@ typedef enum { MC_SET, MC_INC, MC_DEC, MC_BANK_INC, MC_BANK_DEC, MC_AUTO,
 typedef enum { MC_HID_SEND, MC_HID_PRESS, MC_HID_RELEASE, MC_HID_TEXT } McHidOp;
 typedef enum { MC_DISPLAY_AUTO, MC_DISPLAY_PROGRAM, MC_DISPLAY_ACTION } McDisplayMode;
 typedef enum { MC_THEME_CLASSIC, MC_THEME_AMBER } McDisplayTheme;
+typedef enum { MC_MENU_ENCODER, MC_MENU_FOUR_SWITCH, MC_MENU_TAP_HOLD } McMenuControls;
 
 /* Index zero is the end of a list. Payloads are owned by the current page. */
 typedef struct { uint16_t first, last, name; } McList;
@@ -79,7 +80,7 @@ typedef void (*McParseDiagnostic)(void *context, unsigned line, McParseIssue iss
                                   const char *setting);
 
 void mc_page_defaults(McPage *page);
-void mc_page_demo(McPage *page, unsigned number, uint16_t active_keys, bool footswitch_menu);
+void mc_page_demo(McPage *page, unsigned number, uint16_t active_keys, McMenuControls controls);
 bool mc_page_parse(McPage *page, McReadByte read, void *context,
                    McParseReport *report);
 bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
