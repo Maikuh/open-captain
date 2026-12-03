@@ -2,6 +2,8 @@
 
 Open Captain is independent, MIT-licensed C firmware for the PaintAudio MIDI Captain. It focuses on SuperMode and uses a single 10s firmware image for Gold, Blue, and STD. Mini 6, Nano 4, Duo, and One have experimental RAM trials.
 
+Visit the [Open Captain website](https://maikuh.github.io/open-captain/) for documentation, the Preset Editor, and the MIDI Monitor.
+
 - Configure footswitch gestures, MIDI messages, RGB rings, and presets in SuperMode.
 - Send and receive MIDI, SysEx, and clock over USB or DIN. Gold and Blue can use the built-in wireless MIDI radio.
 - Use the rotary menu, English display, expression pedal calibration, Time Engine, and optional Kemper Profiler Player feedback.
@@ -20,7 +22,7 @@ If you need to reinstall FW5, follow the [stock recovery guide](docs/recovery.md
 
 Press the rotary knob to open the [menu](docs/supermode.md#rotary-menu). **Page Picker** changes presets. **USB Setup** mounts the `OPENCP` configuration drive. Copy presets to `supersetup/pageN.txt` and recordings to `timeengine/timetrackN.txt`, then eject `OPENCP` and hold **E** to return to SuperMode. You can also hold **1** at power-on to open USB Setup.
 
-Start with an existing FW5 SuperMode preset or the [example presets](https://maikuh.github.io/open-captain/docs/examples.html). The [Open Captain site](https://maikuh.github.io/open-captain/) includes the [Preset Editor](https://maikuh.github.io/open-captain/editor/) for editing, validation, MIDI Learn, and setup backups, plus the [MIDI Monitor](https://maikuh.github.io/open-captain/monitor/) for inspecting and sending USB MIDI and SysEx. For offline use, open `editor/index.html` or `editor/midi-monitor.html` from a local clone. See the [SuperMode guide](docs/supermode.md) for the full workflow.
+Start with an existing FW5 SuperMode preset or the [example presets](https://maikuh.github.io/open-captain/docs/examples.html). Use the [Preset Editor](https://maikuh.github.io/open-captain/editor/) for editing, validation, MIDI Learn, and setup backups, and the [MIDI Monitor](https://maikuh.github.io/open-captain/monitor/) to inspect and send USB MIDI and SysEx. For offline use, open `editor/index.html` or `editor/midi-monitor.html` from a local clone. See the [SuperMode guide](docs/supermode.md) for the full workflow.
 
 ### MIDI and performance
 
@@ -51,7 +53,7 @@ The firmware is `build-rp2040/firmware/open_captain_10s.uf2`. If the compiler is
 ### Optional builds
 
 - **RAM trials** for 10s, Mini 6, Nano 4, Duo, and One use volatile storage. Follow the [copy-and-paste RAM trial builds](docs/recovery.md#build-a-ram-trial) to build and verify the UF2 for your model.
-- **NiMH charging trial** has a separate build flag and preset. See the [charging trial guide](engineering/firmware-notes.md#charging-trial) and [remaining hardware checks](TODO.md#charging-trial).
+- **NiMH charging trial** has a separate build flag and preset. See the [charging trial guide](engineering/firmware-notes.md#charging-trial) and [remaining hardware checks](ROADMAP.md#charging-trial).
 
 ## Contributing
 
