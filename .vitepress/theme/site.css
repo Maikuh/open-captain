@@ -60,14 +60,20 @@
   container-type: inline-size;
   width: 100%;
   aspect-ratio: 3 / 1;
-  border: 1px solid #356878;
-  border-radius: .35rem;
-  background:
-    linear-gradient(to bottom, transparent 91%, #0f5266 92%, #4794a6 96%, #143a48),
-    radial-gradient(ellipse at 34% 0%, #67bcc8, #388e9f 54%, #28697e);
-  color: #edfafa;
-  box-shadow: 0 1.15rem 2.6rem #06130e40, inset 0 1px #ffffff6b;
+  border: 1px solid #456158;
+  border-radius: .6rem;
+  background: #182824;
+  color: #ecfff8;
+  box-shadow: 0 1rem 2.4rem #06130e30, inset 0 0 0 2px #ffffff07;
   text-align: left;
+}
+.captain-face::after {
+  position: absolute;
+  inset: 93% 0 0;
+  border-top: 1px solid #314941;
+  border-radius: 0 0 .55rem .55rem;
+  background: #14221f;
+  content: "";
 }
 
 .captain-face-mark,
@@ -81,29 +87,24 @@
 
 .captain-face-mark {
   left: 11%;
-  color: #133d4a;
-  font: 850 3.3cqi/1.05 var(--vp-font-family-base);
-  letter-spacing: .05em;
-  text-shadow: 0 1px #b6e8ec5c;
+  font: 750 3cqi/1.08 var(--vp-font-family-mono);
+  letter-spacing: .08em;
 }
 .captain-face-knob {
   left: 56%;
   width: 11.2%;
   aspect-ratio: 1;
-  border: 1px solid #0a242d;
+  border: 1px solid #769087;
   border-radius: 50%;
-  background:
-    radial-gradient(circle, transparent 64%, #0006 74%),
-    linear-gradient(145deg, #273942, #0d1418 70%);
-  box-shadow: 0 0 0 1px #77bdc9, inset 0 1px #ffffff36;
+  background: #273d36;
+  box-shadow: inset 0 0 0 .55cqi #182824;
 }
 .captain-face-slot {
   left: 83%;
   width: .65%;
   height: 32%;
   border-radius: 1rem;
-  background: #184954;
-  box-shadow: inset 1px 0 #102e38a6, 1px 0 #ffffff45;
+  background: #4c655c;
 }
 .captain-face-display {
   left: 34%;
@@ -112,15 +113,14 @@
   align-content: space-evenly;
   width: 10.4%;
   aspect-ratio: 1;
-  border: 1px solid #102a39;
-  border-radius: .6cqi;
-  background: linear-gradient(145deg, #193a59, #0e2132);
-  color: #afe7ed;
-  box-shadow: 0 1px #8ad9e1, inset 0 0 0 1px #0005;
+  border: 1px solid #4b7b6a;
+  border-radius: .8cqi;
+  background: #0d211a;
+  color: #a4dec9;
   font: 650 1.05cqi/1 var(--vp-font-family-mono);
 }
-.captain-face-display strong { color: #edfffc; font-size: 4cqi; }
-.captain-face-display b { color: #cff7f4; font-size: 1.4cqi; }
+.captain-face-display strong { color: #e5fff5; font-size: 4cqi; }
+.captain-face-display b { font-size: 1.4cqi; }
 
 .captain-face-row {
   position: absolute;
@@ -143,10 +143,9 @@
   top: 100%;
   width: 100%;
   margin-top: .45cqi;
-  color: #e4f8fa;
-  font: 750 1.7cqi/1 var(--vp-font-family-base);
+  color: #b4cbc2;
+  font: 700 1.7cqi/1 var(--vp-font-family-mono);
   text-align: center;
-  text-shadow: 0 1px #184957;
 }
 .captain-face-row:last-child .captain-face-label {
   top: auto;
@@ -157,40 +156,22 @@
   display: grid;
   width: 100%;
   aspect-ratio: 1;
+  border: .45cqi solid #769087;
   border-radius: 50%;
   place-items: center;
-  background: conic-gradient(from 25deg, #d2e0e3, #557b88, #163c4e, #7498a4, #d2e0e3);
-  box-shadow: 0 .35cqi .65cqi #103c52a6, inset 0 0 0 1px #ffffff35;
+  background: #111e1a;
 }
 .captain-face-ring::before {
   content: "";
-  width: 61%;
+  width: 77%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background:
-    radial-gradient(circle, #566d70 0%, #3a4b50 53%, transparent 55%),
-    conic-gradient(from 25deg, #c3d0cd, #455e68, #91aab5, #263e49, #b6c8ca, #c3d0cd);
-  box-shadow: 0 .35cqi .65cqi #061c25b8;
+  background: #20332d;
 }
-.captain-face-switch[data-light] .captain-face-ring {
-  --highlight: color-mix(in srgb, var(--ring) 52%, white);
-  background:
-    radial-gradient(circle, #335361 37%, transparent 66%),
-    conic-gradient(
-      from 15deg,
-      var(--highlight) 80deg, var(--ring) 97deg,
-      #72a2a9 107deg 133deg,
-      var(--ring) 145deg, var(--highlight) 159deg 248deg, var(--ring) 263deg,
-      #72a2a9 272deg 301deg,
-      var(--ring) 317deg, var(--highlight) 333deg
-    );
-  box-shadow: 0 .35cqi .65cqi #103c52a6, 0 0 1.15cqi var(--ring);
+.captain-face-switch.is-lit .captain-face-ring {
+  border-color: #8ef6cf;
+  box-shadow: 0 0 1.5cqi #8ef6cf4d;
 }
-.captain-face-switch[data-light="blue"] { --ring: #9ddcff; }
-.captain-face-switch[data-light="lime"] { --ring: #e9ffad; }
-.captain-face-switch[data-light="amber"] { --ring: #ffab7f; }
-.captain-face-switch[data-light="cyan"] { --ring: #8ff5ff; }
-.captain-face-switch[data-light="mint"] { --ring: #8ef6cf; }
 
 .VPFeatures .VPFeature {
   border: 0;

@@ -3,21 +3,10 @@ import DefaultTheme from "vitepress/theme-without-fonts";
 
 const { Layout } = DefaultTheme;
 const switchRows = [
-  [
-    { label: "1", light: "blue" },
-    { label: "2", light: "blue" },
-    { label: "3", light: "blue" },
-    { label: "4", light: "lime" },
-    { label: "⌃", light: "amber" },
-  ],
-  [
-    { label: "A", light: "cyan" },
-    { label: "B" },
-    { label: "C" },
-    { label: "D" },
-    { label: "⌄", light: "mint" },
-  ],
+  ["1", "2", "3", "4", "⌃"],
+  ["A", "B", "C", "D", "⌄"],
 ];
+const litSwitches = new Set(["1", "⌄"]);
 </script>
 
 <template>
@@ -34,9 +23,9 @@ const switchRows = [
         <div class="captain-face-knob"></div>
         <div class="captain-face-slot"></div>
         <div v-for="(row, index) in switchRows" :key="index" class="captain-face-row">
-          <div v-for="key in row" :key="key.label" class="captain-face-switch" :data-light="key.light">
+          <div v-for="key in row" :key="key" class="captain-face-switch" :class="{ 'is-lit': litSwitches.has(key) }">
             <span class="captain-face-ring"></span>
-            <span class="captain-face-label">{{ key.label }}</span>
+            <span class="captain-face-label">{{ key }}</span>
           </div>
         </div>
       </div>
