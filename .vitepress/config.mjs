@@ -61,6 +61,7 @@ export default defineConfig({
           { text: "Features", link: "/docs/features" },
           { text: "Compatibility", link: "/docs/compatibility" },
           { text: "SuperMode", link: "/docs/supermode" },
+          { text: "MIDI quick reference", link: "/docs/midi-reference" },
           { text: "Example presets", link: "/docs/examples" },
           { text: "Wireless MIDI", link: "/docs/gold-radio" },
           { text: "Recovery and stock FW5", link: "/docs/recovery" },

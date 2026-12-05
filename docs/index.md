@@ -23,6 +23,10 @@ features:
     details: Start with examples for scenes and stomps, tap tempo, or MIDI feedback.
     link: /docs/examples
     linkText: Browse presets
+  - title: MIDI quick reference
+    details: Look up switch numbers, CC values, and SysEx messages to send to your Captain.
+    link: /docs/midi-reference
+    linkText: Look up MIDI messages
   - title: MIDI Monitor
     details: Inspect incoming messages and send CC, SysEx, LED, and tap tempo tests.
     link: /monitor/

@@ -215,6 +215,8 @@ Use the CC number your gear expects. For the existing Scene/Stomp setup, add or 
 
 ## Bidirectional MIDI and SysEx
 
+Use the [MIDI quick reference](midi-reference.md) for switch IDs, incoming CC values, and copyable SysEx messages.
+
 | Use | Behavior |
 | --- | --- |
 | Send | Switch actions and expression assignments send to USB MIDI and the DIN output. A switch can send CC, Program Change, notes, SysEx, and other supported commands. |
