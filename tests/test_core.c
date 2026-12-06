@@ -1,4 +1,5 @@
 #include "captain/charge.h"
+#include "captain/state_log.h"
 #include "captain/controller.h"
 #include "captain/expression.h"
 
@@ -1644,6 +1645,35 @@ static void test_host_display_text(void) {
     assert(controller.view.page_index == 1 && !controller.view.host_text[0]);
 }
 
+/* NOR flash: programming clears bits, erasing sets the whole sector. */
+static void program_record(uint8_t log[MC_STATE_LOG_SIZE], unsigned *erases, uint8_t page) {
+    unsigned at = mc_state_log_free(log);
+    if (at >= MC_STATE_LOG_SIZE) {
+        memset(log, 0xff, MC_STATE_LOG_SIZE);
+        ++*erases;
+        at = 0;
+    }
+    uint8_t record[MC_STATE_RECORD];
+    mc_state_log_record(record, page);
+    for (unsigned i = 0; i < MC_STATE_RECORD; ++i) log[at + i] &= record[i];
+}
+
+static void test_state_log(void) {
+    static uint8_t log[MC_STATE_LOG_SIZE];
+    memset(log, 0xff, sizeof(log));
+    unsigned erases = 0;
+    assert(mc_state_log_last(log) == -1 && mc_state_log_free(log) == 0);
+    for (unsigned i = 0; i < 2500; ++i) program_record(log, &erases, (uint8_t)(i % 100));
+    assert(erases == 2 && mc_state_log_last(log) == 2499 % 100);
+    /* A torn record keeps the previous page and the next write skips it. */
+    const unsigned torn = mc_state_log_free(log);
+    log[torn] = 0x5a;
+    log[torn + 1] = 0x07;
+    assert(mc_state_log_last(log) == 99 && mc_state_log_free(log) == torn + MC_STATE_RECORD);
+    program_record(log, &erases, 42);
+    assert(mc_state_log_last(log) == 42);
+}
+
 static void test_charge_control(void) {
     McCharge charge = {0};
     assert(!mc_charge_update(&charge, false, 5000, 2500, 1000));
@@ -1691,6 +1721,7 @@ static void test_power_display_updates(void) {
 
 int main(void) {
     test_charge_control();
+    test_state_log();
     test_power_display_updates();
     test_gestures();
     test_remote_and_page();

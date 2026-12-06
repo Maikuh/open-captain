@@ -76,5 +76,8 @@ unsigned mc_disk_blocks(void);
 bool mc_disk_read(unsigned lba, unsigned offset, void *data, unsigned length);
 bool mc_disk_write(unsigned lba, unsigned offset, const void *data, unsigned length);
 bool mc_disk_sync(void);
+/* Page history outside the FAT volume. Load returns -1 when nothing is stored. */
+int mc_disk_state_load(void);
+bool mc_disk_state_store(uint8_t page);
 
 #endif

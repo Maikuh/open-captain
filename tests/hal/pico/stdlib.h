@@ -1,0 +1,3 @@
+#ifndef CAPTAIN_TEST_STDLIB_H
+#define CAPTAIN_TEST_STDLIB_H
+#endif

@@ -91,7 +91,7 @@ picotool info -a build-ram-10s/firmware/open_captain_10s_ram_trial.uf2
 picotool info -a build-rp2040/firmware/open_captain_10s.uf2
 ```
 
-The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff` and refuses access if the executable overlaps the volume. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff`, keeps page history in the sector at `0x07f000`, and refuses access if the executable overlaps either. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
 
 ## Hardware results
 

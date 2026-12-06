@@ -14,7 +14,7 @@ UF2_END_MAGIC = 0x0AB16F30
 UF2_FAMILY_ID_PRESENT = 0x2000
 RP2040_FAMILY_ID = 0xE48BFF56
 FLASH_START = 0x10000000
-SETUP_VOLUME_START = 0x10080000  # firmware/flash_disk.c
+STATE_LOG_START = 0x1007F000  # firmware/flash_disk.c: page history, then the setup volume
 SRAM_START = 0x20000000
 SRAM_END = 0x20042000  # Exclusive end of RP2040 SRAM.
 
@@ -25,10 +25,10 @@ def verify(path, ram=False):
     if leftover or not block_count:
         raise ValueError(f"{path}: expected complete 512-byte UF2 blocks")
 
-    start, limit = (SRAM_START, SRAM_END) if ram else (FLASH_START, SETUP_VOLUME_START)
+    start, limit = (SRAM_START, SRAM_END) if ram else (FLASH_START, STATE_LOG_START)
     end = start + block_count * UF2_PAYLOAD_SIZE
     if end > limit:
-        region = "RP2040 SRAM" if ram else "the flash range before the setup volume"
+        region = "RP2040 SRAM" if ram else "the flash range before page history"
         raise ValueError(f"{path}: UF2 extends outside {region} at {limit:#010x}")
 
     for index in range(block_count):

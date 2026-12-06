@@ -179,12 +179,8 @@ int main(void) {
     assert(length == 2 && track[0].size == MC_MIDI_MAX && track[0].bytes[MC_MIDI_MAX - 1] == 0xf7);
 
     /* Save a just-selected page before handing the drive to the host. */
-    assert(f_unlink("STATE.BIN") == FR_OK);
-    assert(f_mkdir("STATE.BIN") == FR_OK);
     mc_storage_remember_page(NULL, 8);
-    assert(!mc_storage_flush());
-    assert(f_unlink("STATE.BIN") == FR_OK);
-    assert(mc_storage_flush());
+    assert(mc_storage_flush() && mc_disk_state_load() == 8);
     mc_storage_unmount();
     assert(mc_storage_mount());
     mc_storage_init_pages();

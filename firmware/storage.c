@@ -200,6 +200,12 @@ void mc_storage_init_pages(void) {
     if (!valid) return;
     inventory(page_directory, "page", pages, MC_PAGES);
     inventory("timeengine", "timetrack", tracks, MC_TRACKS + 1);
+    const int logged = mc_disk_state_load();
+    if (logged >= 0 && logged < (int)MC_PAGES) {
+        history_page = (uint8_t)logged;
+        return;
+    }
+    /* Before 0.2.30 the history lived in STATE.BIN on the drive. */
     FIL file;
     if (f_open(&file, STATE_PATH, FA_READ) == FR_OK) {
         /* v0.1 records stored the SuperMode page at the same byte offset. */
@@ -296,8 +302,7 @@ void mc_storage_remember_page(void *context, unsigned page) {
 
 bool mc_storage_flush(void) {
     if (history_dirty) {
-        const uint8_t state[] = {1, history_page, (uint8_t)(0xa5 ^ 1 ^ history_page)};
-        if (!write_file(STATE_PATH, state, sizeof(state))) return false;
+        if (!mc_disk_state_store(history_page)) return false;
         history_dirty = false;
     }
     return mc_disk_sync();
