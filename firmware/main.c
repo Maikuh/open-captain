@@ -1,6 +1,7 @@
 #include "hardware.h"
 
 #include "pico/bootrom.h"
+#include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 
 static McController controller;
@@ -30,7 +31,10 @@ static bool calibration_requested(uint16_t keys, bool encoder_pressed) {
     return keys == MC_KEY_2 && encoder_pressed;
 }
 
+enum { WATCHDOG_MS = 4000 };
+
 static void poll_performance(void) {
+    watchdog_update();
     const uint32_t now = to_ms_since_boot(get_absolute_time());
     const uint32_t now_us = time_us_32();
     const uint32_t gap = now_us - last_poll_us;
@@ -107,10 +111,8 @@ static void boot_setup(bool configured, uint16_t boot_keys) {
         return;
     }
     mc_display_setup(MC_SCREEN_NO_DRIVE);
-    for (;;) {
-        mc_display_poll();
-        tight_loop_contents();
-    }
+    const uint32_t shown = to_ms_since_boot(get_absolute_time());
+    while (to_ms_since_boot(get_absolute_time()) - shown < 4000u) mc_display_poll();
 }
 
 #else
@@ -155,10 +157,14 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
     mc_controller_notify_page(&controller, mc_view_midi_port(&controller.view));
     mc_usb_init(false);
     last_poll_us = time_us_32();
+    watchdog_enable(WATCHDOG_MS, true);
     for (;;) {
         poll_performance();
         if (controller.view.setup_requested) {
-            if (mc_storage_flush()) return;
+            if (mc_storage_flush()) {
+                watchdog_disable();
+                return;
+            }
             controller.view.setup_requested = false;
             controller.view.setup_sync_failed = true;
             controller.dirty = true;

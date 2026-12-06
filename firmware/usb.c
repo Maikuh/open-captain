@@ -9,8 +9,10 @@
 #include <string.h>
 
 enum { KEYBOARD = 1, MOUSE = 2, CONSUMER = 3, HID_QUEUE = 64 };
+enum { HOST_ABSENT_MS = 3000 };
 enum { MIDI_QUEUE = 128 + MC_PANIC_MESSAGES + MC_RELEASE_RESERVE };
 static bool setup_mode, storage_ejected, reset_midi_input, midi_announced;
+static uint32_t host_seen_ms;
 static uint8_t midi_packets[MIDI_QUEUE * 4];
 static McMidiQueue midi_tx = {.data = midi_packets, .capacity = MIDI_QUEUE, .stride = 4};
 static uint8_t held_keys[6], held_mods, held_mouse, held_consumer;
@@ -65,6 +67,7 @@ void mc_usb_init(bool setup) {
     reset_performance_io();
     device.bcdDevice = setup ? 0x0201 : 0x0200;
     storage_ejected = false;
+    host_seen_ms = to_ms_since_boot(get_absolute_time());
     pico_get_unique_board_id_string(serial, sizeof(serial));
     tusb_init();
 }
@@ -76,7 +79,14 @@ void mc_usb_stop(void) {
     sleep_ms(150);
 }
 
-bool mc_usb_setup_ejected(void) { return setup_mode && storage_ejected; }
+/* Boards force VBUS detect on, so unplugging on battery looks like a suspend. */
+bool mc_usb_setup_ejected(void) {
+    if (!setup_mode) return false;
+    if (storage_ejected) return true;
+    const uint32_t now = to_ms_since_boot(get_absolute_time());
+    if (tud_mounted() && !tud_suspended()) host_seen_ms = now;
+    return now - host_seen_ms >= HOST_ABSENT_MS && mc_disk_sync();
+}
 
 uint8_t const *tud_descriptor_device_cb(void) { return (const uint8_t *)&device; }
 uint8_t const *tud_descriptor_configuration_cb(uint8_t index) {
@@ -98,7 +108,8 @@ uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t lang) {
         reply[1] = 0x0409;
     } else {
         if (index >= sizeof(strings) / sizeof(strings[0])) return NULL;
-        const unsigned length = (unsigned)strlen(strings[index]);
+        unsigned length = (unsigned)strlen(strings[index]);
+        if (length > sizeof(reply) / sizeof(reply[0]) - 1u) length = sizeof(reply) / sizeof(reply[0]) - 1u;
         for (unsigned i = 0; i < length; ++i) reply[i + 1] = (uint8_t)strings[index][i];
         reply[0] = (uint16_t)((TUSB_DESC_STRING << 8) | (2u + length * 2u));
     }
