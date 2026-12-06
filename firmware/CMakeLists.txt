@@ -46,7 +46,7 @@ target_include_directories(open_captain PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 set_target_properties(open_captain PROPERTIES OUTPUT_NAME "${image_name}")
 target_compile_definitions(open_captain PRIVATE CAPTAIN_USB_VID=${CAPTAIN_USB_VID}
     CAPTAIN_USB_PID=${CAPTAIN_USB_PID} PICO_STACK_SIZE=0x1000
-    CAPTAIN_DEVICE_LABEL="${device_label}"
+    CAPTAIN_DEVICE_LABEL="${device_label}" CAPTAIN_VERSION_TEXT="${PROJECT_VERSION}"
     CAPTAIN_RAM_TRIAL=$<BOOL:${CAPTAIN_RAM_TRIAL}>
     CAPTAIN_ENABLE_CHARGE=$<BOOL:${CAPTAIN_ENABLE_CHARGE}>)
 pico_generate_pio_header(open_captain ${CMAKE_CURRENT_SOURCE_DIR}/pixels.pio)

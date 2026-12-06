@@ -182,6 +182,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
 }
 
 int main(void) {
+    mc_display_dark();
     mc_board_init();
     sleep_ms(30);
     const uint16_t boot_keys = mc_board_keys();
@@ -191,6 +192,7 @@ int main(void) {
         mc_display_bootsel();
         reset_usb_boot(0, 0);
     }
+    mc_display_splash();
 
 #if CAPTAIN_RAM_TRIAL
     bool calibrate = ram_setup();

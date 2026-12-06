@@ -66,6 +66,9 @@ static void number(unsigned value, char prefix) {
     show(text, false);
 }
 
+void mc_display_dark(void) {}
+void mc_display_splash(void) {}
+
 void mc_display_init(void) {
     uart_init(uart1, DISPLAY_BAUD);
     gpio_set_function(DISPLAY_TX, GPIO_FUNC_UART);

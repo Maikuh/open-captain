@@ -110,10 +110,15 @@ static void poll_backlight(void) {
     }
 }
 
-void mc_display_init(void) {
+/* Called first at boot: the backlight shows the blank panel until this pin is driven low. */
+void mc_display_dark(void) {
     gpio_init(TFT_PWM);
     gpio_put(TFT_PWM, 0);
     gpio_set_dir(TFT_PWM, GPIO_OUT);
+}
+
+void mc_display_init(void) {
+    mc_display_dark();
     const unsigned slice = pwm_gpio_to_slice_num(TFT_PWM);
     pwm_set_wrap(slice, 9999);
     set_backlight_duty(0);
@@ -466,6 +471,20 @@ void mc_display_setup(McSetupScreen screen) {
     fitted_line(&requested, 143, 2, palette->secondary, screens[screen].detail);
     backlight_target = 70 * PWM_STEPS_PER_PERCENT;
     if (panel_state == PANEL_READY) set_backlight_duty(backlight_target);
+}
+
+/* The panel lights with stale content before firmware runs, so the first image
+   drawn is a boot screen rather than a blank gap before the home page. */
+void mc_display_splash(void) {
+    memset(&requested, 0, sizeof(requested));
+    const Palette *palette = &palettes[MC_THEME_CLASSIC];
+    fitted_line(&requested, 88, 3, palette->accent, "Open Captain");
+    fitted_line(&requested, 132, 2, palette->text, CAPTAIN_DEVICE_LABEL);
+    fitted_line(&requested, 200, 1, palette->secondary, "v" CAPTAIN_VERSION_TEXT);
+    backlight_target = 70 * PWM_STEPS_PER_PERCENT;
+    while (panel_state != PANEL_READY) mc_display_poll();
+    const uint32_t shown = to_ms_since_boot(get_absolute_time());
+    while (to_ms_since_boot(get_absolute_time()) - shown < 600u) mc_display_poll();
 }
 
 void mc_display_bootsel(void) {

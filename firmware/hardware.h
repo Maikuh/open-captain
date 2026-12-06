@@ -27,7 +27,9 @@ void mc_expression_inputs_resume(McController *mc,
 void mc_expression_inputs_poll(McController *mc, uint32_t now);
 uint16_t mc_board_expression_raw(unsigned input);
 
+void mc_display_dark(void);
 void mc_display_init(void);
+void mc_display_splash(void);
 void mc_display_view(const McView *view);
 typedef enum {
     MC_SCREEN_USB_SETUP, MC_SCREEN_RAM_TRIAL, MC_SCREEN_EJECTED, MC_SCREEN_LOADING,
