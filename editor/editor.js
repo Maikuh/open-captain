@@ -59,7 +59,17 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   const draftKey = "open-captain.editor-drafts.v1";
   let draftTimer, storedDrafts, autosave = false, typingAt;
 
+  // One keystroke renders the same text several times, so reuse the last parse.
+  let parsedText, parsedPage;
   function readPage(text) {
+    if (text !== parsedText) {
+      parsedPage = parsePage(text);
+      parsedText = text;
+    }
+    return { ...parsedPage, lines: [...parsedPage.lines] };
+  }
+
+  function parsePage(text) {
     const lines = text.split("\n");
     const properties = new Map();
     const sections = new Map([["globalsetup", 0]]);

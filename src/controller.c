@@ -310,6 +310,27 @@ static bool has_program(const McPage *page, uint16_t active_keys) {
     return false;
 }
 
+static int key_effect(const McPage *page, unsigned index) {
+    const McKeyConfig *key = &page->keys[index];
+    for (unsigned event = 0; event < MC_EVENTS; ++event) {
+        uint16_t id = key->events[0][event].first;
+        while (id) {
+            const McCommand *command = &page->commands[id];
+            if (command->opcode == MC_CMD_CC || command->opcode == MC_CMD_TOGGLE) {
+                const int effect = mc_kemper_effect_for_cc(command->number);
+                if (effect >= 0) return effect;
+            }
+            id = command->next;
+        }
+    }
+    return -1;
+}
+
+static void set_page(McController *mc, McPage *page) {
+    mc->view.page = page;
+    for (unsigned i = 0; i < MC_KEYS; ++i) mc->key_effect[i] = (int8_t)key_effect(page, i);
+}
+
 static bool choose_page(McController *mc, unsigned page) {
     if (page >= MC_PAGES) return false;
     const unsigned slot = mc->page_slot ^ 1u;
@@ -323,7 +344,7 @@ static bool choose_page(McController *mc, unsigned page) {
         mc_controller_midi_reset(mc, MC_RADIO);
     }
     mc->page_slot = (uint8_t)slot;
-    mc->view.page = candidate;
+    set_page(mc, candidate);
     mc->view.page_index = page;
     mc->view.program = candidate->pc_open;
     mc->view.has_program = has_program(candidate, mc->platform.active_keys);
@@ -792,22 +813,6 @@ static uint32_t scaled(uint32_t rgb, unsigned percent) {
     return red << 16 | green << 8 | blue;
 }
 
-static int key_effect(const McPage *page, unsigned index) {
-    const McKeyConfig *key = &page->keys[index];
-    for (unsigned event = 0; event < MC_EVENTS; ++event) {
-        uint16_t id = key->events[0][event].first;
-        while (id) {
-            const McCommand *command = &page->commands[id];
-            if (command->opcode == MC_CMD_CC || command->opcode == MC_CMD_TOGGLE) {
-                const int effect = mc_kemper_effect_for_cc(command->number);
-                if (effect >= 0) return effect;
-            }
-            id = command->next;
-        }
-    }
-    return -1;
-}
-
 static void show_kemper(McController *mc) {
     static const char *const notes[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
     const McKemper *k = &mc->kemper;
@@ -851,7 +856,7 @@ static void display(McController *mc) {
             if (!lit) light = mc->view.settings.tap_led == MC_TAP_LED_OFF ? 0 : light / 8u;
         }
         if (mc->view.page->kemper_player && mc->kemper.effect_known) {
-            int effect = key_effect(page, i);
+            const int effect = mc->key_effect[i];
             if (effect >= 0 && (mc->kemper.effect_known & (1u << effect))) {
                 if (mc->kemper.effect_enabled & (1u << effect)) step = 1;
                 else light /= 10;
@@ -907,7 +912,7 @@ void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
     }
     if (!mc->view.page) {
         mc_page_demo(&mc->pages[0], 0, mc->platform.active_keys, platform.menu_controls);
-        mc->view.page = &mc->pages[0];
+        set_page(mc, &mc->pages[0]);
         mc->view.has_program = has_program(mc->view.page, mc->platform.active_keys);
         mc->expressions[0] = mc->view.page->expression[0];
         mc->expressions[1] = mc->view.page->expression[1];

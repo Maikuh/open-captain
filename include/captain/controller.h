@@ -106,6 +106,7 @@ typedef struct {
     McHostText host_text[MC_PORTS];
     McClock clock;
     McKemper kemper;
+    int8_t key_effect[MC_KEYS];
     McExpression expressions[2];
     uint8_t expression_position[2], last_exp[2], encoder_value, encoder_pressed;
     uint8_t known_cc[16][128];
