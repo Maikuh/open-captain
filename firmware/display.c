@@ -317,16 +317,25 @@ void mc_display_view(const McView *view) {
         fitted_line(&frame, 208, 2, palette->secondary,
                     footswitch_menu ? "A load  B back" : footer);
     } else if (view->menu_open) {
+        enum { MENU_ROWS = 6, MENU_TOP = 62, MENU_SPACING = 21 };
         fitted_line(&frame, 30, 3, palette->accent, "Menu");
         const unsigned count = mc_view_menu_count(view);
-        const unsigned spacing = count > 6u ? 120u / (count - 1u) : 21u;
-        unsigned y = 62;
+        if (count > MENU_ROWS) {
+            snprintf(data, sizeof(data), "%u/%u", mc_view_menu_position(view) + 1u, count);
+            line(&frame, 23, 2, palette->secondary, data);
+            frame.lines[frame.count - 1].x = WIDTH - 16u - ((unsigned)strlen(data) * 6u - 1u) * 2u;
+        }
+        const unsigned first = mc_view_menu_first_row(view, MENU_ROWS);
+        unsigned row = 0;
         for (unsigned i = 0; i < MC_MENU_COUNT; ++i) {
             if (!mc_view_menu_has_item(view, (McMenuItem)i)) continue;
-            const bool selected = i == view->menu_item;
-            snprintf(data, sizeof(data), "%s%s", selected ? "> " : "", items[i]);
-            fitted_line(&frame, y, 2, selected ? palette->accent : palette->text, data);
-            y += spacing;
+            if (row >= first && row < first + MENU_ROWS) {
+                const bool selected = i == view->menu_item;
+                snprintf(data, sizeof(data), "%s%s", selected ? "> " : "", items[i]);
+                fitted_line(&frame, MENU_TOP + (row - first) * MENU_SPACING, 2,
+                            selected ? palette->accent : palette->text, data);
+            }
+            ++row;
         }
         const char *back = footswitch_menu ? "B back" : "E back";
         if (view->menu_item == MC_MENU_USB_SETUP && view->setup_missing) {

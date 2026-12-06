@@ -1254,6 +1254,22 @@ bool mc_view_menu_has_item(const McView *view, McMenuItem item) {
     return item < MC_MENU_COUNT;
 }
 
+unsigned mc_view_menu_position(const McView *view) {
+    unsigned position = 0;
+    for (unsigned i = 0; i < (unsigned)view->menu_item && i < MC_MENU_COUNT; ++i)
+        position += mc_view_menu_has_item(view, (McMenuItem)i);
+    return position;
+}
+
+/* Centres the selection so the window scrolls the same way in both directions. */
+unsigned mc_view_menu_first_row(const McView *view, unsigned rows) {
+    const unsigned count = mc_view_menu_count(view);
+    if (count <= rows) return 0;
+    const unsigned position = mc_view_menu_position(view);
+    const unsigned first = position > rows / 2u ? position - rows / 2u : 0;
+    return first < count - rows ? first : count - rows;
+}
+
 McPort mc_view_midi_port(const McView *view) {
     return view->settings.wireless ? MC_RADIO : MC_DIN;
 }

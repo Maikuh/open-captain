@@ -57,6 +57,8 @@ typedef struct {
 
 unsigned mc_view_menu_count(const McView *view);
 bool mc_view_menu_has_item(const McView *view, McMenuItem item);
+unsigned mc_view_menu_position(const McView *view);
+unsigned mc_view_menu_first_row(const McView *view, unsigned rows);
 McPort mc_view_midi_port(const McView *view);
 
 typedef struct {
