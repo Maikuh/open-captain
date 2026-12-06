@@ -8,12 +8,39 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  main-checks:
     if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.main.outputs.passed }}
+    steps:
+      - name: Reuse the checks main ran on the tagged commit
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow checks.yml --event push --branch main \
+            --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z $run_id ]]; then
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status --interval 30 > /dev/null
+          echo "passed=true" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: main-checks
+    if: needs.main-checks.outputs.passed != 'true'
     uses: ./.github/workflows/checks.yml
 
   release:
-    needs: checks
+    needs: [main-checks, checks]
+    if: >-
+      always() && needs.main-checks.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.checks.result)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

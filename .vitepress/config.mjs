@@ -24,7 +24,7 @@ export default defineConfig({
   cleanUrls: false,
   outDir: "build-site",
   srcExclude: [
-    "README.md", "ROADMAP.md", "engineering/**", "third_party/**",
+    "README.md", "ROADMAP.md", "THIRD_PARTY_NOTICES.md", "engineering/**", "third_party/**",
     "build*/**", "pico-sdk/**",
   ],
   rewrites: {

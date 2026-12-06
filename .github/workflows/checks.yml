@@ -36,6 +36,8 @@ jobs:
           git diff --exit-code --stat -- editor/validator-wasm.js
       - run: bun install --frozen-lockfile
       - run: bun run test
+      - name: Build the site
+        run: bun run build
       - name: Test editor setup apply and recovery in Chromium
         run: |
           bun x --no-install playwright install --with-deps chromium
