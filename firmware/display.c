@@ -183,11 +183,30 @@ static unsigned glyph_row(unsigned char c, unsigned row) {
     }
 }
 
+/* The font is ASCII only: accented Latin letters lose their accents and any other
+   character, in UTF-8 or a legacy single-byte encoding, shows as one '?'. */
+static void fold_text(char *out, size_t size, const char *text) {
+    static const char latin[] = "AAAAAAACEEEEIIIIDNOOOOOXOUUUUYTSAAAAAAACEEEEIIIIDNOOOOO/OUUUUYTY";
+    size_t used = 0;
+    for (const unsigned char *c = (const unsigned char *)text; *c && used + 1 < size;) {
+        unsigned code = *c++;
+        if (code >= 0xc0 && code < 0xf8 && (*c & 0xc0u) == 0x80) {
+            const unsigned extra = code >= 0xf0 ? 3 : code >= 0xe0 ? 2 : 1;
+            code &= 0x3fu >> extra;
+            for (unsigned i = 0; i < extra && (*c & 0xc0u) == 0x80; ++i) code = code << 6 | (*c++ & 0x3fu);
+        }
+        out[used++] = code < 0x80 ? (char)code : code >= 0xc0 && code <= 0xff ? latin[code - 0xc0] : '?';
+    }
+    out[used] = 0;
+}
+
 static void line(Frame *frame, unsigned y, unsigned scale, uint16_t ink, const char *text) {
     if (!*text || frame->count == sizeof(frame->lines) / sizeof(frame->lines[0])) return;
     Text *item = &frame->lines[frame->count++];
     const unsigned fit = (WIDTH - 16u) / (6u * scale);
-    snprintf(item->text, sizeof(item->text), "%.*s", (int)fit, text);
+    char folded[sizeof(item->text)];
+    fold_text(folded, sizeof(folded), text);
+    snprintf(item->text, sizeof(item->text), "%.*s", (int)fit, folded);
     item->x = (WIDTH - ((unsigned)strlen(item->text) * 6u - 1u) * scale) / 2u;
     item->y = y;
     item->scale = scale;
@@ -196,7 +215,9 @@ static void line(Frame *frame, unsigned y, unsigned scale, uint16_t ink, const c
 
 static void fitted_line(Frame *frame, unsigned center_y, unsigned max_scale, uint16_t ink,
                         const char *text) {
-    const size_t length = strlen(text);
+    char folded[sizeof(((Text *)0)->text)];
+    fold_text(folded, sizeof(folded), text);
+    const size_t length = strlen(folded);
     if (!length) return;
     unsigned scale = (WIDTH - 16u) / (6u * length);
     if (!scale) scale = 1;
