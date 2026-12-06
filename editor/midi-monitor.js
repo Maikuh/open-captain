@@ -572,10 +572,21 @@ function mountMidiMonitor(root, hash) {
     }
   });
 
-  const test = new URLSearchParams(hash.slice(1));
-  const testSwitch = test.get("switch");
-  const legacyModel = testSwitch?.length === 1 && midiSwitches.includes(testSwitch) ? "10s" : null;
-  captainModels.select(test.get("model") ?? legacyModel);
+  function applyTest(hash) {
+    const test = new URLSearchParams(hash.slice(1));
+    const testSwitch = test.get("switch");
+    const legacyModel = testSwitch?.length === 1 && midiSwitches.includes(testSwitch) ? "10s" : null;
+    captainModels.select(test.get("model") ?? legacyModel);
+    if (["led", "switch", "tempo"].includes(test.get("mode"))) kind.value = test.get("mode");
+    if (model.keys.includes(testSwitch)) footswitch.value = testSwitch;
+    const testChannel = Number(test.get("channel"));
+    if (Number.isInteger(testChannel) && testChannel >= 1 && testChannel <= 16) controlChannel.value = testChannel;
+    if (["1", "2", "3", "4"].includes(test.get("event"))) eventSelect.value = test.get("event");
+    const testColor = test.get("color");
+    if (/^[0-9a-f]{6}$/i.test(testColor)) color.value = "#" + testColor;
+    updateComposer();
+  }
+
   captainModels.bind(byId("monitor-model"), (next) => {
     model = next;
     const key = footswitch.value;
@@ -583,12 +594,7 @@ function mountMidiMonitor(root, hash) {
     footswitch.value = model.keys.includes(key) ? key : "1";
     updateStatus(sendStatus, "");
   });
-  if (["led", "switch", "tempo"].includes(test.get("mode"))) kind.value = test.get("mode");
-  if (model.keys.includes(testSwitch)) footswitch.value = testSwitch;
-  const testChannel = Number(test.get("channel"));
-  if (Number.isInteger(testChannel) && testChannel >= 1 && testChannel <= 16) controlChannel.value = testChannel;
-  if (["1", "2", "3", "4"].includes(test.get("event"))) eventSelect.value = test.get("event");
-  const testColor = test.get("color");
-  if (/^[0-9a-f]{6}$/i.test(testColor)) color.value = "#" + testColor;
-  updateComposer();
+  applyTest(hash);
+  window.addEventListener("hashchange", () => applyTest(window.location.hash));
+  return { applyTest };
 }

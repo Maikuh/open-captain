@@ -58,7 +58,7 @@ function openWorkspace(kind, monitorUrl) {
       root.append(...template.body.childNodes);
       if (kind === "editor") root.querySelector("#test-switch").href = monitorUrl;
       for (const url of tool.scripts) await loadScript(url);
-      tool.start(root, monitorUrl);
+      root.tool = tool.start(root, monitorUrl);
       return root;
     };
     workspaces.set(kind, task().catch((error) => {
@@ -88,6 +88,8 @@ onMounted(async () => {
     workspace = await openWorkspace(props.kind, withBase("/monitor/"));
     if (!host.value) return;
     host.value.append(workspace);
+    // The router changes pages without a hashchange, so reapply test links on every visit.
+    if (props.kind === "monitor") workspace.tool?.applyTest(window.location.hash);
     ready.value = true;
   } catch (error) {
     console.error(error);

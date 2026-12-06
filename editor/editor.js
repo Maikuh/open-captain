@@ -48,6 +48,8 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   const navigationResults = byId("navigation-results");
   const pageLimit = 100;
   const driveCapacity = 512 * 1024;
+  // Only the 10s has a persistent drive; the other models run the 64 KiB RAM trial.
+  const modelCapacity = () => model.id === "10s" ? driveCapacity : 64 * 1024;
   const pages = new Map();
   let model = captainModels.current();
   let activeSlot = 0;
@@ -705,6 +707,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       const ordered = [...files.filter((file) => namedSlot(file) !== null),
         ...files.filter((file) => namedSlot(file) === null)];
       const skipped = [];
+      const converted = [];
       const opened = [];
       const validFiles = [];
       for (const file of ordered) {
@@ -717,13 +720,16 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
           skipped.push(file.name + " exceeds 512 KiB.");
           continue;
         }
+        const bytes = await file.arrayBuffer();
         let text;
         try {
-          text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()).replace(/\r\n?/g, "\n");
+          text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
         } catch {
-          skipped.push(file.name + " could not be read as UTF-8.");
-          continue;
+          // Older pages may use a legacy single-byte encoding; keep them editable.
+          text = new TextDecoder("windows-1252").decode(bytes);
+          converted.push(file.name);
         }
+        text = text.replace(/\r\n?/g, "\n");
         validFiles.push({ name: file.name, named, text });
       }
       for (const { name, named, text } of validFiles) {
@@ -751,7 +757,11 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
         captainModels.unavailableKeys(model, readPage(pages.get(number).text).sections).length).length;
       const warning = otherWarnings ? "Switch assignments need review in " + otherWarnings +
         (otherWarnings === 1 ? " other imported page." : " other imported pages.") : "";
-      setStatus([imported, ...issues, warning].filter(Boolean).join(" "), Boolean(skipped.length));
+      const encoding = converted.length ? "Converted " + converted.slice(0, 3).join(", ") +
+        (converted.length > 3 ? " and " + (converted.length - 3) + " more" : "") +
+        " from a non-UTF-8 encoding. Check names for wrong characters." : "";
+      setStatus([imported, ...issues, warning, encoding].filter(Boolean).join(" "),
+        Boolean(skipped.length || converted.length));
     } finally {
       openingFiles = false;
       updateUndoButtons();
@@ -1141,7 +1151,8 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       check.linkWarnings ? "Review the page navigation warnings." : "",
       [...check.results.values()].some((result) => result.diagnostics.some((diagnostic) => diagnostic.modelWarning)) ?
         "Some pages use switches unavailable on " + model.name + "." : "",
-      size > driveCapacity ? "The pages exceed the 512 KiB setup drive. Copy a subset." : "",
+      size > modelCapacity() ? "The pages exceed the " + modelCapacity() / 1024 + " KiB " + model.name +
+        " setup drive. Copy a subset." : "",
     ].filter(Boolean);
     setStatus(["Downloaded " + entries.length + (entries.length === 1 ? " page." : " pages."),
       "Extract the ZIP and copy the page files to OPENCP/supersetup.", ...warnings].join(" "), Boolean(warnings.length));
