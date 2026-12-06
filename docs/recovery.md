@@ -101,7 +101,7 @@ The Mini 6 uses **1–3** and **A–C**. The Nano 4 uses **1–2** and **A–B**
 
 ### Duo and One controls
 
-Hold **KEY0** on a built-in page, or flip **DIP 1** in either direction while playing, to open the menu. In the menu, **tap KEY0** to advance, **hold for about one second and release** to select, or **hold for two seconds and release** to go back. On Duo, **KEY1** also goes back in the menu. Flipping **DIP 1** again closes the menu or picker.
+Hold **KEY0** on a built-in page, or flip **DIP 1** in either direction while playing, to open the menu. In the menu, **tap KEY0** to advance, **hold for at least 0.7 seconds and release** to select, or **hold for two seconds or longer and release** to go back. On Duo, **KEY1** also goes back in the menu. Flipping **DIP 1** again closes the menu or picker.
 
 | LCD | Meaning |
 | --- | --- |
@@ -110,7 +110,9 @@ Hold **KEY0** on a built-in page, or flip **DIP 1** in either direction while pl
 | **CLo** | MIDI Clock. **SUb**, **Sdn**, and **ALL** send clock over USB, DIN, or both. **FUb** and **Fdn** follow USB or DIN. **OFF** disables clock. |
 | **LEd** | Tap LED. **LO** dims the LED between flashes. **OFF** turns it off between flashes. |
 | **trC** | Time Engine track start. **InS** starts immediately. **bEt** starts on the next beat. **L-1**, **L-2**, and **L-4** loop for 1, 2, or 4 bars. |
-| **Err**, **bSY** | Setup or preset error, or a Time Engine track that must be stopped before USB Setup. |
+| **UnS** | Unsaved Take, also shown in play while a take is waiting. In this menu, **SAv** saves and **dEL** discards. **CLo** means the pedal is sending clock, so change MIDI Clock to **OFF**, **FUb**, or **Fdn** first. |
+| **ArM**, **rEC** | A fixed-length loop recording is armed or recording. |
+| **Err**, **bSY** | **Err** is a setup or preset error. **bSY** means a Time Engine track must be stopped, or a take saved or discarded, before USB Setup. |
 
 In play, the LCD shows the current tempo when present, the program number, or the page number. In presets, **KEY0** is `[key1]` and the Duo's **KEY1** is `[key2]`. To keep the hold shortcut in a custom preset, assign `long1 = [menu]` under `[key1]` and put the tap action in `short_up1`. DIP 1 remains available while playing any preset.
 

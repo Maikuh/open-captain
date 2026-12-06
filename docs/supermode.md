@@ -112,7 +112,7 @@ In **Send**, playback starts on the next beat of the outgoing clock. In **Follow
 
 After launch, the track plays at its recorded millisecond offsets. Tempo changes affect subsequent launches. Recording starts immediately and still uses the existing track format.
 
-The [example preset](../examples/time-engine-sync/supersetup/page0.txt) uses **1** to play [track 1](../examples/time-engine-sync/timeengine/timetrack1.txt), **2** to stop, **3** to arm loop recording, **A** to play a note, **B** for free recording, and **E** for tap tempo. Copy the track to `OPENCP/timeengine/timetrack1.txt` and the page to a free `OPENCP/supersetup/pageN.txt` slot. If track 1 is occupied, use a free track number and update the filename and each `[timeengine][1]` command. The example emits CC80 on channel 15 at launch and again after 250 ms in one-shot modes.
+The [example preset](../examples/time-engine-sync/supersetup/page0.txt) uses **1** to play [track 1](../examples/time-engine-sync/timeengine/timetrack1.txt), **2** to stop, **3** to arm loop recording, **A** to play a note, **B** for free recording, and **E** for tap tempo. Copy the track to `OPENCP/timeengine/timetrack1.txt` and the page to a free `OPENCP/supersetup/pageN.txt` slot. If track 1 is occupied, use a free track number and update the filename and each `[timeengine][1]` command. In Immediate and Next beat modes, the track sends CC80 with value 127 on channel 15 at launch and value 0 after 250 ms.
 
 ### Loop a Time Engine track
 
@@ -171,7 +171,7 @@ exp2_max = [127]
 
 ### Expression pickup, curves, and endpoint actions
 
-Under **Expression pedals** in the editor, turn on **Pickup** for an input to avoid a jump when the pedal and the rig are at different positions. Open Captain uses the latest matching CC it received or sent this session. The screen says **Move to heel** or **Move to toe** until the pedal reaches or crosses that value. With no match, the pedal responds immediately. Pickup is off by default and resets when the page or expression mapping changes. The position meter always shows the physical pedal position.
+Under **Expression pedals** in the editor, turn on **Pickup** for an input to avoid a jump when the pedal and the rig are at different positions. Open Captain uses the latest matching CC it received or sent this session. The screen says **MOVE TO HEEL** or **MOVE TO TOE** until the pedal reaches or crosses that value. With no match, the pedal responds immediately. Pickup is off by default and resets when the page or expression mapping changes. The position meter always shows the physical pedal position.
 
 **Slower near heel** gives finer control near heel down. **Faster near heel** makes more of the change early in the sweep. **Linear** is the default. Heel and toe commands use the same syntax as footswitch commands. They run once per entry into that endpoint, after the pedal has moved away far enough to rearm. They are independent of pickup and stay quiet on the first reading after connection.
 
@@ -186,7 +186,7 @@ exp1_toe = [1][CC][43][127]
 
 1. Plug the pedal into **EXP 1** or **EXP 2**. In SuperMode, press the rotary knob to open **Menu**, turn to **Exp Calibration**, and press the knob to open it. The wizard pauses expression MIDI and uses the footswitches for calibration until you return to the preset.
 2. Press **1** for EXP 1 or **2** for EXP 2. Set the pedal fully heel-down, hold it still, and press **A**. Set it fully toe-down and press **A** again. If the screen asks you to hold still or shows **Range too small**, settle the pedal or move farther before capturing again.
-3. When you see **Saved**, press **A** to calibrate the other input or **E** to play. To cancel a capture, press **E** before saving. To restore the default range, select an already calibrated input, press **B** on the heel screen, then press **A** to confirm.
+3. When you see **SAVED**, press **A** to calibrate the other input or **E** to play. To cancel a capture, press **E** before saving. To restore the default range, select an already calibrated input, press **B** on the heel screen, then press **A** to confirm.
 
 Calibration applies to the physical input across all presets. Heel reads 0% and toe reads 100% regardless of pedal polarity. Each preset maps that travel through its own CC range. An uncalibrated input uses the default range.
 

@@ -6,7 +6,7 @@ Open Captain targets SuperMode on the ten-switch RP2040 board. The same flash im
 
 | Area | Checked offline | Bench work |
 | --- | --- | --- |
-| SuperMode | All 29 factory SuperMode pages and six example files parse. Controller tests cover switch events, MIDI feedback, tap tempo, and page picker preview, cancel, and load. | Scene selection, stomp toggling, page changes, and host-driven LED feedback passed in the owner’s real rig on 0.2.3. Check the 0.2.7 picker and its page-load notifications on hardware. |
+| SuperMode | All 29 factory SuperMode pages and every example page parse. Controller tests cover switch events, MIDI feedback, tap tempo, and page picker preview, cancel, and load. | Scene selection, stomp toggling, page changes, and host-driven LED feedback passed in the owner’s real rig on 0.2.3. Check the 0.2.7 picker and its page-load notifications on hardware. |
 | Display | Simulated panel writes verify first-frame blanking, panel-on timing, the backlight ramp, palettes, expression, BPM, and switch and setup status. | The owner confirmed the 0.2.1 rotation fix on the tested pedal. A slow-motion capture showed a brief bright band across the upper display on 0.2.2. The owner confirmed that 0.2.3 starts cleanly on the tested pedal. Check the new display on the next update. |
 | USB setup | The host test exercises the actual RAM-backed FAT volume, including creation, upload, remount, page history, and track handling. | The persistent 0.2.1 build loaded the Stage page after normal power cycles on the tested pedal. The owner confirmed last-page recall with the two-page Scene/Stomp rig on 0.2.3. Broader host compatibility remains open. |
 | Expression | Tests cover calibration, reversed CC, persistence across FAT remounts, input detection under a modeled disturbance during a switch press, and a resting pedal with slow ADC recovery after a jack probe. | The owner confirmed calibration on 0.2.6 and the heel jitter fix on 0.2.10. Check menu entry, saving, and cancellation on 0.2.11. |
@@ -39,7 +39,7 @@ The reference was `MIDICaptain10S_FW5.17.1.uf2` from the PaintAudio 10-switch bu
 - The stock SuperMode parser at `0x10026648` reads `WIRELESS_2.4G` into the route flag used by the GPIO 4 writer at `0x100038b4`. The radio setup sends its frame without waiting for a reply. The inspected path supplied no hardware detection signal, so Open Captain starts wired and takes the route choice from the menu.
 - The Kemper implementation follows the observed public Player packet definitions. The tuner display converts the reported center value to an approximate ±50-cent scale. [Kemper MIDI parameter documentation](https://cdck-file-uploads-europe1.s3.dualstack.eu-west-1.amazonaws.com/flex017/uploads/electraone/original/2X/5/554852d1a4f562c1745150d36dcf83ce4402fe88.pdf) · [PySwitch Player protocol reference](https://github.com/goorguer/PySwitch/blob/817fa2dbe6afb369ffbbd5aaf34d059d067d7446/content/lib/pyswitch/clients/kemper/__init__.py)
 
-The firmware was written from the observed interfaces and public protocol references. The source tree contains original code, an original example page, and the attributed FatFs dependency.
+The firmware was written from the observed interfaces and public protocol references. The source tree contains original code, original example pages, and the attributed FatFs dependency.
 
 ## Charging investigation
 
@@ -86,7 +86,7 @@ KEY0 is GP11 on both targets. The Duo also uses GP9 for KEY1. The GP7 pixel chai
 Run the host tests from the README. To check the factory pages, set `factory` to the `MIDICAPTAIN 10S FS文件` folder in the extracted bundle.
 
 ```sh
-./build-host/captain_check "$factory/supersetup/"*.txt examples/*/page0.txt
+./build-host/captain_check "$factory/supersetup/"*.txt examples/*/page*.txt examples/*/supersetup/page*.txt
 picotool info -a build-ram-10s/firmware/open_captain_10s_ram_trial.uf2
 picotool info -a build-rp2040/firmware/open_captain_10s.uf2
 ```

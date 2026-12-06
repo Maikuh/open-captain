@@ -69,7 +69,7 @@ The host tests and preset checker work without the embedded toolchain. Use Bun t
 cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-host
 ctest --test-dir build-host --output-on-failure
-./build-host/captain_check examples/supersetup/page0.txt
+./build-host/captain_check examples/*/page*.txt examples/*/supersetup/page*.txt
 bun run test
 bun x --no-install playwright install chromium
 bun run test:browser
@@ -97,7 +97,7 @@ The first time you set up the repository on GitHub, select **Settings → Pages 
 
 ### Publishing a release
 
-Set the repository’s GitHub Actions variables `CAPTAIN_USB_VID` and `CAPTAIN_USB_PID` to the assigned IDs, with `0x` followed by four hex digits. Update `CAPTAIN_VERSION` in `CMakeLists.txt`, then push a new matching `vMAJOR.MINOR.PATCH` tag. The firmware release workflow (`.github/workflows/release.yml`) runs the tests, verifies that the persistent UF2 ends before the setup volume, and creates a GitHub Release with `open_captain_10s.uf2` and its SHA-256 in the release notes.
+Set the repository’s GitHub Actions variables `CAPTAIN_USB_VID` and `CAPTAIN_USB_PID` to the assigned IDs, with `0x` followed by four hex digits. Update `CAPTAIN_VERSION` in `CMakeLists.txt`, then push a new matching `vMAJOR.MINOR.PATCH` tag. The firmware release workflow (`.github/workflows/release.yml`) reuses the checks `main` ran on the tagged commit, or runs them if there are none. It then runs the host tests, verifies that the persistent UF2 ends before the setup volume, and creates a GitHub Release with `open_captain_10s.uf2`. The release notes include its SHA-256 and a changelog grouped from the conventional commit subjects since the previous tag.
 
 ## License
 
