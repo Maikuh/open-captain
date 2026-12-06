@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
@@ -29,6 +30,7 @@ jobs:
           curl --fail --silent --show-error --location --retry 3 \
             "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-25/$sdk.tar.gz" \
             --output "$RUNNER_TEMP/$sdk.tar.gz"
+          echo "52640dde13599bf127a95499e61d6d640256119456d1af8897ab6725bcf3d89c  $RUNNER_TEMP/$sdk.tar.gz" | sha256sum --check
           tar -xf "$RUNNER_TEMP/$sdk.tar.gz" -C "$RUNNER_TEMP"
           python3 editor/build-validator.py "$RUNNER_TEMP/$sdk"
           git diff --exit-code --stat -- editor/validator-wasm.js
@@ -38,6 +40,21 @@ jobs:
         run: |
           bun x --no-install playwright install --with-deps chromium
           bun run test:browser
+
+  sanitizers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the host build with ASan and UBSan
+        run: |
+          cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+          cmake --build build-sanitize --parallel
+          ctest --test-dir build-sanitize --output-on-failure
+          build-sanitize/captain_check examples/*/page*.txt examples/*/supersetup/page*.txt
 
   firmware:
     runs-on: ubuntu-24.04
@@ -52,9 +69,11 @@ jobs:
           - { model: nano4, ram_trial: "ON" }
           - { model: duo, ram_trial: "ON" }
           - { model: one, ram_trial: "ON" }
+          - { model: 10s, ram_trial: "OFF", charge: "ON" }
     env:
       CAPTAIN_MODEL: ${{ matrix.model }}
       RAM_TRIAL: ${{ matrix.ram_trial }}
+      CHARGE: ${{ matrix.charge || 'OFF' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,11 +88,13 @@ jobs:
         run: |
           cmake -S . -B build-rp2040 -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCAPTAIN_RP2040=ON -DCAPTAIN_DEVICE="$CAPTAIN_MODEL" -DCAPTAIN_RAM_TRIAL="$RAM_TRIAL" \
-            -DPICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
+            -DCAPTAIN_ENABLE_CHARGE="$CHARGE" -DPICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
           cmake --build build-rp2040
           image="build-rp2040/firmware/open_captain_$CAPTAIN_MODEL"
           if [[ $RAM_TRIAL == ON ]]; then
             python3 scripts/verify-release-uf2.py --ram "${image}_ram_trial.uf2"
+          elif [[ $CHARGE == ON ]]; then
+            python3 scripts/verify-release-uf2.py "${image}_charge_trial.uf2"
           else
             python3 scripts/verify-release-uf2.py "$image.uf2"
           fi
