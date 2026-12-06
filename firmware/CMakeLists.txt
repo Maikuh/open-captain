@@ -41,7 +41,7 @@ endif()
 set(CAPTAIN_USB_VID "0x1209" CACHE STRING "USB vendor ID")
 set(CAPTAIN_USB_PID "0x0001" CACHE STRING "USB product ID")
 target_link_libraries(open_captain PRIVATE captain_core captain_fatfs pico_stdlib pico_unique_id
-    hardware_adc hardware_pio hardware_watchdog hardware_pwm hardware_spi hardware_uart tinyusb_device)
+    hardware_adc hardware_dma hardware_pio hardware_watchdog hardware_pwm hardware_spi hardware_uart tinyusb_device)
 target_include_directories(open_captain PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 set_target_properties(open_captain PROPERTIES OUTPUT_NAME "${image_name}")
 target_compile_definitions(open_captain PRIVATE CAPTAIN_USB_VID=${CAPTAIN_USB_VID}

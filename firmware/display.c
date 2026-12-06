@@ -1,5 +1,6 @@
 #include "hardware.h"
 
+#include "hardware/dma.h"
 #include "hardware/gpio.h"
 #include "hardware/pwm.h"
 #include "hardware/spi.h"
@@ -46,8 +47,42 @@ static unsigned backlight_duty = UINT16_MAX;
 static uint32_t panel_on_ms;
 static enum { PANEL_LOADING, PANEL_STARTING, PANEL_READY } panel_state;
 static uint8_t rows[ROWS * WIDTH * 2];
+static uint32_t strip_hash[HEIGHT / ROWS];
+static int strip_dma = -1;
+static bool strip_sending;
+
+static void finish_strip(void) {
+    if (!strip_sending) return;
+    dma_channel_wait_for_finish_blocking((unsigned)strip_dma);
+    while (spi_is_busy(spi1)) tight_loop_contents();
+    while (spi_is_readable(spi1)) (void)spi_get_hw(spi1)->dr;
+    spi_get_hw(spi1)->icr = SPI_SSPICR_RORIC_BITS;
+    gpio_put(TFT_CS, 1);
+    strip_sending = false;
+}
+
+/* DMA the strip so the MIDI loop does not wait for about 0.5 ms of SPI per poll. */
+static void send_strip(void) {
+    if (strip_dma < 0) {
+        strip_dma = dma_claim_unused_channel(true);
+        dma_channel_config config = dma_channel_get_default_config((unsigned)strip_dma);
+        channel_config_set_transfer_data_size(&config, DMA_SIZE_8);
+        channel_config_set_dreq(&config, spi_get_dreq(spi1, true));
+        dma_channel_configure((unsigned)strip_dma, &config, &spi_get_hw(spi1)->dr, rows, 0, false);
+    }
+    gpio_put(TFT_CS, 0);
+    dma_channel_transfer_from_buffer_now((unsigned)strip_dma, rows, sizeof(rows));
+    strip_sending = true;
+}
+
+static uint32_t hash_rows(void) {
+    uint32_t hash = 2166136261u;
+    for (unsigned i = 0; i < sizeof(rows); ++i) hash = (hash ^ rows[i]) * 16777619u;
+    return hash;
+}
 
 static void command(uint8_t code, const uint8_t *data, unsigned size) {
+    finish_strip();
     gpio_put(TFT_CS, 0);
     gpio_put(TFT_DC, 0);
     spi_write_blocking(spi1, &code, 1);
@@ -509,6 +544,8 @@ static void draw_row(unsigned y, unsigned subrow) {
 
 void mc_display_poll(void) {
     poll_backlight();
+    if (strip_sending && dma_channel_is_busy((unsigned)strip_dma)) return;
+    finish_strip();
     if (current_row >= HEIGHT) {
         if (!memcmp(&requested, &drawing, sizeof(requested))) return;
         drawing = requested;
@@ -518,16 +555,23 @@ void mc_display_poll(void) {
     for (unsigned i = 0; i < ROWS; ++i) {
         draw_row(HEIGHT - 1u - (current_row + i), i);
     }
+    /* Most frame changes touch a few strips, such as a held-switch marker. */
+    const uint32_t hash = hash_rows();
+    uint32_t *sent = &strip_hash[current_row / ROWS];
+    if (panel_state != PANEL_LOADING && *sent == hash) {
+        current_row += ROWS;
+        return;
+    }
+    *sent = hash;
     const unsigned start = current_row + ROW_OFFSET, end = start + ROWS - 1u;
     command(0x2a, (const uint8_t[]){0, 0, 0, WIDTH - 1}, 4);
     command(0x2b, (const uint8_t[]){(uint8_t)(start >> 8), (uint8_t)start,
                                     (uint8_t)(end >> 8), (uint8_t)end}, 4);
     command(0x2c, NULL, 0);
-    gpio_put(TFT_CS, 0);
-    spi_write_blocking(spi1, rows, sizeof(rows));
-    gpio_put(TFT_CS, 1);
+    send_strip();
     current_row += ROWS;
     if (panel_state == PANEL_LOADING && current_row == HEIGHT) {
+        finish_strip();
         command(0x29, NULL, 0); /* Start scanout before allowing light through. */
         panel_on_ms = to_ms_since_boot(get_absolute_time());
         panel_state = PANEL_STARTING;

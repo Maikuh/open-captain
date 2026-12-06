@@ -4,6 +4,7 @@
 #include "captain/charge.h"
 #include "hardware/adc.h"
 #include "hardware/clocks.h"
+#include "hardware/dma.h"
 #include "hardware/gpio.h"
 #include "hardware/pio.h"
 #include "hardware/uart.h"
@@ -358,19 +359,30 @@ void mc_board_poll(McController *mc, uint32_t now) {
 #endif
 }
 
+/* DMA feeds the pixel FIFO so an LED change does not block the loop for about 1 ms. */
 static void show_leds(const uint32_t colors[MC_KEYS][3]) {
-    if (memcmp(pixels, colors, sizeof(pixels))) {
-        memcpy(pixels, colors, sizeof(pixels));
-        for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) {
-            const unsigned key = switch_slot(i);
-            for (unsigned led = 0; led < 3; ++led) {
-                const unsigned physical = !MC_BOARD_SEGMENTED && key >= 5 && led ? 3u - led : led;
-                const uint32_t rgb = pixels[key][physical], grb = ((rgb & 0x00ff00u) << 8)
-                                    | ((rgb & 0xff0000u) >> 8) | (rgb & 0xffu);
-                pio_sm_put_blocking(pio0, pixel_sm, grb << 8);
-            }
+    static uint32_t words[MC_BOARD_SWITCH_COUNT * 3];
+    static int channel = -1;
+    if (!memcmp(pixels, colors, sizeof(pixels))) return;
+    if (channel < 0) {
+        channel = dma_claim_unused_channel(true);
+        dma_channel_config config = dma_channel_get_default_config((unsigned)channel);
+        channel_config_set_dreq(&config, pio_get_dreq(pio0, pixel_sm, true));
+        dma_channel_configure((unsigned)channel, &config, &pio0->txf[pixel_sm], words, 0, false);
+    }
+    dma_channel_wait_for_finish_blocking((unsigned)channel);
+    memcpy(pixels, colors, sizeof(pixels));
+    unsigned count = 0;
+    for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) {
+        const unsigned key = switch_slot(i);
+        for (unsigned led = 0; led < 3; ++led) {
+            const unsigned physical = !MC_BOARD_SEGMENTED && key >= 5 && led ? 3u - led : led;
+            const uint32_t rgb = pixels[key][physical], grb = ((rgb & 0x00ff00u) << 8)
+                                | ((rgb & 0xff0000u) >> 8) | (rgb & 0xffu);
+            words[count++] = grb << 8;
         }
     }
+    dma_channel_transfer_from_buffer_now((unsigned)channel, words, count);
 }
 
 void mc_board_enter_setup(void) {
