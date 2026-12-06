@@ -507,6 +507,24 @@ static void key_gesture(uint16_t key, uint32_t duration, uint32_t *now) {
     *now += duration + 20;
 }
 
+static void test_menu_scroll_window(void) {
+    McView view = {.radio_available = true, .track_unsaved = true};
+    assert(mc_view_menu_count(&view) == MC_MENU_COUNT);
+    const unsigned first_rows[MC_MENU_COUNT] = {0, 0, 0, 0, 1, 2, 2, 2};
+    for (unsigned i = 0; i < MC_MENU_COUNT; ++i) {
+        view.menu_item = (McMenuItem)i;
+        assert(mc_view_menu_position(&view) == i);
+        assert(mc_view_menu_first_row(&view, 6) == first_rows[i]);
+    }
+
+    view.no_expression = true;
+    view.track_unsaved = false;
+    view.menu_item = MC_MENU_USB_SETUP;
+    assert(mc_view_menu_position(&view) == 1);
+    view.menu_item = MC_MENU_WIRELESS;
+    assert(mc_view_menu_position(&view) == 5 && mc_view_menu_first_row(&view, 6) == 0);
+}
+
 static void test_segment_menu(void) {
     for (unsigned model = 0; model < 2; ++model) {
         memset(&fixture, 0, sizeof(fixture));
@@ -1734,6 +1752,7 @@ int main(void) {
     test_display_settings();
     test_page_picker();
     test_compact_menu();
+    test_menu_scroll_window();
     test_segment_menu();
     test_runtime_calibration_and_midi_feedback();
     test_usb_setup_menu();
