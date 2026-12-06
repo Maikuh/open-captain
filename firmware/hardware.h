@@ -52,6 +52,7 @@ bool mc_usb_hid(void *context, McHidOp op, const uint8_t *data, unsigned length)
 bool mc_storage_mount(void);
 bool mc_storage_format(void);
 void mc_storage_unmount(void);
+void mc_storage_hide_host_metadata(void);
 void mc_storage_init_pages(void);
 bool mc_storage_page_on_disk(unsigned page);
 bool mc_storage_page_exists(void *context, unsigned page);

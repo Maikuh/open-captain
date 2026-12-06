@@ -151,6 +151,8 @@ int main(void) {
     assert(mc_storage_mount());
     mc_storage_init_pages();
     assert(mc_storage_recall_page() == 0);
+    FILINFO hidden;
+    assert(f_stat(".fseventsd/no_log", &hidden) == FR_OK && f_stat(".metadata_never_index", &hidden) == FR_OK);
     test_calibration();
     test_clock_settings();
     test_wireless_setting();

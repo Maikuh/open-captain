@@ -50,6 +50,21 @@ static bool write_file(const char *path, const void *data, unsigned size) {
     return result == FR_OK && wrote == size && closed == FR_OK;
 }
 
+/* Keep macOS from writing Spotlight, trash and event logs onto the small drive. */
+static bool add_marker(const char *path) {
+    FILINFO info;
+    return f_stat(path, &info) == FR_OK || write_file(path, "", 0);
+}
+
+void mc_storage_hide_host_metadata(void) {
+    if (!valid) return;
+    add_marker(".metadata_never_index");
+    add_marker(".Trashes");
+    FILINFO info;
+    if (f_stat(".fseventsd", &info) == FR_OK || f_mkdir(".fseventsd") == FR_OK) add_marker(".fseventsd/no_log");
+    mc_disk_sync();
+}
+
 bool mc_storage_format(void) {
     static const MKFS_PARM options = {.fmt = FM_FAT | FM_SFD, .n_fat = 2, .n_root = 128};
     uint8_t work[MC_DISK_BLOCK_SIZE];
@@ -61,6 +76,8 @@ bool mc_storage_format(void) {
     const char *capacity = CAPTAIN_RAM_TRIAL ? "64\n" : "512\n";
     if (!write_file("VOLUME.ID", capacity, strlen(capacity))) return false;
     if (f_mkdir("timeengine") != FR_OK || !write_file("OPENCP.ID", "OPEN1\n", 6)) return false;
+    valid = true;
+    mc_storage_hide_host_metadata();
     valid = mc_disk_sync();
     return valid;
 }

@@ -53,6 +53,7 @@ static void poll_performance(void) {
 typedef enum { SETUP_WAIT, SETUP_PLAY, SETUP_CALIBRATE } SetupAction;
 
 static bool run_setup(McSetupScreen screen, bool allow_calibration) {
+    mc_storage_hide_host_metadata();
     mc_storage_unmount();
     mc_display_setup(screen);
     mc_usb_init(true);
