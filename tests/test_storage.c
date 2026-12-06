@@ -157,6 +157,13 @@ int main(void) {
     assert(length == 3 && track[0].at == 10 && track[0].bytes[2] == 127);
     assert(track[1].at == 20 && track[1].size == 5 && track[1].bytes[4] == 0xf7);
     assert(track[2].at == 33 && track[2].size == 0);
+    track[0] = (McTrackRow){.at = 5, .size = MC_MIDI_MAX};
+    for (unsigned i = 0; i < MC_MIDI_MAX; ++i) track[0].bytes[i] = (uint8_t)(i ? 0x7f : 0xf0);
+    track[0].bytes[MC_MIDI_MAX - 1] = 0xf7;
+    assert(mc_storage_save_track(NULL, 2, track, 1, 86400000u));
+    length = MC_TRACK_ROWS;
+    assert(mc_storage_load_track(NULL, 2, track, &length));
+    assert(length == 2 && track[0].size == MC_MIDI_MAX && track[0].bytes[MC_MIDI_MAX - 1] == 0xf7);
 
     /* Save a just-selected page before handing the drive to the host. */
     assert(f_unlink("STATE.BIN") == FR_OK);

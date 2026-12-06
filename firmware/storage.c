@@ -519,7 +519,7 @@ bool mc_storage_save_track(void *context, unsigned track, const McTrackRow *rows
                            unsigned length, uint32_t duration) {
     (void)context;
     if (!valid || !track || track > MC_TRACKS || length >= MC_TRACK_ROWS || duration > 86400000u) return false;
-    char path[48], temp[48], backup[48], line[3 * MC_MIDI_MAX + 70];
+    char path[48], temp[48], backup[48], line[4 * MC_MIDI_MAX + 48];
     track_path(path, track, "txt");
     track_path(temp, track, "tmp");
     track_path(backup, track, "bak");
