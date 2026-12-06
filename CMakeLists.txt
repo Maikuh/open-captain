@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-set(CAPTAIN_VERSION 0.2.30)
+set(CAPTAIN_VERSION 0.2.31)
 option(CAPTAIN_RP2040 "Build Open Captain for the RP2040" OFF)
 option(CAPTAIN_RAM_TRIAL "Build the RP2040 firmware with volatile storage" OFF)
 set(CAPTAIN_DEVICE "10s" CACHE STRING "MIDI Captain target")
