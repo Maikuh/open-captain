@@ -6,7 +6,8 @@
 #include <string.h>
 
 enum {
-    ADC_FIRST_PIN = 26, TRACK_MS = 240, TRACK_SAMPLE_MS = 7,
+    ADC_FIRST_PIN = 26, TRACK_MS = 240, PRESENT_TRACK_MS = 600, MOVING_TRACK_MS = 1200, MOVING_MS = 150,
+    TRACK_SAMPLE_MS = 7,
     RECOVERY_FIRST_MS = 8, RECOVERY_MAX_MS = 64, RECOVERY_TOLERANCE = 7
 };
 typedef enum { TRACK, DOWN_EARLY, DOWN_LATE, UP_EARLY, UP_LATE, UNBIASED } ExpressionPhase;
@@ -16,7 +17,7 @@ typedef struct {
     McExpressionFilter filter;
     McExpressionPresence presence;
     McExpressionProbe probe;
-    uint32_t phase_at, last_sample, recovery_at;
+    uint32_t phase_at, last_sample, last_change, recovery_at;
     uint16_t before_probe;
     ExpressionPhase phase;
     bool recheck;
@@ -66,8 +67,16 @@ static void track(McController *mc, unsigned index, uint32_t now, ExpressionInpu
     if (now - input->last_sample < TRACK_SAMPLE_MS) return;
     input->last_sample = now;
     unsigned value;
-    if (mc_expression_sample(&input->filter, input->calibration, mc_board_expression_raw(index), &value))
+    if (mc_expression_sample(&input->filter, input->calibration, mc_board_expression_raw(index), &value)) {
+        input->last_change = now;
         mc_controller_expression(mc, index, value);
+    }
+}
+
+/* Each probe pauses tracking, so a connected pedal is rechecked less often and not mid-sweep. */
+static uint32_t probe_interval(const ExpressionInput *input, uint32_t now) {
+    if (!input->presence.present) return TRACK_MS;
+    return now - input->last_change < MOVING_MS ? MOVING_TRACK_MS : PRESENT_TRACK_MS;
 }
 
 static bool recovered(unsigned index, const ExpressionInput *input, uint32_t age) {
@@ -88,7 +97,7 @@ static void poll_input(McController *mc, unsigned index, uint32_t now) {
     if (input->phase == TRACK) {
         const ExpressionPhase other_phase = inputs[index ^ 1u].phase;
         const bool other_biased = other_phase != TRACK && other_phase != UNBIASED;
-        if (other_biased || (input->presence.present && !input->recheck && age < TRACK_MS)) {
+        if (other_biased || (input->presence.present && !input->recheck && age < probe_interval(input, now))) {
             if (input->presence.present && !input->recheck) track(mc, index, now, input);
             return;
         }

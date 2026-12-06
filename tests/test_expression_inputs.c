@@ -188,11 +188,13 @@ int main(void) {
     advance(400);
     assert(last_value[1] == 0 && controller.view.expression_input == 2);
 
+    const unsigned before_unplug = midi_count[1];
     jacks[1].connected = false;
-    advance(400);
+    advance(1400);
+    assert(midi_count[1] == before_unplug);
     assert(controller.view.expression_input == 1 && controller.view.expression_value == 100);
     jacks[0].connected = false;
-    advance(400);
+    advance(1400);
     assert(!controller.view.expression_input);
     const unsigned sent0 = midi_count[0], sent1 = midi_count[1];
     advance(3000);
