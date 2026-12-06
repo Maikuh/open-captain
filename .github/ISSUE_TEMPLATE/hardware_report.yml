@@ -1,0 +1,50 @@
+name: Hardware test report
+description: Report results from testing Open Captain on a pedal, including RAM trials.
+labels: [hardware]
+body:
+  - type: dropdown
+    id: device
+    attributes:
+      label: Pedal variant
+      options:
+        - 10s Gold
+        - 10s Blue
+        - 10s STD
+        - Mini 6
+        - Nano 4
+        - Duo
+        - One
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Firmware version
+      placeholder: v0.2.32 or commit hash
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Install type
+      options:
+        - Persistent install
+        - RAM trial
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: What works
+      description: Switches, LEDs, display, rotary, expression, USB/DIN/wireless MIDI, battery, etc.
+    validations:
+      required: true
+  - type: textarea
+    id: problems
+    attributes:
+      label: What does not work
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Photos, connected gear, or anything else useful.

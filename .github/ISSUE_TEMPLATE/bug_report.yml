@@ -1,0 +1,75 @@
+name: Bug report
+description: Something in the firmware, Preset Editor, or MIDI Monitor does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Back up your pedal configuration before testing fixes. For stock firmware recovery, see the [recovery guide](https://github.com/Maikuh/open-captain/blob/main/docs/recovery.md).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Firmware
+        - Preset Editor
+        - MIDI Monitor
+        - Docs or website
+        - Build or CI
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Pedal variant
+      description: Leave as N/A for editor or build issues that do not involve a pedal.
+      options:
+        - N/A
+        - 10s Gold
+        - 10s Blue
+        - 10s STD
+        - Mini 6
+        - Nano 4
+        - Duo
+        - One
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Firmware version
+      description: Release tag or commit hash, and whether it is a persistent install or a RAM trial.
+      placeholder: v0.2.32, persistent install
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Load preset ...
+        2. Press switch ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup
+      description: MIDI connections (USB, DIN, wireless), connected gear, host OS, and browser if relevant.
+  - type: textarea
+    id: preset
+    attributes:
+      label: Preset or logs
+      description: Paste the relevant `pageN.txt`, MIDI Monitor output, or error messages.
+      render: text
