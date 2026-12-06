@@ -1272,6 +1272,7 @@ static void edit_setting(McController *mc, McSetting setting, int delta, bool cl
     static const unsigned counts[] = { [MC_SETTING_CLOCK] = MC_CLOCK_MODE_COUNT,
         [MC_SETTING_TAP_LED] = MC_TAP_LED_MODE_COUNT, [MC_SETTING_TRACK_START] = MC_TRACK_START_MODE_COUNT,
         [MC_SETTING_WIRELESS] = 2 };
+    if ((unsigned)setting >= MC_SETTING_COUNT) return;
     const unsigned count = counts[setting];
     if (delta) {
         const unsigned step = delta > 0 ? 1u : count - 1u;

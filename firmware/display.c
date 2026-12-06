@@ -199,7 +199,7 @@ void mc_display_view(const McView *view) {
                     footswitch_menu ? "1 / 2 to choose" : "Turn knob to choose");
         fitted_line(&frame, 209, 2, palette->secondary,
                     footswitch_menu ? "A apply  B back" : "Push to apply  E back");
-    } else if (view->setting_open) {
+    } else if (view->setting_open && mc_menu_setting(view->menu_item) < MC_SETTING_COUNT) {
         static const char *const modes[MC_CLOCK_MODE_COUNT] = {
             [MC_CLOCK_OFF] = "Off", [MC_CLOCK_SEND_USB] = "Send USB",
             [MC_CLOCK_SEND_DIN] = "Send DIN", [MC_CLOCK_SEND_BOTH] = "Send USB + DIN",

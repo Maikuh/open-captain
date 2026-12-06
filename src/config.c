@@ -636,7 +636,8 @@ static McParseIssue parse_line(McPage *page, char *line, int *section,
 
 bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
                                McParseReport *report, McParseDiagnostic diagnostic) {
-    char line[MC_LINE];
+    /* Firmware callers run on a 4 KiB stack. */
+    static char line[MC_LINE];
     size_t size = 0;
     int section = -1, c;
     McParseIssue line_issue = 0;
