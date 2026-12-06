@@ -6,7 +6,7 @@
     "dev": "bun run --bun vitepress dev",
     "build": "bun run --bun vitepress build",
     "preview": "bun run --bun vitepress preview",
-    "test": "bun tests/test_editor_validator.cjs && bun tests/test_midi_monitor.cjs",
+    "test": "bun tests/test_editor_validator.cjs && bun tests/test_editor_parity.cjs && bun tests/test_midi_monitor.cjs",
     "test:browser": "node tests/test_editor_browser.cjs"
   },
   "devDependencies": {

@@ -63,45 +63,46 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   let parsedText, parsedPage;
   function readPage(text) {
     if (text !== parsedText) {
-      parsedPage = parsePage(text);
+      parsedPage = captainPageText.parse(text);
       parsedText = text;
     }
     return { ...parsedPage, lines: [...parsedPage.lines] };
   }
 
-  function parsePage(text) {
-    const lines = text.split("\n");
-    const properties = new Map();
-    const sections = new Map([["globalsetup", 0]]);
-    let section = "globalsetup";
-    for (const [index, line] of lines.entries()) {
-      const content = line.trim();
-      if (!content || /^(?:#|;|\/\/)/.test(content)) continue;
-      if (content.startsWith("[")) {
-        const header = /^\[([^\]]+)\]/.exec(content);
-        section = header ? header[1].toLowerCase() : "";
-        sections.set(section, index + 1);
-        continue;
-      }
-      const setting = /^([^=]+?)\s*=\s*(.*)$/.exec(content);
-      if (!setting) continue;
-      const id = section + "/" + setting[1].toLowerCase();
-      const pieces = /^((?:\[[^\]]*\]\s*)*)(.*)$/.exec(setting[2]);
-      const entry = { index, key: setting[1], tokens: pieces[1].trim(), tail: pieces[2] };
-      if (!properties.has(id)) properties.set(id, []);
-      properties.get(id).push(entry);
+  // Views read the firmware parser's model. Until the WebAssembly loads, they show defaults.
+  let firmware = null, modelText, pageModel;
+  const emptyModel = () => ({ sections: new Map(), settings: new Map(), expression: new Map(),
+    keys: [...keyNames].map(() => ({ steps: 1, ledMode: "normal", events: new Map(), colors: new Map(), feedback: null })) });
+  function readModel(text) {
+    if (text !== modelText) {
+      pageModel = firmware?.read(text) ?? emptyModel();
+      modelText = text;
     }
-    return { lines, properties, sections };
+    return pageModel;
   }
 
-  function scalar(page, section, name, fallback = "") {
-    const entry = page.properties.get(section + "/" + name)?.at(-1);
-    return entry?.tokens.match(/^\[([^\]]*)\]/)?.[1].trim() ?? fallback;
+  function setting(page, name, fallback = "") {
+    return page.settings.get(name) ?? fallback;
   }
 
-  function commandList(page, section, name) {
-    return (page.properties.get(section + "/" + name) || [])
-      .map((entry) => entry.tokens).filter(Boolean).join(" ");
+  function keyModel(page, key = selectedKey) {
+    return page.keys[keyNames.indexOf(key)];
+  }
+
+  function commandText(lines = []) {
+    return lines.map(({ value }) => value).filter(Boolean).join(" ");
+  }
+
+  function eventCommands(page, key, name) {
+    return commandText(keyModel(page, key).events.get(name)?.commands);
+  }
+
+  function eventName(page, key, name) {
+    return keyModel(page, key).events.get(name)?.name ?? "";
+  }
+
+  function colorText(page, index) {
+    return keyModel(page).colors.get(Number(index))?.value ?? "";
   }
 
   function uniformRingColor(tokens) {
@@ -118,20 +119,17 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   }
 
   function updateSwitchTest(page) {
-    const section = switchSection();
     const step = cycleStep.value;
-    const tapMode = scalar(page, section, "ledmode", "normal").toLowerCase() === "tap";
-    const assigned = (name) => commandList(page, section, name) || scalar(page, section, name + "_name");
+    const tapMode = keyModel(page).ledMode === "tap";
+    const assigned = (name) => eventCommands(page, selectedKey, name) || eventName(page, selectedKey, name);
     const tapRelease = !assigned("short_dw" + step) && assigned("short_up" + step);
     const event = tapMode ? (tapRelease ? "3" : "1") :
       ({ short_dw: "1", long: "2", short_up: "3", long_up: "4" })[gesture.value];
     const params = new URLSearchParams({
       model: model.id, switch: selectedKey, mode: tapMode ? "tempo" : "led", event,
-      channel: scalar(page, "globalsetup", "externalmidicontrolch", "16"),
+      channel: setting(page, "externalmidicontrolch", "16"),
     });
-    const colors = page.properties.get(section + "/ledcolor" + step)?.at(-1)?.tokens ??
-      page.properties.get(section + "/ledcolor0")?.at(-1)?.tokens ?? "";
-    const color = uniformRingColor(colors);
+    const color = uniformRingColor(colorText(page, step) || colorText(page, 0));
     if (color) params.set("color", color);
     byId("test-switch").href = monitorUrl + "#" + params.toString();
   }
@@ -163,7 +161,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   function setProperty(section, name, value, list = false) {
     source.value = propertyText(source.value, section, name, value, list);
     saveDraft();
-    renderSummary(readPage(source.value));
+    renderSummary(readModel(source.value));
   }
 
   function setStatus(message, error = false) {
@@ -183,45 +181,36 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     return gesture.value + cycleStep.value;
   }
 
-  function stepCount(page, section) {
-    const count = Number(scalar(page, section, "keytimes", "1"));
-    return Number.isInteger(count) && count >= 1 && count <= 10 ? count : 1;
-  }
-
   function assignmentSummary(page, key) {
-    const section = "key" + key.toLowerCase();
     let hasCommands = false;
-    for (let step = 1; step <= stepCount(page, section); step += 1) {
+    for (let step = 1; step <= keyModel(page, key).steps; step += 1) {
       for (const event of gestures) {
         const name = event + step;
-        const label = scalar(page, section, name + "_name");
+        const label = eventName(page, key, name);
         if (label) return label;
-        if (commandList(page, section, name)) hasCommands = true;
+        if (eventCommands(page, key, name)) hasCommands = true;
       }
     }
     return hasCommands ? "Assigned" : "";
   }
 
   function previewProgram(page) {
-    const global = "globalsetup";
-    const mode = scalar(page, global, "display_mode", "auto").toLowerCase();
+    const mode = setting(page, "display_mode", "auto");
     if (!model.segmented && mode === "action") return null;
-    if ((model.segmented || mode === "auto") && !isOn(scalar(page, global, "kemper_player"))) {
+    if ((model.segmented || mode === "auto") && !isOn(setting(page, "kemper_player"))) {
       const hasProgram = model.keys.some((key) => {
-        const section = "key" + key.toLowerCase();
-        for (let step = 1; step <= stepCount(page, section); step += 1) {
-          if (gestures.some((event) => /\[\s*(?:[1-9]|1[0-6])\s*\]\s*\[\s*PC\s*\]/i
-            .test(commandList(page, section, event + step)))) return true;
+        const { steps, events } = keyModel(page, key);
+        for (let step = 1; step <= steps; step += 1) {
+          if (gestures.some((event) => events.get(event + step)?.program)) return true;
         }
         return false;
       });
       if (!hasProgram) return null;
     }
-    const start = scalar(page, global, "pc_open_num", scalar(page, global, "pc_opennum", "0"));
-    const program = Number(start) || 0;
+    const program = Number(setting(page, "pc_open_num", "0"));
     if (model.segmented) return program > 999 ? "HI-" : String(program).padStart(3, "0");
-    const offset = Number(scalar(page, global, "display_bank_offset", "0")) || 0;
-    const group = /^abc([1-9]|10)$/i.exec(scalar(page, global, "display_number_abc"));
+    const offset = Number(setting(page, "display_bank_offset", "0"));
+    const group = /^abc(\d+)$/.exec(setting(page, "display_number_abc"));
     if (!group) return String(program + offset).padStart(3, "0");
     const width = Number(group[1]);
     return String(Math.floor(program / width) + offset) + String.fromCharCode(65 + program % width);
@@ -235,7 +224,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     button.append(document.createElement("span"), caption);
     button.addEventListener("click", () => {
       selectedKey = key;
-      renderSwitch(readPage(source.value), 1);
+      renderSwitch(readModel(source.value), 1);
     });
     return [key, button];
   }));
@@ -269,17 +258,17 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       button.setAttribute("aria-pressed", String(key === selectedKey));
     }
     const lcd = byId("lcd");
-    const name = scalar(page, "globalsetup", "page_name", "MIDI") || "Page " + Number(slot.value);
+    const name = setting(page, "page_name", "MIDI") || "Page " + Number(slot.value);
     const program = previewProgram(page);
     const label = program ?? (model.segmented ? "P" + String(activeSlot).padStart(2, "0") :
-      scalar(page, switchSection(), actionSetting() + "_name"));
-    lcd.dataset.theme = scalar(page, "globalsetup", "display_theme", "classic").toLowerCase();
+      eventName(page, selectedKey, actionSetting()));
+    lcd.dataset.theme = setting(page, "display_theme", "classic");
     lcd.toggleAttribute("data-segmented", model.segmented);
     byId("lcd-page").textContent = name;
     byId("lcd-page").hidden = model.segmented;
     byId("lcd-action").textContent = label;
     byId("lcd-expression").hidden = model.id !== "10s" ||
-      !isOn(scalar(page, "globalsetup", "display_expression", "on"));
+      !isOn(setting(page, "display_expression", "on"));
     const readout = program === null ? "action name" : "program";
     lcd.setAttribute("aria-label", model.segmented ? "Display " + label :
       name + (label ? ", " + readout + " " + label : "") + ", " + lcd.dataset.theme + " theme");
@@ -291,29 +280,27 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   }
 
   function renderSwitch(page, step = Number(cycleStep.value) || 1) {
-    const section = switchSection();
-    const count = stepCount(page, section);
+    const { steps: count, ledMode: mode, feedback } = keyModel(page);
     keyTimes.value = count;
-    ledMode.value = scalar(page, section, "ledmode", "normal").toLowerCase();
-    const feedback = page.properties.get(section + "/feedback")?.at(-1)?.tokens ?? "";
-    const [kind, ...numbers] = Array.from(feedback.matchAll(/\[([^\]]*)\]/g), ([, token]) => token.trim());
-    feedbackKind.value = /^(?:cc|pc)(?:steps)?$/i.test(kind) ? kind.toLowerCase() : "off";
+    ledMode.value = mode;
+    feedbackKind.value = feedback?.kind ?? "off";
+    const numbers = !feedback ? [] : feedback.kind === "cc" ? [feedback.channel, feedback.number, feedback.off, feedback.on] :
+      feedback.kind === "pcsteps" ? [feedback.channel] : [feedback.channel, feedback.number];
     feedbackFields.forEach((field, index) => {
-      field.value = numbers[index] === undefined ? [1, 0, 0, 127][index] : Number(numbers[index]);
+      field.value = numbers[index] ?? [1, 0, 0, 127][index];
       field.setCustomValidity("");
     });
-    feedbackSteps.value = feedbackKind.value.endsWith("steps") ?
-      numbers.slice(feedbackKind.value === "ccsteps" ? 2 : 1).join(", ") : "";
+    feedbackSteps.value = feedback?.kind.endsWith("steps") ? feedback.steps.join(", ") : "";
     feedbackSteps.setCustomValidity("");
     updateFeedbackFields();
     const steps = Array.from({ length: count }, (_, index) => new Option(String(index + 1), index + 1));
     cycleStep.replaceChildren(...steps);
     cycleStep.value = Math.min(step, count);
     const name = actionSetting();
-    actionName.value = scalar(page, section, name + "_name");
-    commands.value = commandList(page, section, name);
-    ledIdle.value = page.properties.get(section + "/ledcolor0")?.at(-1)?.tokens ?? "";
-    ledStep.value = page.properties.get(section + "/ledcolor" + cycleStep.value)?.at(-1)?.tokens ?? "";
+    actionName.value = eventName(page, selectedKey, name);
+    commands.value = eventCommands(page, selectedKey, name);
+    ledIdle.value = colorText(page, 0);
+    ledStep.value = colorText(page, cycleStep.value);
     ledIdle.setCustomValidity("");
     ledStep.setCustomValidity("");
     for (const field of ledFields) syncColorPreset(field);
@@ -325,18 +312,16 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   }
 
   function renderPage() {
-    const page = readPage(source.value);
+    const page = readModel(source.value);
     for (const input of globalControls) {
-      const value = scalar(page, "globalsetup", input.dataset.setting, input.dataset.default);
+      const value = setting(page, input.dataset.setting, input.dataset.default);
       if (input.type === "checkbox") input.checked = isOn(value);
       else if (input.type === "number") input.value = Number(value);
-      else if (input instanceof HTMLSelectElement) input.value = value.toLowerCase();
       else input.value = value;
     }
-    for (const input of globalCommands) input.value = commandList(page, "globalsetup", input.dataset.commandSetting);
-    const loadCc = page.properties.get("globalsetup/page_load_cc")?.at(-1);
-    const loadCcText = loadCc?.tokens ?? "";
-    pageLoadCc.value = /^\[\s*off\s*\]$/i.test(loadCcText) ? "" : loadCcText;
+    for (const input of globalCommands) input.value = commandText(page.expression.get(input.dataset.commandSetting));
+    const loadCc = setting(page, "page_load_cc", "[off]");
+    pageLoadCc.value = loadCc === "[off]" ? "" : loadCc;
     renderSwitch(page);
   }
   for (const input of globalCommands) {
@@ -355,8 +340,8 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     setProperty("globalsetup", "page_load_cc", pageLoadCc.value.trim() || "[off]");
   });
 
-  gesture.addEventListener("change", () => renderSwitch(readPage(source.value)));
-  cycleStep.addEventListener("change", () => renderSwitch(readPage(source.value)));
+  gesture.addEventListener("change", () => renderSwitch(readModel(source.value)));
+  cycleStep.addEventListener("change", () => renderSwitch(readModel(source.value)));
   slot.addEventListener("change", () => {
     const target = Number(slot.value);
     if (!slot.reportValidity() || target === activeSlot) return;
@@ -372,7 +357,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     activeSlot = target;
     clearNavigation();
     renderPagePicker();
-    renderSummary(readPage(source.value));
+    renderSummary(readModel(source.value));
     setStatus("Moved to " + fileName(target) + ". Review page links to this slot.");
   });
   ledMode.addEventListener("change", () => setProperty(switchSection(), "ledmode", "[" + ledMode.value + "]"));
@@ -417,7 +402,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   keyTimes.addEventListener("change", () => {
     if (!keyTimes.reportValidity()) return;
     setProperty(switchSection(), "keytimes", "[" + keyTimes.value + "]");
-    renderSwitch(readPage(source.value));
+    renderSwitch(readModel(source.value));
   });
   actionName.addEventListener("change", () => {
     if (!actionName.reportValidity()) return;
@@ -498,7 +483,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   }
 
   function pageTitle(text) {
-    return scalar(readPage(text), "globalsetup", "page_name").slice(0, 31);
+    return setting(readModel(text), "page_name");
   }
 
   function makePage(text, savedSlot, placeholder = false) {
@@ -545,7 +530,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     selectPage(revision.activeSlot);
     if (model.keys.includes(revision.selectedKey)) selectedKey = revision.selectedKey;
     gesture.value = revision.gesture;
-    renderSwitch(readPage(source.value), revision.step || 1);
+    renderSwitch(readModel(source.value), revision.step || 1);
     updateUndoButtons();
     const previousButton = redo ? redoButton : undoButton;
     if (document.activeElement === previousButton && previousButton.disabled) (redo ? undoButton : redoButton).focus();
@@ -692,7 +677,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     startPage(number, false, starter ? captainModels.starter(model) : defaultPage);
     if (starter) {
       gesture.value = "short_up";
-      renderSwitch(readPage(source.value), 1);
+      renderSwitch(readModel(source.value), 1);
     }
     const description = starter ? " from the " + model.name + " starter preset" : "";
     setStatus("Created " + fileName(number) + description + ".");
@@ -764,7 +749,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
         opened.length ? "Opened " + opened.length + " pages." : "";
       const issues = skipped.length > 3 ? [...skipped.slice(0, 3), (skipped.length - 3) + " more skipped."] : skipped;
       const otherWarnings = opened.filter(({ number }) => number !== activeSlot &&
-        captainModels.unavailableKeys(model, readPage(pages.get(number).text).sections).length).length;
+        captainModels.unavailableKeys(model, readModel(pages.get(number).text).sections).length).length;
       const warning = otherWarnings ? "Switch assignments need review in " + otherWarnings +
         (otherWarnings === 1 ? " other imported page." : " other imported pages.") : "";
       const encoding = converted.length ? "Converted " + converted.slice(0, 3).join(", ") +
@@ -846,7 +831,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
 
   function validateForModel(validate, text, number, inventory) {
     const result = validate(exportText(text), number, inventory);
-    const { sections } = readPage(text);
+    const { sections } = readModel(text);
     for (const { key, line } of captainModels.unavailableKeys(model, sections)) {
       result.diagnostics.push({
         line, setting: "[key" + key + "]", message: "Switch is unavailable on " + model.name + ".",
@@ -876,7 +861,7 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     const key = keyNames[link.key];
     selectedKey = key;
     gesture.value = ["short_dw", "long", "short_up", "long_up"][link.event];
-    renderSwitch(readPage(source.value), link.step);
+    renderSwitch(readModel(source.value), link.step);
     switchButtons.get(key).focus();
   }
 
@@ -1183,6 +1168,13 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     setStatus("Restored drafts from this browser.");
   }
   if (!autosave) showDraftStatus("Browser autosave is unavailable. Download your pages to keep them.");
+  captainValidator.then((validate) => {
+    firmware = validate;
+    modelText = undefined;
+    for (const page of pages.values()) page.title = pageTitle(page.text);
+    renderPagePicker();
+    renderPage();
+  });
   window.addEventListener("pagehide", saveWorkspace);
   const editor = {
     byId, source, gesture, cycleStep, commands, pages, driveCapacity, readPage, propertyText,

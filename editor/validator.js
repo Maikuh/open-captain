@@ -13,10 +13,16 @@ const captainValidator = (async () => {
     "Remove the null byte from this line.",
     "The parser could not read this line.",
   ];
+  // Order follows McEvent, McLightMode and the line kinds in validator.c.
+  const eventNames = ["short_dw", "long", "short_up", "long_up"];
+  const ledModes = ["normal", "tap", "select", "select1", "select2", "select3", "select4", "select5"];
+  const lineKinds = { commands: 1, name: 2, color: 3, expression: 4 };
+  const keyLabels = "12345abcde";
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let diagnostics;
   let links;
+  let model;
   let simulation;
   const noFileAccess = () => { throw new Error("The validator has no file access."); };
   const bytes = Uint8Array.from(atob(captainValidatorWasm), (char) => char.charCodeAt(0));
@@ -25,6 +31,23 @@ const captainValidator = (async () => {
       diagnostic(line, code, address, length) {
         const setting = length ? decoder.decode(new Uint8Array(memory.buffer, address, length)) : "";
         diagnostics.push({ line, setting, message: messages[code], warning: code === 1 });
+      },
+      model_line(line, section, setting, length, kind, owner, step, event) {
+        model.lines.push({ line, section, setting: setting ? readBytes(setting, length) : null, kind, owner, step, event });
+      },
+      model_setting(name, nameLength, value, valueLength) {
+        model.settings.set(readBytes(name, nameLength), readBytes(value, valueLength));
+      },
+      model_key(key, steps, lightMode, status, number, off, on, count, values) {
+        const stepValues = Array.from(new Uint8Array(memory.buffer, values, count), (value) => value === 255 ? "-" : value);
+        const type = status >> 4 === 0xb ? "cc" : "pc";
+        model.keys[key] = { steps, ledMode: ledModes[lightMode], events: new Map(), colors: new Map(),
+          feedback: status ? { kind: type + (count ? "steps" : ""), channel: (status & 15) + 1, number, off, on,
+            steps: stepValues } : null };
+      },
+      model_event(key, step, event, program, name, length) {
+        model.keys[key].events.set(eventNames[event] + step,
+          { program: Boolean(program), name: name ? readBytes(name, length) : null, commands: [] });
       },
       page_link(key, step, event, target, missing) {
         // MC_NO_PAGE is 255. Targets and missing direct slots are mutually exclusive.
@@ -53,8 +76,12 @@ const captainValidator = (async () => {
     // libc snprintf uses an in-memory stream. The unused OS file paths are disabled.
     wasi_snapshot_preview1: { fd_write: noFileAccess, fd_seek: noFileAccess, fd_close: noFileAccess },
   });
-  const { memory, input_address, input_capacity, slots_address, validate_page, check_page_links,
+  const { memory, input_address, input_capacity, slots_address, validate_page, check_page_links, read_page,
     simulate_start, simulate_advance, simulate_gesture, simulate_receive } = instance.exports;
+  function readBytes(address, length) {
+    return decoder.decode(new Uint8Array(memory.buffer, address, length));
+  }
+
   function readText(address) {
     const bytes = new Uint8Array(memory.buffer, address, 32);
     return decoder.decode(bytes.subarray(0, bytes.indexOf(0)));
@@ -82,6 +109,45 @@ const captainValidator = (async () => {
     }
     return result;
   }
+
+  // Builds the editor's page model from the firmware parser. Source lines keep their
+  // bracketed values so the editor can show them as written.
+  validate.read = (text) => {
+    const content = encoder.encode(text);
+    if (content.length > input_capacity()) return null;
+    new Uint8Array(memory.buffer, input_address(), content.length).set(content);
+    model = { lines: [], settings: new Map(), keys: [] };
+    const valid = Boolean(read_page(content.length));
+    const source = text.split("\n");
+    const value = (line) => {
+      const assignment = source[line - 1];
+      return /^\s*((?:\[[^\]]*\]\s*)*)/.exec(assignment.slice(assignment.indexOf("=") + 1))[1].trim();
+    };
+    const sections = new Map();
+    const expression = new Map();
+    const settings = [];
+    for (const { line, section, setting, kind, owner, step, event } of model.lines) {
+      const name = section === -1 ? "globalsetup" : section >= 0 ? "key" + keyLabels[section] : null;
+      if (!setting) {
+        if (name) sections.set(name, line);
+        continue;
+      }
+      if (name) settings.push({ line, section: name, setting });
+      const key = model.keys[owner];
+      if (kind === lineKinds.commands) {
+        const setting = eventNames[event] + step;
+        if (!key.events.has(setting)) key.events.set(setting, { program: false, name: null, commands: [] });
+        key.events.get(setting).commands.push({ line, value: value(line) });
+      } else if (kind === lineKinds.color) {
+        key.colors.set(step, { line, value: value(line) });
+      } else if (kind === lineKinds.expression) {
+        const setting = "exp" + (owner + 1) + (event ? "_toe" : "_heel");
+        if (!expression.has(setting)) expression.set(setting, []);
+        expression.get(setting).push({ line, value: value(line) });
+      }
+    }
+    return { valid, sections, lines: settings, settings: model.settings, keys: model.keys, expression };
+  };
 
   validate.simulate = (slot, pages, activeKeys, menuControls, midi, view) => {
     simulation = { pages: new Map(Array.from(pages, ([slot, text]) => [slot, encoder.encode(text)])), midi, view };

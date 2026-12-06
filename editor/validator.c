@@ -1,6 +1,7 @@
 #include "captain/config.h"
 #include "captain/controller.h"
 
+#include <stdio.h>
 #include <string.h>
 
 enum { INPUT_CAPACITY = 512 * 1024 };
@@ -12,6 +13,18 @@ typedef struct { size_t offset, length; } Input;
 
 __attribute__((import_module("editor"), import_name("diagnostic")))
 void editor_diagnostic(unsigned line, McParseIssue issue, const char *setting, size_t length);
+__attribute__((import_module("editor"), import_name("model_line")))
+void editor_model_line(unsigned line, int section, const char *setting, size_t length, unsigned kind,
+                       unsigned owner, unsigned step, unsigned event);
+__attribute__((import_module("editor"), import_name("model_setting")))
+void editor_model_setting(const char *name, size_t name_length, const char *value, size_t value_length);
+__attribute__((import_module("editor"), import_name("model_key")))
+void editor_model_key(unsigned key, unsigned steps, unsigned light_mode, unsigned feedback_status,
+                      unsigned feedback_number, unsigned feedback_off, unsigned feedback_on,
+                      unsigned feedback_count, const uint8_t *feedback_values);
+__attribute__((import_module("editor"), import_name("model_event")))
+void editor_model_event(unsigned key, unsigned step, unsigned event, bool program, const char *name,
+                        size_t length);
 __attribute__((import_module("editor"), import_name("page_link")))
 void editor_page_link(unsigned key, unsigned step, unsigned event,
                       unsigned target, unsigned missing);
@@ -21,9 +34,10 @@ static int read_byte(void *context) {
     return reader->offset < reader->length ? input[reader->offset++] : -1;
 }
 
-static void diagnostic(void *context, unsigned line, McParseIssue issue, const char *setting) {
+static void diagnostic(void *context, const McParseLine *line) {
     (void)context;
-    editor_diagnostic(line, issue, setting, setting ? strlen(setting) : 0);
+    if (line->issue) editor_diagnostic(line->line, line->issue, line->setting,
+                                       line->setting ? strlen(line->setting) : 0);
 }
 
 __attribute__((export_name("input_address")))
@@ -73,7 +87,149 @@ bool validate_page(size_t length) {
     Input reader = {0, length};
     McParseReport report;
     mc_page_defaults(&page);
-    return mc_page_parse_diagnostics(&page, read_byte, &reader, &report, diagnostic);
+    return mc_page_parse_observed(&page, read_byte, &reader, &report, diagnostic);
+}
+
+/* Kinds of storage a source line feeds, as reported to the editor's page model. */
+enum { LINE_OTHER, LINE_COMMANDS, LINE_NAME, LINE_COLOR, LINE_EXPRESSION, LINE_PC_GROUP };
+
+static unsigned modeled_line;
+
+static void model_line(void *context, const McParseLine *line) {
+    (void)context;
+    /* Page-level checks repeat lines already reported. */
+    if (line->line <= modeled_line) return;
+    modeled_line = line->line;
+    if (line->issue == MC_PARSE_NULL_BYTE || line->issue == MC_PARSE_LINE_LIMIT ||
+        line->issue == MC_PARSE_READ_ERROR || (!line->setting && !line->header)) return;
+    const uint8_t *target = line->target;
+    unsigned kind = LINE_OTHER, owner = 0, step = 0, event = 0;
+    for (unsigned key = 0; target && key < MC_KEYS && !kind; ++key) {
+        McKeyConfig *config = &page.keys[key];
+        for (unsigned s = 0; s < MC_STEPS && !kind; ++s) {
+            for (unsigned e = 0; e < MC_EVENTS; ++e) {
+                const McList *list = &config->events[s][e];
+                if (target != (const uint8_t *)list && target != (const uint8_t *)&list->name) continue;
+                kind = target == (const uint8_t *)list ? LINE_COMMANDS : LINE_NAME;
+                owner = key, step = s + 1, event = e;
+                break;
+            }
+        }
+        for (unsigned n = 0; n <= MC_STEPS && !kind; ++n) {
+            if (target == (const uint8_t *)config->colors[n]) kind = LINE_COLOR, owner = key, step = n;
+        }
+    }
+    for (unsigned i = 0; target && i < 2 && !kind; ++i) {
+        if (target == (const uint8_t *)&page.expression[i].heel) kind = LINE_EXPRESSION, owner = i;
+        if (target == (const uint8_t *)&page.expression[i].toe) kind = LINE_EXPRESSION, owner = i, event = 1;
+    }
+    for (unsigned i = 0; target && i < 10 && !kind; ++i) {
+        if (target == (const uint8_t *)&page.pc_groups[i]) kind = LINE_PC_GROUP, owner = i;
+    }
+    editor_model_line(line->line, line->section, line->setting, line->setting ? strlen(line->setting) : 0,
+                      kind, owner, step, event);
+}
+
+static void setting_text(const char *name, const char *value) {
+    editor_model_setting(name, strlen(name), value, strlen(value));
+}
+
+static void setting_number(const char *name, unsigned value) {
+    char text[12];
+    snprintf(text, sizeof(text), "%u", value);
+    setting_text(name, text);
+}
+
+static void setting_switch(const char *name, bool value) {
+    setting_text(name, value ? "on" : "off");
+}
+
+static void model_settings(void) {
+    static const char *const modes[] = {"auto", "program", "action"};
+    static const char *const curves[] = {"linear", "slow", "fast"};
+    static const char *const timings[] = {"1", "1.5", "2", "2.5", "3"};
+    setting_text("page_name", page.name);
+    setting_text("display_mode", modes[page.display_mode]);
+    setting_text("display_theme", page.display_theme == MC_THEME_AMBER ? "amber" : "classic");
+    setting_text("encoder_press", page.encoder_press_midi ? "midi" : "page_picker");
+    setting_text("long_press_timing", timings[(page.long_ms - 1000u) / 500u]);
+    char text[24];
+    if (page.display_group) snprintf(text, sizeof(text), "abc%u", page.display_group);
+    else snprintf(text, sizeof(text), "off");
+    setting_text("display_number_abc", text);
+    if (page.page_load_cc.channel) {
+        snprintf(text, sizeof(text), "[%u][%u][%u]", page.page_load_cc.channel, page.page_load_cc.cc,
+                 page.page_load_cc.value);
+    } else snprintf(text, sizeof(text), "[off]");
+    setting_text("page_load_cc", text);
+    const struct { const char *name; unsigned value; } numbers[] = {
+        {"ledbright", page.led_brightness}, {"screenbright", page.screen_brightness},
+        {"lowlightlevel", page.low_light}, {"externalmidicontrolch", page.external_ch},
+        {"encoderch", page.encoder_ch}, {"encoderccnum", page.encoder_cc},
+        {"encoderkeycctoggle", page.encoder_toggle}, {"group_number", page.group_size},
+        {"display_bank_offset", page.bank_offset}, {"pc_bank_select", page.pc_bank_select},
+        {"wireless_id", page.wireless_id}, {"wireless_db", page.wireless_db},
+        {"display_text_ch", page.display_text_ch}, {"pc_open_num", page.pc_open},
+        {"tapcountmin", page.tap_min}, {"tapcountmax", page.tap_max},
+    };
+    for (size_t i = 0; i < sizeof(numbers) / sizeof(numbers[0]); ++i) setting_number(numbers[i].name, numbers[i].value);
+    const struct { const char *name; bool value; } switches[] = {
+        {"midithrough", page.through}, {"externalmidicontrol", page.external},
+        {"ledselectlowlight", page.dim_selection}, {"wireless_2.4g", page.wireless},
+        {"battery_charge", page.battery_charge}, {"kemper_player", page.kemper_player},
+        {"display_battery", page.display_battery}, {"display_expression", page.display_expression},
+        {"debug_power", page.debug_power},
+    };
+    for (size_t i = 0; i < sizeof(switches) / sizeof(switches[0]); ++i) setting_switch(switches[i].name, switches[i].value);
+    for (unsigned i = 0; i < 2; ++i) {
+        const McExpression *exp = &page.expression[i];
+        char name[16];
+        const char *const fields[] = {"ch", "cc", "min", "max"};
+        const unsigned values[] = {exp->channel, exp->cc, exp->min, exp->max};
+        for (unsigned f = 0; f < 4; ++f) {
+            snprintf(name, sizeof(name), "exp%u_%s", i + 1, fields[f]);
+            setting_number(name, values[f]);
+        }
+        snprintf(name, sizeof(name), "exp%u_curve", i + 1);
+        setting_text(name, curves[exp->curve]);
+        snprintf(name, sizeof(name), "exp%u_pickup", i + 1);
+        setting_switch(name, exp->pickup);
+    }
+}
+
+static void model_keys(void) {
+    for (unsigned key = 0; key < MC_KEYS; ++key) {
+        const McKeyConfig *config = &page.keys[key];
+        const McKeyFeedback *feedback = &config->feedback;
+        editor_model_key(key, config->steps, config->light_mode, feedback->status, feedback->number,
+                         feedback->off, feedback->on, feedback->count, feedback->values);
+        for (unsigned step = 0; step < MC_STEPS; ++step) {
+            for (unsigned event = 0; event < MC_EVENTS; ++event) {
+                const McList *list = &config->events[step][event];
+                if (!list->first && !list->name) continue;
+                bool program = false;
+                for (unsigned i = list->first; i && !program; i = page.commands[i].next)
+                    program = page.commands[i].opcode == MC_CMD_PC;
+                const char *label = list->name ? (const char *)page.payload + list->name : NULL;
+                editor_model_event(key, step + 1, event, program, label, label ? strlen(label) : 0);
+            }
+        }
+    }
+}
+
+/* Reports the firmware's reading of a page: which lines feed which settings, and the
+ * effective values. The editor renders from this instead of re-parsing the text. */
+__attribute__((export_name("read_page")))
+bool read_page(size_t length) {
+    if (length > sizeof(input)) return false;
+    Input reader = {0, length};
+    McParseReport report;
+    mc_page_defaults(&page);
+    modeled_line = 0;
+    const bool valid = mc_page_parse_observed(&page, read_byte, &reader, &report, model_line);
+    model_settings();
+    model_keys();
+    return valid;
 }
 
 static McController simulator;

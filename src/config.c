@@ -361,11 +361,16 @@ static Field commands(McPage *page, McList *list, char *text) {
 typedef struct { const char *name; size_t offset; unsigned max; } Setting;
 #define PAGE_FIELD(field, max) {#field, offsetof(McPage, field), max}
 
-static Field global_settings(McPage *page, const char *key, char *value) {
+static Field global_settings(McPage *page, const char *key, char *value, const void **target) {
     const bool expression = !strncmp(key, "exp", 3) && (key[3] == '1' || key[3] == '2') && key[4] == '_';
     McExpression *exp = expression ? &page->expression[key[3] - '1'] : NULL;
-    if (exp && same(key + 5, "heel")) return commands(page, &exp->heel, value);
-    if (exp && same(key + 5, "toe")) return commands(page, &exp->toe, value);
+    McList *list = exp && same(key + 5, "heel") ? &exp->heel : exp && same(key + 5, "toe") ? &exp->toe : NULL;
+    unsigned n;
+    if (!list && !strncmp(key, "pc_group_", 9) && number(key + 9, 9, &n)) list = &page->pc_groups[n];
+    if (list) {
+        *target = list;
+        return commands(page, list, value);
+    }
     static const Setting integers[] = {
         {"ledbright", offsetof(McPage, led_brightness), 100},
         {"screenbright", offsetof(McPage, screen_brightness), 100},
@@ -386,9 +391,6 @@ static Field global_settings(McPage *page, const char *key, char *value) {
         PAGE_FIELD(battery_charge, 0), PAGE_FIELD(kemper_player, 0),
         PAGE_FIELD(display_battery, 0), PAGE_FIELD(display_expression, 0), PAGE_FIELD(debug_power, 0)
     };
-    unsigned n;
-    if (!strncmp(key, "pc_group_", 9) && number(key + 9, 9, &n))
-        return commands(page, &page->pc_groups[n], value);
     Tokens tokens = {.rest = value};
     const char *first = next_token(&tokens);
     if (same(key, "page_load_cc")) {
@@ -544,7 +546,8 @@ static bool key_feedback(McKeyFeedback *target, const char *type, Tokens *tokens
     return true;
 }
 
-static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char *value) {
+static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char *value,
+                          const void **target) {
     static const char *const prefixes[] = {"short_dw", "long", "short_up", "long_up"};
     static const char *const modes[] = {
         "normal", "tap", "select", "select1", "select2", "select3", "select4", "select5"
@@ -558,8 +561,12 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
         const long step = strtol(name + len, &tail, 10);
         if (step < 1 || step > (long)MC_STEPS) return INVALID;
         McList *list = &key->events[step - 1][i];
-        if (!*tail) return commands(page, list, value);
+        if (!*tail) {
+            *target = list;
+            return commands(page, list, value);
+        }
         if (strcmp(tail, "_name")) return UNKNOWN;
+        *target = &list->name;
         const char *label = next_token(&tokens);
         if (!label) return tokens.bad ? INVALID : VALID;
         list->name = save(page, label, strlen(label) + 1);
@@ -584,6 +591,7 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
     }
     if (!strncmp(name, "ledcolor", 8) && number(name + 8, MC_STEPS, &n)) {
         unsigned color;
+        *target = key->colors[n];
         if (!strncmp(first, "0x0x", 4)) first += 2;
         if (!number(first, 0xffffff, &color)) return INVALID;
         for (unsigned i = 0; i < 3; ++i) {
@@ -599,7 +607,7 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
 }
 
 static McParseIssue parse_line(McPage *page, char *line, int *section,
-                               unsigned line_number, const char **setting) {
+                               unsigned line_number, McParseLine *parsed) {
     if (line_number == 1 && !strncmp(line, "\xef\xbb\xbf", 3)) line += 3;
     line = trim(line);
     if (!*line || *line == '#' || *line == ';' || !strncmp(line, "//", 2)) return 0;
@@ -607,6 +615,7 @@ static McParseIssue parse_line(McPage *page, char *line, int *section,
         char *end = strchr(line + 1, ']');
         if (!end) return MC_PARSE_SECTION;
         *end = 0;
+        parsed->header = true;
         *section = -2;
         if (same(line + 1, "globalsetup")) *section = -1;
         else if (end - line == 5 && !strncasecmp(line + 1, "key", 3)) {
@@ -621,9 +630,10 @@ static McParseIssue parse_line(McPage *page, char *line, int *section,
     char *key = trim(line);
     for (char *p = key; *p; ++p) *p = (char)tolower((unsigned char)*p);
     Field result = UNKNOWN;
-    if (*section == -1) result = global_settings(page, key, equal + 1);
-    else if (*section >= 0) result = key_settings(page, &page->keys[*section], key, equal + 1);
-    *setting = key;
+    if (*section == -1) result = global_settings(page, key, equal + 1, &parsed->target);
+    else if (*section >= 0)
+        result = key_settings(page, &page->keys[*section], key, equal + 1, &parsed->target);
+    parsed->setting = key;
     switch (result) {
         case UNKNOWN: return MC_PARSE_UNKNOWN_SETTING;
         case INVALID: return MC_PARSE_INVALID_SETTING;
@@ -634,8 +644,15 @@ static McParseIssue parse_line(McPage *page, char *line, int *section,
     return 0;
 }
 
-bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
-                               McParseReport *report, McParseDiagnostic diagnostic) {
+static void report_issue(McParseObserver observe, void *context, unsigned line, McParseIssue issue,
+                         const char *setting, int section) {
+    if (!observe) return;
+    const McParseLine parsed = {.line = line, .issue = issue, .setting = setting, .section = section};
+    observe(context, &parsed);
+}
+
+bool mc_page_parse_observed(McPage *page, McReadByte read, void *context,
+                            McParseReport *report, McParseObserver observe) {
     /* Firmware callers run on a 4 KiB stack. */
     static char line[MC_LINE];
     size_t size = 0;
@@ -648,7 +665,7 @@ bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
         if (c == -2) {
             ++report->errors;
             if (!report->message[0]) snprintf(report->message, sizeof(report->message), "Input read failed");
-            if (diagnostic) diagnostic(context, report->line + 1, MC_PARSE_READ_ERROR, NULL);
+            report_issue(observe, context, report->line + 1, MC_PARSE_READ_ERROR, NULL, section);
             break;
         }
         if (c >= 0 && c != '\n') {
@@ -662,8 +679,9 @@ bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
         if (c == -1 && !size && !line_issue) break;
         ++report->line;
         line[size] = 0;
-        const char *setting = NULL;
-        if (!line_issue) line_issue = parse_line(page, line, &section, report->line, &setting);
+        McParseLine parsed = {.line = report->line};
+        if (!line_issue) line_issue = parse_line(page, line, &section, report->line, &parsed);
+        const char *setting = parsed.setting;
         if (!line_issue && section >= 0 && setting && same(setting, "feedback"))
             feedback_lines[section] = report->line;
         if (!line_issue && setting && (same(setting, "tapcountmin") || same(setting, "tapcountmax")))
@@ -676,7 +694,11 @@ bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
             }
             ++report->errors;
         }
-        if (line_issue && diagnostic) diagnostic(context, report->line, line_issue, setting);
+        if (observe && (line_issue || setting || parsed.header)) {
+            parsed.issue = line_issue;
+            parsed.section = section;
+            observe(context, &parsed);
+        }
         size = 0;
         line_issue = 0;
     } while (c >= 0);
@@ -686,19 +708,19 @@ bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
         if (!report->errors)
             snprintf(report->message, sizeof(report->message), "Line %u: feedback exceeds keytimes", feedback_lines[i]);
         ++report->errors;
-        if (diagnostic) diagnostic(context, feedback_lines[i], MC_PARSE_INVALID_SETTING, "feedback");
+        report_issue(observe, context, feedback_lines[i], MC_PARSE_INVALID_SETTING, "feedback", (int)i);
     }
     if (tap_line && page->tap_min >= page->tap_max) {
         if (!report->errors)
             snprintf(report->message, sizeof(report->message), "Line %u: tapcountMIN must be below tapcountMAX", tap_line);
         ++report->errors;
-        if (diagnostic) diagnostic(context, tap_line, MC_PARSE_INVALID_SETTING, "tapcountmax");
+        report_issue(observe, context, tap_line, MC_PARSE_INVALID_SETTING, "tapcountmax", -1);
     }
     return !report->errors;
 }
 
 bool mc_page_parse(McPage *page, McReadByte read, void *context, McParseReport *report) {
-    return mc_page_parse_diagnostics(page, read, context, report, NULL);
+    return mc_page_parse_observed(page, read, context, report, NULL);
 }
 
 void mc_page_demo(McPage *page, unsigned number, uint16_t active_keys, McMenuControls controls) {

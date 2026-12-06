@@ -87,16 +87,25 @@ typedef enum {
     MC_PARSE_CAPACITY, MC_PARSE_SECTION, MC_PARSE_ASSIGNMENT, MC_PARSE_LINE_LIMIT,
     MC_PARSE_NULL_BYTE, MC_PARSE_READ_ERROR
 } McParseIssue;
-/* Setting is optional and its storage is valid only during the callback. */
-typedef void (*McParseDiagnostic)(void *context, unsigned line, McParseIssue issue,
-                                  const char *setting);
+/* One parsed line, or a page-level issue reported against a line. Pointers are valid
+ * only during the callback. Target is the McList, McList.name or colour row the line
+ * addresses, so tools can map source lines to the page without re-parsing them. */
+typedef struct {
+    unsigned line;
+    McParseIssue issue;
+    const char *setting;
+    int section; /* -1 GlobalSetup, -2 ignored section, else key index. */
+    bool header;
+    const void *target;
+} McParseLine;
+typedef void (*McParseObserver)(void *context, const McParseLine *line);
 
 void mc_page_defaults(McPage *page);
 void mc_page_demo(McPage *page, unsigned number, uint16_t active_keys, McMenuControls controls);
 bool mc_page_parse(McPage *page, McReadByte read, void *context,
                    McParseReport *report);
-bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
-                               McParseReport *report, McParseDiagnostic diagnostic);
+bool mc_page_parse_observed(McPage *page, McReadByte read, void *context,
+                            McParseReport *report, McParseObserver observe);
 unsigned mc_page_target(unsigned current, McValueOp op, unsigned value,
                         bool (*has_page)(void *context, unsigned page), void *context);
 int mc_key_number(char label);
