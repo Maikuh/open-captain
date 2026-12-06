@@ -126,10 +126,12 @@ int main(void) {
     upload("supersetup/page8.txt", "[GlobalSetup]\r\npage_name=[Test bank]\r\n"
            "[key1]\r\nshort_dw1=[1][NT][0][127]\r\n");
     upload("supersetup/page0.txt", "[GlobalSetup]\npage_name=[Main]\n");
+    upload("supersetup/page09.txt", "[GlobalSetup]\npage_name=[Padded]\n");
     upload("timeengine/timetrack2.txt", "[1] [0] [2] [476] [TimeEngineEND]\r\n");
     mc_storage_init_pages();
     assert(mc_storage_load_page(NULL, 8, &page) && strcmp(page.name, "Test bank") == 0);
     assert(mc_storage_page_exists(NULL, 0) && !mc_storage_page_exists(NULL, 1));
+    assert(!mc_storage_page_exists(NULL, 9));
     /* v0.1: mode byte, five saved pages, XOR checksum. */
     upload("STATE.BIN", "\x02\x08\x01\x02\x03\x04\xab");
     mc_storage_init_pages();

@@ -218,6 +218,9 @@ static void test_midi_framing(void) {
     assert(fixture.midi[2][0] == 0x90 && fixture.midi[2][1] == 65 && fixture.midi[2][2] == 0);
     assert(fixture.midi[3][0] == 0xf2 && fixture.length[3] == 3);
     assert(fixture.midi[5][0] == 0xf0 && fixture.length[5] == 4);
+    const uint8_t stray[] = {0xf7, 0xf4, 0xf5, 0xf6};
+    for (unsigned i = 0; i < sizeof(stray); ++i) mc_midi_byte(&parser, stray[i], count_message, &fixture);
+    assert(fixture.midi_count == 7 && fixture.midi[6][0] == 0xf6);
 }
 
 static void test_usb_packets(void) {
@@ -254,7 +257,7 @@ static void test_kemper(void) {
 static bool player_page(void *context, unsigned number, McPage *page) {
     (void)context;
     return load_text(page, number == 0
-        ? "[GlobalSetup]\npage_name=[Player]\nkemper_player=[on]\n"
+        ? "[GlobalSetup]\npage_name=[Player]\nkemper_player=[on]\nmidithrough=[on]\n"
           "externalmidicontrol=[on]\n[key1]\nshort_dw1=[preset][1]\n"
         : "[GlobalSetup]\npage_name=[Regular MIDI]\n");
 }
@@ -271,11 +274,15 @@ static void test_player_preset(void) {
     input(rig_name, sizeof(rig_name));
     poll(0, 2);
     assert(!strcmp(fixture.view.remote_name, "Test"));
+    const unsigned before = fixture.midi_count;
+    const uint8_t program[] = {0xc4, 9};
+    input(program, sizeof(program));
+    assert(fixture.midi_count == before + 1 && fixture.midi[before][0] == 0xc4);
     set_keys(1, 10);
     assert(fixture.view.page_index == 1 && !fixture.view.page->kemper_player && !fixture.view.remote_name[0]);
     input(rig_name, sizeof(rig_name));
     poll(1, 6000);
-    assert(!fixture.view.remote_name[0] && fixture.midi_count == 1);
+    assert(!fixture.view.remote_name[0] && fixture.midi_count == 2);
 }
 
 static void test_hid_number_row(void) {
@@ -326,6 +333,12 @@ static void test_display_settings(void) {
     const char *invalid = "[GlobalSetup]\ndisplay_mode=[label]\ndisplay_theme=[blue]\n";
     McParseReport report;
     assert(!mc_page_parse(&page, string_byte, &invalid, &report) && report.errors == 2);
+    const char *taps = "[GlobalSetup]\ntapcountMIN=[200]\ntapcountMAX=[100]\n";
+    mc_page_defaults(&page);
+    assert(!mc_page_parse(&page, string_byte, &taps, &report) && report.line == 3 && report.errors == 1);
+    const char *group = "[GlobalSetup]\ndisplay_number_ABC=[xyz]\n";
+    mc_page_defaults(&page);
+    assert(mc_page_parse(&page, string_byte, &group, &report) && report.unknown == 1 && !page.display_group);
 }
 
 static bool picker_page_exists(void *context, unsigned page) {

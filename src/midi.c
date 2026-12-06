@@ -122,7 +122,7 @@ void mc_midi_byte(McMidiParser *p, uint8_t byte, McMidiMessage message, void *co
         p->running_status = byte < 0xf0 ? byte : 0;
         p->expected = mc_midi_size(byte);
         if (p->exclusive || p->expected > 1) p->data[p->used++] = byte;
-        else if (p->expected) message(context, &byte, 1);
+        else if (byte == 0xf6) message(context, &byte, 1);
         return;
     }
     if (p->exclusive) {

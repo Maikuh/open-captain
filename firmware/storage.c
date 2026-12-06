@@ -155,6 +155,8 @@ bool mc_storage_save_calibration(const McExpressionCalibration calibration[MC_EX
 static int numbered_file(const char *name, const char *prefix, unsigned limit) {
     const size_t size = strlen(prefix);
     if (strncasecmp(name, prefix, size) || name[size] < '0' || name[size] > '9') return -1;
+    /* Pages load as pageN.txt, so page01.txt would never open. */
+    if (name[size] == '0' && name[size + 1] >= '0' && name[size + 1] <= '9') return -1;
     char *end;
     unsigned long value = strtoul(name + size, &end, 10);
     if (strcasecmp(end, ".txt") || value >= limit) return -1;

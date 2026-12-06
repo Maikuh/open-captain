@@ -448,7 +448,11 @@ static void prepare_loop(McController *mc, unsigned bars) {
 }
 
 static void track_action(McController *mc, McValueOp op, unsigned value) {
-    if (mc->view.track_unsaved) return;
+    if (mc->view.track_unsaved) {
+        snprintf(mc->view.action, sizeof(mc->view.action), "Unsaved Take: open menu");
+        mc->dirty = true;
+        return;
+    }
     if (mc->view.track_state == MC_TRACK_RECORDING && op != MC_RECORD) {
         if (op == MC_RECORD_LOOP && mc->view.track_fixed) return;
         if (mc->view.track_fixed) stop_track(mc);
@@ -1158,7 +1162,8 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
     }
     if (mc->view.page->kemper_player && mc_kemper_receive(&mc->kemper, bytes, length, mc->now)) {
         show_kemper(mc);
-        return;
+        /* Bank and program changes may be for other gear, so they still pass through. */
+        if (bytes[0] == 0xf0) return;
     }
     if (page->through && mc->platform.midi) {
         const McPort target = rx->port == MC_USB ? mc_view_midi_port(&mc->view) : MC_USB;

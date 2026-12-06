@@ -474,9 +474,9 @@ static Field global_settings(McPage *page, const char *key, char *value) {
         return VALID;
     }
     if (same(key, "display_number_abc")) {
-        page->display_group = !strncasecmp(first, "abc", 3) && number(first + 3, 10, &n)
-                            ? (uint8_t)n : 0;
-        return VALID;
+        const bool group = !strncasecmp(first, "abc", 3) && number(first + 3, 10, &n);
+        page->display_group = group ? (uint8_t)n : 0;
+        return group || !first[0] || same(first, "off") || same(first, "0") ? VALID : UNKNOWN;
     }
     if (exp) {
         const char *field = key + 5;
@@ -641,7 +641,7 @@ bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
     size_t size = 0;
     int section = -1, c;
     McParseIssue line_issue = 0;
-    unsigned feedback_lines[MC_KEYS] = {0};
+    unsigned feedback_lines[MC_KEYS] = {0}, tap_line = 0;
     memset(report, 0, sizeof(*report));
     do {
         c = read(context);
@@ -666,6 +666,8 @@ bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
         if (!line_issue) line_issue = parse_line(page, line, &section, report->line, &setting);
         if (!line_issue && section >= 0 && setting && same(setting, "feedback"))
             feedback_lines[section] = report->line;
+        if (!line_issue && setting && (same(setting, "tapcountmin") || same(setting, "tapcountmax")))
+            tap_line = report->line;
         if (line_issue == MC_PARSE_UNKNOWN_SETTING) ++report->unknown;
         else if (line_issue) {
             if (!report->errors) {
@@ -685,6 +687,12 @@ bool mc_page_parse_diagnostics(McPage *page, McReadByte read, void *context,
             snprintf(report->message, sizeof(report->message), "Line %u: feedback exceeds keytimes", feedback_lines[i]);
         ++report->errors;
         if (diagnostic) diagnostic(context, feedback_lines[i], MC_PARSE_INVALID_SETTING, "feedback");
+    }
+    if (tap_line && page->tap_min >= page->tap_max) {
+        if (!report->errors)
+            snprintf(report->message, sizeof(report->message), "Line %u: tapcountMIN must be below tapcountMAX", tap_line);
+        ++report->errors;
+        if (diagnostic) diagnostic(context, tap_line, MC_PARSE_INVALID_SETTING, "tapcountmax");
     }
     return !report->errors;
 }
