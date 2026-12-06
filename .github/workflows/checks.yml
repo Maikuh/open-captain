@@ -55,6 +55,16 @@ jobs:
           cmake --build build-sanitize --parallel
           ctest --test-dir build-sanitize --output-on-failure
           build-sanitize/captain_check examples/*/page*.txt examples/*/supersetup/page*.txt
+      - name: Fuzz page and track parsing for one minute
+        run: |
+          cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang -DCAPTAIN_FUZZ=ON \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
+          cmake --build build-fuzz --target captain_fuzz_setup --parallel
+          mkdir -p fuzz-corpus
+          for page in examples/*/page*.txt examples/*/supersetup/page*.txt; do
+            { printf '\0'; cat "$page"; } > "fuzz-corpus/$(echo "$page" | tr / _)"
+          done
+          build-fuzz/captain_fuzz_setup -max_total_time=60 -max_len=8192 fuzz-corpus
 
   firmware:
     runs-on: ubuntu-24.04
