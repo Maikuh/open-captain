@@ -101,4 +101,4 @@ Set the repository’s GitHub Actions variables `CAPTAIN_USB_VID` and `CAPTAIN_U
 
 ## License
 
-Open Captain is [MIT licensed](LICENSE). The firmware uses [FatFs](third_party/fatfs/README.md), and the Pico SDK supplies TinyUSB.
+Open Captain is [MIT licensed](LICENSE). The firmware uses [FatFs](third_party/fatfs/README.md), and the Pico SDK supplies TinyUSB. Release firmware notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
