@@ -9,10 +9,10 @@
 #include <string.h>
 
 enum { KEYBOARD = 1, MOUSE = 2, CONSUMER = 3, HID_QUEUE = 64 };
-enum { HOST_ABSENT_MS = 3000 };
+enum { HOST_ABSENT_MS = 3000, HID_STALL_MS = 250, DISK_IDLE_SYNC_MS = 300 };
 enum { MIDI_QUEUE = 128 + MC_PANIC_MESSAGES + MC_RELEASE_RESERVE };
 static bool setup_mode, storage_ejected, reset_midi_input, midi_announced;
-static uint32_t host_seen_ms;
+static uint32_t host_seen_ms, hid_progress_ms, disk_written_ms;
 static uint8_t midi_packets[MIDI_QUEUE * 4];
 static McMidiQueue midi_tx = {.data = midi_packets, .capacity = MIDI_QUEUE, .stride = 4};
 static uint8_t held_keys[6], held_mods, held_mouse, held_consumer;
@@ -166,10 +166,21 @@ static void merge(uint8_t keys[6], const uint8_t incoming[6], bool release) {
     }
 }
 
+static unsigned hid_room(void) {
+    unsigned room = (report_read + HID_QUEUE - report_write - 1u) % HID_QUEUE;
+    if (room == HID_QUEUE - 1u) hid_progress_ms = to_ms_since_boot(get_absolute_time());
+    /* A host that stops polling HID must not hold up the MIDI jobs queued behind it. */
+    else if (to_ms_since_boot(get_absolute_time()) - hid_progress_ms >= HID_STALL_MS) {
+        report_read = report_write;
+        room = HID_QUEUE - 1u;
+    }
+    return room;
+}
+
 bool mc_usb_hid(void *context, McHidOp op, const uint8_t *data, unsigned length) {
     (void)context;
-    if (!tud_mounted() || setup_mode) return true;
-    const unsigned room = (report_read + HID_QUEUE - report_write - 1u) % HID_QUEUE;
+    if (!tud_mounted() || tud_suspended() || setup_mode) return true;
+    const unsigned room = hid_room();
     if (op == MC_HID_TEXT) {
         if (room < length * 2u) return false;
         for (unsigned i = 0; i < length; ++i) {
@@ -238,7 +249,10 @@ void tud_mount_cb(void) {
 
 void mc_usb_poll(McController *mc) {
     tud_task();
-    if (setup_mode) return;
+    if (setup_mode) {
+        if (to_ms_since_boot(get_absolute_time()) - disk_written_ms >= DISK_IDLE_SYNC_MS) mc_disk_sync();
+        return;
+    }
     if (mc && reset_midi_input) {
         mc_controller_midi_reset(mc, MC_USB);
         reset_midi_input = false;
@@ -261,6 +275,7 @@ void mc_usb_poll(McController *mc) {
         const Report *next = &reports[report_read];
         if (tud_hid_report(next->id, next->data, next->size)) {
             report_read = (report_read + 1u) % HID_QUEUE;
+            hid_progress_ms = to_ms_since_boot(get_absolute_time());
         }
     }
 }
@@ -301,8 +316,11 @@ int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *data
 
 int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset,
                           uint8_t *data, uint32_t length) {
-    if (tud_msc_test_unit_ready_cb(lun) && mc_disk_write(lba, offset, data, length) &&
-        mc_disk_sync()) return (int32_t)length;
+    /* Batch chunks of one flash sector; sector changes, eject and idle sync it. */
+    if (tud_msc_test_unit_ready_cb(lun) && mc_disk_write(lba, offset, data, length)) {
+        disk_written_ms = to_ms_since_boot(get_absolute_time());
+        return (int32_t)length;
+    }
     tud_msc_set_sense(lun, SCSI_SENSE_MEDIUM_ERROR, 0x0c, 0);
     return -1;
 }
