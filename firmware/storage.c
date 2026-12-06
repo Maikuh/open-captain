@@ -221,7 +221,9 @@ static int read_byte(void *context) {
     return r->block[r->used++];
 }
 
-static bool parse_path(const char *path, McPage *target) {
+static unsigned error_page, error_line;
+
+static bool parse_path(const char *path, McPage *target, unsigned *line) {
     /* File operations are serial on core zero. Keep these buffers off its stack. */
     static FIL file;
     static Reader reader;
@@ -231,7 +233,13 @@ static bool parse_path(const char *path, McPage *target) {
     McParseReport report;
     const bool parsed = mc_page_parse(target, read_byte, &reader, &report);
     f_close(&file);
+    *line = report.line;
     return parsed;
+}
+
+unsigned mc_storage_page_error_line(unsigned *page) {
+    *page = error_page;
+    return error_line;
 }
 
 bool mc_storage_load_page(void *context, unsigned page, McPage *target) {
@@ -243,7 +251,12 @@ bool mc_storage_load_page(void *context, unsigned page, McPage *target) {
     char path[32];
     snprintf(path, sizeof(path), "%s/page%u.txt", page_directory, page);
     mc_page_defaults(target);
-    const bool parsed = parse_path(path, target);
+    unsigned line = 0;
+    const bool parsed = parse_path(path, target, &line);
+    if (!parsed) {
+        error_page = page;
+        error_line = line;
+    } else if (page == error_page) error_line = 0;
 #if CAPTAIN_RAM_TRIAL
     target->wireless = false;
 #endif
