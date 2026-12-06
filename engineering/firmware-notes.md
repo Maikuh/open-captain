@@ -60,7 +60,7 @@ On the owner's Gold, the 0.2.20 trial displayed 3.1 V with USB connected and 2.4
 
 Use the [standard 10s flash build flags](../README.md#build-from-source) with `-B build-charging -DCAPTAIN_ENABLE_CHARGE=ON`. The output is `build-charging/firmware/open_captain_10s_charge_trial.uf2`. Charging is off in the default flash and RAM builds.
 
-The trial uses stock's per-page `battery_charge` switch, start window, sudden-drop check, and upper cutoff. It also deasserts the output when supply sense drops below 4.0 V, battery sense drops below 1.90 V, the page turns charging off, or the pedal enters USB Setup or expression calibration.
+The trial uses stock's per-page `battery_charge` switch, start window, sudden-drop check, and upper cutoff. It also deasserts the output when supply sense drops below 4.0 V, battery sense drops below 1.90 V, the page turns charging off, or the pedal enters USB Setup or expression calibration. Unlike stock, it also stops after 4 hours of charging or a 20 mV negative delta V on the averaged battery sense, and stays off until USB power is removed. The performance-mode watchdog resets the pedal, and with it GP6, if the loop stalls.
 
 1. Keep a setup backup. With the pedal powered off, fit a matching pair of rechargeable NiMH AA cells. Use the same external power source that worked with stock on this unit.
 2. Enter [BOOTSEL](../docs/recovery.md#enter-bootsel-from-open-captain) and copy `open_captain_10s_charge_trial.uf2` to `RPI-RP2`.

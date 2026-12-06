@@ -273,7 +273,7 @@ static void poll_power(McController *mc, uint32_t now) {
     const uint16_t battery = read_voltage(BATTERY_ADC);
     const uint16_t supply = CAPTAIN_ENABLE_CHARGE || mc->view.page->debug_power ? read_voltage(SUPPLY_ADC) : 0;
 #if CAPTAIN_ENABLE_CHARGE
-    charging = mc_charge_update(&charge, requested, supply, battery);
+    charging = mc_charge_update(&charge, requested, supply, battery, now);
     gpio_put(CHARGER_ENABLE, charging);
 #endif
     mc_controller_power(mc, supply, battery, charging);

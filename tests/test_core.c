@@ -1646,21 +1646,21 @@ static void test_host_display_text(void) {
 
 static void test_charge_control(void) {
     McCharge charge = {0};
-    assert(!mc_charge_update(&charge, false, 5000, 2500));
-    assert(!mc_charge_update(&charge, true, 3999, 2500));
-    assert(!mc_charge_update(&charge, true, 4000, 2800));
-    assert(!mc_charge_update(&charge, true, 4000, 2599)); /* Drop of 201 mV. */
-    assert(mc_charge_update(&charge, true, 4000, 2599));
-    assert(mc_charge_update(&charge, true, 4000, 3050));
-    assert(!mc_charge_update(&charge, true, 4000, 3051));
-    assert(!mc_charge_update(&charge, true, 4000, 2800));
-    assert(mc_charge_update(&charge, true, 4000, 2799));
-    assert(!mc_charge_update(&charge, true, 3999, 2700));
-    assert(mc_charge_update(&charge, true, 4000, 2500)); /* Drop of 200 mV. */
-    assert(!mc_charge_update(&charge, false, 5000, 2500));
-    assert(mc_charge_update(&charge, true, 5000, 2500));
-    assert(!mc_charge_update(&charge, true, 5000, 1899));
-    assert(mc_charge_update(&charge, true, 5000, 1900));
+    assert(!mc_charge_update(&charge, false, 5000, 2500, 1000));
+    assert(!mc_charge_update(&charge, true, 3999, 2500, 1000));
+    assert(!mc_charge_update(&charge, true, 4000, 2800, 1000));
+    assert(!mc_charge_update(&charge, true, 4000, 2599, 1000)); /* Drop of 201 mV. */
+    assert(mc_charge_update(&charge, true, 4000, 2599, 1000));
+    assert(mc_charge_update(&charge, true, 4000, 3050, 1000));
+    assert(!mc_charge_update(&charge, true, 4000, 3051, 1000));
+    assert(!mc_charge_update(&charge, true, 4000, 2800, 1000));
+    assert(mc_charge_update(&charge, true, 4000, 2799, 1000));
+    assert(!mc_charge_update(&charge, true, 3999, 2700, 1000));
+    assert(mc_charge_update(&charge, true, 4000, 2500, 1000)); /* Drop of 200 mV. */
+    assert(!mc_charge_update(&charge, false, 5000, 2500, 1000));
+    assert(mc_charge_update(&charge, true, 5000, 2500, 1000));
+    assert(!mc_charge_update(&charge, true, 5000, 1899, 1000));
+    assert(mc_charge_update(&charge, true, 5000, 1900, 1000));
 }
 
 static void test_power_display_updates(void) {
