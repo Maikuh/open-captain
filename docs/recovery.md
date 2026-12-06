@@ -130,7 +130,7 @@ Once the UF2 has copied, let the pedal reboot with its switches and encoder rele
 
 - Hold a performance footswitch. Its segment just beneath the header should light, ordered **1–5**, then **A–E**. This tests local input independently of MIDI. If it lights, try a switch with a known assignment and check the MIDI host for its message.
 - **Check setup files** means a preset could not be loaded. The firmware tries other available pages and can run the built-in Programs page. To repair a preset, boot holding **1**, copy the page off `OPENCP`, and run the host checker to find the rejected line.
-- **Setup drive unavailable** means the performance build could not mount its Open Captain setup volume. Try USB Setup with **1** and check whether Finder or Explorer sees `OPENCP`. To create a fresh setup volume, power on holding **1 + E** for two seconds. Use this after making a backup, since it formats the setup volume.
+- **No setup drive** at boot, or **No drive: boot 1+E** on the home screen, means the performance build could not mount its Open Captain setup volume. This is expected after installing stock firmware and returning to Open Captain, because the stock UF2 overwrites `OPENCP`. To create a fresh setup volume, power on holding **1 + E** for two seconds, then copy your pages back. Format only after making a backup, since it erases the setup volume.
 
 If a press segment stays dark, record the page name or setup-screen text and whether it is the automatic reboot straight from `RPI-RP2` or a later cold boot.
 

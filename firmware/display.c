@@ -330,7 +330,7 @@ void mc_display_view(const McView *view) {
         }
         const char *back = footswitch_menu ? "B back" : "E back";
         if (view->menu_item == MC_MENU_USB_SETUP && view->setup_missing) {
-            fitted_line(&frame, 187, 2, palette->warning, "Setup drive unavailable");
+            fitted_line(&frame, 187, 2, palette->warning, "No drive: boot 1+E");
             fitted_line(&frame, 210, 2, palette->secondary, back);
         } else if (view->menu_item == MC_MENU_USB_SETUP && (view->track_state || view->track_unsaved)) {
             fitted_line(&frame, 187, 2, palette->warning,
@@ -439,7 +439,8 @@ void mc_display_view(const McView *view) {
         } else if (view->page_error) {
             line(&frame, footer_y, footer_scale, palette->warning, "Check setup files");
         } else if (view->setup_missing) {
-            line(&frame, footer_y, 1, palette->warning, "Setup drive unavailable");
+            line(&frame, footer_y, footer_scale, palette->warning,
+                 footer_scale > 1 ? "No drive: boot 1+E" : "No setup drive: hold 1+E at power-on");
         } else if (page->debug_power) {
             const unsigned supply = (view->supply_mv + 50u) / 100u;
             const unsigned battery = (view->battery_mv + 50u) / 100u;

@@ -9,7 +9,7 @@ The persistent build targets the **ten-switch PaintAudio MIDI Captain** Gold, Bl
 3. Open the `RPI-RP2` boot drive. From stock FW5, hold **1** at power-on to mount the stock setup drive, then use the matching `MIDICAPTAINBOOT.HTML` in desktop Chrome or Edge. From Open Captain, power off fully and hold **footswitch 1 + rotary knob press** at power-on. Release the controls when `RPI-RP2` appears.
 4. Copy `open_captain_10s.uf2` to `RPI-RP2` and let the pedal reboot.
 
-See [first-boot troubleshooting](recovery.md#check-the-first-boot-after-an-update) if the display shows **Setup drive unavailable**. The [recovery guide](recovery.md#restore-stock-after-a-persistent-installation) explains how to reinstall stock FW5.
+See [first-boot troubleshooting](recovery.md#check-the-first-boot-after-an-update) if the display shows **No setup drive**. The [recovery guide](recovery.md#restore-stock-after-a-persistent-installation) explains how to reinstall stock FW5.
 
 ## Load a preset
 

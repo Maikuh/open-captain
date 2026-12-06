@@ -95,6 +95,12 @@ static bool run_setup(McSetupScreen screen, bool allow_calibration) {
 }
 
 #if !CAPTAIN_RAM_TRIAL
+static void show_no_drive(void) {
+    mc_display_setup(MC_SCREEN_NO_DRIVE);
+    const uint32_t shown = to_ms_since_boot(get_absolute_time());
+    while (to_ms_since_boot(get_absolute_time()) - shown < 4000u) mc_display_poll();
+}
+
 static void boot_setup(bool configured, uint16_t boot_keys) {
     if (!configured && (boot_keys & MC_KEY_E)) {
         mc_display_setup(MC_SCREEN_FORMAT);
@@ -111,9 +117,7 @@ static void boot_setup(bool configured, uint16_t boot_keys) {
         run_setup(MC_SCREEN_USB_SETUP, false);
         return;
     }
-    mc_display_setup(MC_SCREEN_NO_DRIVE);
-    const uint32_t shown = to_ms_since_boot(get_absolute_time());
-    while (to_ms_since_boot(get_absolute_time()) - shown < 4000u) mc_display_poll();
+    show_no_drive();
 }
 
 #else
@@ -202,6 +206,8 @@ int main(void) {
     if (boot_keys & MC_KEY_1) {
         boot_setup(configured, boot_keys);
         configured = mc_storage_mount();
+    } else if (!configured) {
+        show_no_drive();
     }
     bool calibrate = calibration_requested(boot_keys, boot_encoder);
 #endif
