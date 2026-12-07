@@ -138,6 +138,25 @@ body.captain-tool { margin: 0; }
 }
 .captain-tool .footswitch small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: system-ui, sans-serif; font-weight: 500; font-size: .7rem; color: var(--muted); }
 .captain-tool .footswitch[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--tool-selected, #18312d); }
+.captain-tool .switch-face { margin-bottom: 1.4rem; }
+.captain-tool .switch-face .captain-face-row { z-index: 1; }
+.captain-tool .switch-face .captain-face-switch,
+.captain-tool .switch-face .captain-face-switch:hover {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+}
+.captain-tool .switch-face .captain-face-switch::after { content: ""; position: absolute; inset: -25%; }
+.captain-tool .switch-face .captain-face-switch:hover .captain-face-ring { border-color: #a9c4ba; }
+.captain-tool .switch-face .captain-face-switch[aria-pressed="true"] .captain-face-ring { outline: .25cqi solid #e5fff5; outline-offset: .3cqi; }
+.captain-tool .switch-face .captain-face-label { margin-top: .9cqi; }
+.captain-tool .switch-face .captain-face-row:last-child .captain-face-label { margin: 0 0 .9cqi; }
+.captain-tool .switch-face .captain-face-switch[aria-pressed="true"] .captain-face-label { color: #e5fff5; }
+.captain-tool .switch-face .captain-face-display > * { max-width: 92%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase; }
 .captain-tool .switch-settings { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .captain-tool .switch-panel > label { margin-bottom: .8rem; }
 .captain-tool .snippets button { min-height: 2.2rem; padding-inline: .55rem; }

@@ -222,12 +222,35 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     button.className = "footswitch";
     const caption = document.createElement("small");
     button.append(document.createElement("span"), caption);
-    button.addEventListener("click", () => {
-      selectedKey = key;
-      renderSwitch(readModel(source.value), 1);
-    });
+    button.addEventListener("click", () => selectSwitch(key));
     return [key, button];
   }));
+
+  const switchFace = byId("switch-face");
+  const faceButtons = new Map([...keyNames].map((key) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "captain-face-switch";
+    const ring = document.createElement("span");
+    ring.className = "captain-face-ring";
+    const label = document.createElement("span");
+    label.className = "captain-face-label";
+    label.textContent = key;
+    button.append(ring, label);
+    button.addEventListener("click", () => selectSwitch(key));
+    return [key, button];
+  }));
+  switchFace.append(...[keyNames.slice(0, 5), keyNames.slice(5)].map((keys) => {
+    const row = document.createElement("div");
+    row.className = "captain-face-row";
+    row.append(...[...keys].map((key) => faceButtons.get(key)));
+    return row;
+  }));
+
+  function selectSwitch(key) {
+    selectedKey = key;
+    renderSwitch(readModel(source.value), 1);
+  }
 
   function renderModel(next) {
     model = next;
@@ -235,6 +258,9 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     for (const control of modelControls) {
       control.hidden = control.dataset.modelControl === "tft" ? model.segmented : model.id !== "10s";
     }
+    const showFace = model.id === "10s";
+    switchFace.hidden = !showFace;
+    switchGrid.hidden = showFace;
     switchGrid.style.setProperty("--switch-columns", model.rows[0].length);
     switchGrid.toggleAttribute("data-vertical", model.segmented);
     switchGrid.replaceChildren(...model.keys.map((key) => {
@@ -256,9 +282,14 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       button.lastElementChild.textContent = label;
       button.setAttribute("aria-label", "Switch " + captainModels.label(model, key) + (label ? ", " + label : ""));
       button.setAttribute("aria-pressed", String(key === selectedKey));
+      renderFaceSwitch(page, key, button.getAttribute("aria-label"), label);
     }
     const lcd = byId("lcd");
     const name = setting(page, "page_name", "MIDI") || "Page " + Number(slot.value);
+    byId("face-name").textContent = name;
+    byId("face-page").textContent = String(Number(slot.value)).padStart(2, "0");
+    byId("face-action").textContent = assignmentSummary(page, selectedKey) || "—";
+    byId("face-switch").textContent = "SWITCH " + selectedKey;
     const program = previewProgram(page);
     const label = program ?? (model.segmented ? "P" + String(activeSlot).padStart(2, "0") :
       eventName(page, selectedKey, actionSetting()));
@@ -277,6 +308,16 @@ function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     const warning = keys.length ? model.name + " cannot use " + keys.join(", ") + "." : "";
     if (modelWarning.textContent !== warning) modelWarning.textContent = warning;
     modelWarning.hidden = !warning;
+  }
+
+  function renderFaceSwitch(page, key, name, summary) {
+    const button = faceButtons.get(key);
+    button.setAttribute("aria-label", name);
+    button.setAttribute("aria-pressed", String(key === selectedKey));
+    button.title = summary || "Not set up";
+    button.classList.toggle("is-lit", Boolean(summary));
+    const glow = uniformRingColor(keyModel(page, key).colors.get(1)?.value ?? "");
+    button.style.setProperty("--captain-face-glow", glow && glow !== "000000" ? "#" + glow : "");
   }
 
   function renderSwitch(page, step = Number(cycleStep.value) || 1) {
