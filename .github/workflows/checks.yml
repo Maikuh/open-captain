@@ -33,8 +33,9 @@ jobs:
           echo "52640dde13599bf127a95499e61d6d640256119456d1af8897ab6725bcf3d89c  $RUNNER_TEMP/$sdk.tar.gz" | sha256sum --check
           tar -xf "$RUNNER_TEMP/$sdk.tar.gz" -C "$RUNNER_TEMP"
           python3 editor/build-validator.py "$RUNNER_TEMP/$sdk"
-          git diff --exit-code --stat -- editor/validator-wasm.js
+          git diff --exit-code --stat -- editor/lib/validator-wasm.ts
       - run: bun install --frozen-lockfile
+      - run: bun run typecheck
       - run: bun run test
       - name: Build the site
         run: bun run build

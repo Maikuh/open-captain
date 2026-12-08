@@ -1,15 +1,13 @@
-const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
-const { join } = require("node:path");
-const { runInThisContext } = require("node:vm");
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { captainModels as models } from "../editor/lib/models.ts";
+import { captainValidator, type SimulationView } from "../editor/lib/validator.ts";
 
 async function main() {
-  const root = join(__dirname, "..");
-  for (const file of ["models.js", "validator-wasm.js", "validator.js"]) {
-    runInThisContext(readFileSync(join(root, "editor", file), "utf8"), { filename: file });
-  }
-  const validate = await runInThisContext("captainValidator");
-  assert.equal(typeof validate, "function");
+  const root = join(import.meta.dirname, "..");
+  const validate = await captainValidator;
+  assert(validate, "The firmware validator failed to load.");
   const fixtures = [
     ...["supersetup", "kemper-player", "tap-tempo", "midi-feedback"]
       .map((directory) => join(root, "examples", directory, "page0.txt")),
@@ -22,8 +20,7 @@ async function main() {
     assert.deepEqual(result, { valid: true, diagnostics: [] }, path);
   }
 
-  const models = runInThisContext("captainModels");
-  for (const [id, switches, menuKey] of [
+  for (const [id, switches, menuKey] of <[string, string, string | null][]>[
     ["10s", "12345ABCDE", null], ["mini6", "123ABC", "B"], ["nano4", "12AB", "B"],
     ["duo", "21", "1"], ["one", "1", "1"],
   ]) {
@@ -82,7 +79,7 @@ async function main() {
   assert.equal(validate("encoder_press = [page_picker]").valid, true);
   assert.equal(validate("encoder_press = [toggle]").valid, false);
   assert.deepEqual(validate("[keyB]\nlong1 = [menu]"), { valid: true, diagnostics: [] });
-  const hid = (keys) => validate("[key1]\nshort_dw1 = [HID][send]" + keys + "[END]");
+  const hid = (keys: string) => validate("[key1]\nshort_dw1 = [HID][send]" + keys + "[END]");
   assert.deepEqual(hid("[ctrl][0]['9'][PN_1]"), { valid: true, diagnostics: [] });
   for (const invalid of ["[10]", "['10']", "['A']", "['1]", "[1']"]) {
     assert.equal(hid(invalid).valid, false, invalid);
@@ -94,7 +91,7 @@ async function main() {
     "short_dw3 = [preset][44]",
     "[keyE]", "short_dw1 = [preset][7] [preset][value_dec]",
   ].join("\n");
-  const link = (key, step, event, target, missing = null) => ({ key, step, event, target, missing });
+  const link = (key: number, step: number, event: number, target: number | null, missing: number | null = null) => ({ key, step, event, target, missing });
   assert.deepEqual(validate(navigationPage, 99, [0, 7, 12, 99]).links, [
     link(4, 1, 0, 0), link(4, 1, 2, 12), link(4, 2, 1, 12),
     link(4, 2, 3, null, 40), link(4, 2, 3, 0), link(9, 1, 0, 0),
@@ -109,8 +106,8 @@ async function main() {
   assert.equal(validate("[key1]\nfeedback = [PC][17][3]").valid, false);
   assert.equal(validate("[key1]\nfeedback = [PC][16][127][0]").valid, false);
 
-  let view;
-  const sent = [];
+  let view!: SimulationView;
+  const sent: number[][] = [];
   const sim = validate.simulate(0, new Map([
     [0, "[GlobalSetup]\npage_name=[Scenes]\nledbright=[100]\n[key1]\nkeytimes=[2]\n"
       + "ledcolor1=[0xaabbcc]\nshort_dw1=[1][NT][60][127]\nshort_up1=[1][NT][60][0]\n"

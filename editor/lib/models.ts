@@ -1,10 +1,20 @@
-"use strict";
+export interface DeviceModel {
+  id: string;
+  name: string;
+  rows: string[];
+  /** Switch that opens the menu on models without a rotary encoder. */
+  menuKey?: string;
+  /** Display names for switches the device labels differently, such as KEY0. */
+  labels?: Record<string, string>;
+  keys: string[];
+  segmented: boolean;
+}
 
-const captainModels = (() => {
+export const captainModels = (() => {
   // Slots follow the firmware's switch indices, including gaps on smaller models.
   const keyOrder = "12345ABCDE";
   const segmentLabels = { 1: "KEY0", 2: "KEY1" };
-  const models = [
+  const models: DeviceModel[] = [
     { id: "10s", name: "10s (Gold, Blue, STD)", rows: ["12345", "ABCDE"] },
     { id: "mini6", name: "Mini 6", rows: ["123", "ABC"], menuKey: "B" },
     { id: "nano4", name: "Nano 4", rows: ["12", "AB"], menuKey: "B" },
@@ -14,14 +24,14 @@ const captainModels = (() => {
     ...model, keys: [...model.rows.join("")], segmented: Boolean(model.labels),
   }));
   const storageKey = "open-captain-device-model";
-  const listeners = new Set();
-  const find = (id) => models.find((model) => model.id === id);
+  const listeners = new Set<(model: DeviceModel) => void>();
+  const find = (id: string | null) => models.find((model) => model.id === id);
   let selected = models[0];
   if (typeof window !== "undefined") {
     try { selected = find(window.localStorage.getItem(storageKey)) ?? selected; } catch {}
   }
 
-  function select(id) {
+  function select(id: string) {
     const model = find(id);
     if (!model || selected === model) return;
     selected = model;
@@ -31,10 +41,10 @@ const captainModels = (() => {
     for (const listener of listeners) listener(selected);
   }
 
-  function bind(field, render) {
+  function bind(field: HTMLSelectElement, render: (model: DeviceModel) => void) {
     field.replaceChildren(...models.map(({ id, name }) => new Option(name, id)));
     field.addEventListener("change", () => select(field.value));
-    const update = (model) => {
+    const update = (model: DeviceModel) => {
       field.value = model.id;
       render(model);
     };
@@ -42,12 +52,12 @@ const captainModels = (() => {
     update(selected);
   }
 
-  function label(model, key) {
+  function label(model: DeviceModel, key: string) {
     return model.labels?.[key] ?? key;
   }
 
-  function unavailableKeys(model, sections) {
-    const missing = [];
+  function unavailableKeys(model: DeviceModel, sections: Map<string, number>) {
+    const missing: { key: string; line: number }[] = [];
     for (const [section, line] of sections) {
       const key = /^key([1-5a-e])$/.exec(section)?.[1].toUpperCase();
       if (key && !model.keys.includes(key)) missing.push({ key, line });
@@ -55,7 +65,7 @@ const captainModels = (() => {
     return missing;
   }
 
-  function starter(model) {
+  function starter(model: DeviceModel) {
     const lines = [
       "[GlobalSetup]", "page_name = [" + model.name + " Starter]",
       "externalmidicontrol = [on]", "externalmidicontrolch = [16]",

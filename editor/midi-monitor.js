@@ -1,6 +1,7 @@
-"use strict";
+import { captainModels } from "./lib/models.ts";
+import { portName, connectedPorts, hexBytes, readSysEx, channelMessage, ledTestMessage, switchEventMessage, displayTextMessage, tapInterval, describeMidi, midiSwitches } from "./lib/midi-messages.ts";
 
-function mountMidiMonitor(root, hash) {
+export function mountMidiMonitor(root, hash) {
   const byId = (id) => root.querySelector("#" + id);
   const connect = byId("midi-connect");
   const disconnect = byId("midi-disconnect");

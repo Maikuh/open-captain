@@ -1,6 +1,7 @@
-"use strict";
+import { captainValidator } from "./lib/validator.ts";
+import { makeZipArchive, readZipDirectory } from "./lib/zip.ts";
 
-function mountSetup(editor) {
+export function mountSetup(editor) {
   const {
     byId, pages, driveCapacity, setStatus, fileName, makePage, clearNavigation, isDirty,
     selectPage, startPage, pageNumbers, exportText, validatorUnavailable, downloadFile,

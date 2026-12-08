@@ -1,16 +1,20 @@
 {
   "name": "open-captain-site",
   "private": true,
+  "type": "module",
   "packageManager": "bun@1.4.4",
   "scripts": {
     "dev": "bun run --bun vitepress dev",
     "build": "bun run --bun vitepress build",
     "preview": "bun run --bun vitepress preview",
-    "test": "bun tests/test_editor_validator.cjs && bun tests/test_editor_parity.cjs && bun tests/test_midi_monitor.cjs",
-    "test:browser": "node tests/test_editor_browser.cjs"
+    "test": "bun tests/test_editor_validator.ts && bun tests/test_editor_parity.ts && bun tests/test_midi_monitor.ts",
+    "test:browser": "node tests/test_editor_browser.ts",
+    "typecheck": "tsc -p ."
   },
   "devDependencies": {
+    "@types/bun": "1.4.5",
     "playwright": "1.65.0",
+    "typescript": "7.0.2",
     "vitepress": "1.6.4",
     "vue": "3.5.46"
   },

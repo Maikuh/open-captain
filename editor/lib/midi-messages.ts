@@ -1,21 +1,23 @@
-"use strict";
+import { captainModels } from "./models.ts";
 
-const midiSwitches = captainModels.keyOrder;
-const maxSysExBytes = 64;
+export const midiSwitches = captainModels.keyOrder;
+export const maxSysExBytes = 64;
 
-function portName(port) {
+type Bytes = ArrayLike<number> & Iterable<number>;
+
+export function portName(port: MIDIPort) {
   return port.name || port.manufacturer || "Unnamed MIDI port";
 }
 
-function connectedPorts(map) {
+export function connectedPorts<Port extends MIDIPort>(map: ReadonlyMap<string, Port>) {
   return [...map.values()].filter((port) => port.state === "connected");
 }
 
-function hexBytes(bytes) {
+export function hexBytes(bytes: Bytes) {
   return Array.from(bytes, (byte) => byte.toString(16).toUpperCase().padStart(2, "0")).join(" ");
 }
 
-function readSysEx(text) {
+export function readSysEx(text: string) {
   const tokens = text.trim().split(/[\s,]+/);
   if (tokens.some((token) => !/^(?:0x)?[0-9a-f]{2}$/i.test(token))) {
     throw new Error("Use two hex digits per byte, separated by spaces.");
@@ -25,7 +27,7 @@ function readSysEx(text) {
   return bytes;
 }
 
-function checkSysExBytes(bytes) {
+export function checkSysExBytes(bytes: number[] | Uint8Array) {
   if (bytes.length < 3 || bytes[0] !== 0xf0 || bytes.at(-1) !== 0xf7) {
     throw new Error("Enter one SysEx message beginning with F0 and ending with F7.");
   }
@@ -35,8 +37,9 @@ function checkSysExBytes(bytes) {
   }
 }
 
-function channelMessage(kind, channel, number, value) {
-  const inRange = (number, min, max) => Number.isInteger(number) && number >= min && number <= max;
+export function channelMessage(kind: "cc" | "pc", channel: number, number: number, value?: number) {
+  const inRange = (number: number | undefined, min: number, max: number): number is number =>
+    Number.isInteger(number) && number! >= min && number! <= max;
   if (!inRange(channel, 1, 16)) throw new Error("Enter a MIDI channel from 1 to 16.");
   if (!inRange(number, 0, 127)) throw new Error("Enter a CC or program number from 0 to 127.");
   const index = channel - 1;
@@ -45,7 +48,7 @@ function channelMessage(kind, channel, number, value) {
   throw new Error("Enter a CC value from 0 to 127.");
 }
 
-function presetCommandForMidi(bytes, includeSysEx) {
+export function presetCommandForMidi(bytes: Uint8Array | null | undefined, includeSysEx: boolean) {
   if (!bytes?.length) return null;
   if (bytes[0] === 0xf0) {
     if (!includeSysEx) return null;
@@ -66,37 +69,37 @@ function presetCommandForMidi(bytes, includeSysEx) {
   }
 }
 
-function switchNumber(name) {
+function switchNumber(name: string) {
   if (name.length !== 1 || !midiSwitches.includes(name)) throw new Error("Choose a footswitch.");
   return midiSwitches.indexOf(name) + 1;
 }
 
-function ledTestMessage(switchName, color) {
+export function ledTestMessage(switchName: string, color: string) {
   const number = switchNumber(switchName);
   if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Choose a valid RGB color.");
-  const rgb = color.slice(1).match(/../g).map((part) => Number.parseInt(part, 16) >> 1);
+  const rgb = color.slice(1).match(/../g)!.map((part) => Number.parseInt(part, 16) >> 1);
   return [0xf0, 0x00, 0x04, 0x10, number, ...rgb, ...rgb, ...rgb, 0xf7];
 }
 
-function switchEventMessage(channel, switchName, event) {
+export function switchEventMessage(channel: number, switchName: string, event: number) {
   if (!Number.isInteger(event) || event < 1 || event > 4) throw new Error("Choose a switch gesture.");
   return channelMessage("cc", channel, switchNumber(switchName), event);
 }
 
-function displayTextMessage(channel, text) {
+export function displayTextMessage(channel: number, text: string) {
   if (text.length > 31 || /[^\x20-\x7e]/.test(text)) throw new Error("Enter up to 31 plain ASCII characters.");
-  const cc = (number, value) => channelMessage("cc", channel, number, value);
+  const cc = (number: number, value: number) => channelMessage("cc", channel, number, value);
   return [...cc(99, 79), ...cc(98, 67), ...cc(6, 2),
     ...Array.from(text, (character) => cc(6, character.charCodeAt(0))).flat(),
     ...cc(6, 1), ...cc(99, 127), ...cc(98, 127)];
 }
 
-function tapInterval(bpm) {
+export function tapInterval(bpm: number) {
   if (!Number.isInteger(bpm) || bpm < 20 || bpm > 500) throw new Error("Enter a target BPM from 20 to 500.");
   return Math.round(60000 / bpm);
 }
 
-function describeMidi(bytes, switchLabel = (key) => key) {
+export function describeMidi(bytes: Uint8Array, switchLabel = (key: string) => key) {
   const [status, first, second, third] = bytes.subarray(0, 4);
   if (status === 0xf0) {
     const label = "SysEx · " + bytes.length + " bytes";
@@ -119,7 +122,7 @@ function describeMidi(bytes, switchLabel = (key) => key) {
     return label + (identification.length ? " · ID " + hexBytes(identification) : "");
   }
   if (status >= 0xf0) {
-    const system = {
+    const system: Record<number, string> = {
       0xf1: "MIDI time code quarter frame", 0xf2: "Song position " + (first | second << 7),
       0xf3: "Song select " + first, 0xf6: "Tune request", 0xf8: "Timing clock",
       0xfa: "Start", 0xfb: "Continue", 0xfc: "Stop", 0xfe: "Active sensing", 0xff: "System reset",

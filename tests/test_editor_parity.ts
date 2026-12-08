@@ -1,11 +1,13 @@
-const assert = require("node:assert/strict");
-const { readFileSync, readdirSync } = require("node:fs");
-const { join, relative } = require("node:path");
-const { runInThisContext } = require("node:vm");
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join, relative } from "node:path";
+import { captainModels as models } from "../editor/lib/models.ts";
+import { captainPageText as pageText } from "../editor/lib/page-text.ts";
+import { captainValidator, type SourceValue, type Validator } from "../editor/lib/validator.ts";
 
 // The editor renders from the firmware's page model but still edits lines it finds with
 // captainPageText. Both must read the shipped presets the same way.
-function presets(directory) {
+function presets(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return presets(path);
@@ -13,20 +15,20 @@ function presets(directory) {
   });
 }
 
-function firstToken(tokens) {
+function firstToken(tokens: string) {
   return /^\[([^\]]*)\]/.exec(tokens)?.[1].trim() ?? "";
 }
 
-function sameValue(text, firmware) {
+function sameValue(text: string, firmware: string) {
   if (/^(?:on|off)$/.test(firmware)) return (/^(?:on|1)$/i.test(text) ? "on" : "off") === firmware;
   if (/^\d+$/.test(firmware)) return Number(text) === Number(firmware);
   return text.toLowerCase() === firmware.toLowerCase();
 }
 
-function checkParity(name, text, validate, pageText) {
+function checkParity(name: string, text: string, validate: Validator) {
   const model = validate.read(text);
   const page = pageText.parse(text);
-  assert.equal(model.valid, true, name);
+  assert(model?.valid, name);
 
   const recognized = /^(?:globalsetup|key[1-5a-e])$/;
   const textSections = [...page.sections].filter(([section, line]) => line && recognized.test(section));
@@ -37,9 +39,9 @@ function checkParity(name, text, validate, pageText) {
   const firmwareLines = model.lines.map(({ line, section, setting }) => line + " " + section + "/" + setting).sort();
   assert.deepEqual(textLines, firmwareLines, name + " setting lines");
 
-  const tokens = (id) => (page.properties.get(id) || []).map((entry) => entry.tokens).filter(Boolean).join(" ");
-  const last = (id) => page.properties.get(id)?.at(-1)?.tokens;
-  const join = (lines = []) => lines.map(({ value }) => value).filter(Boolean).join(" ");
+  const tokens = (id: string) => (page.properties.get(id) || []).map((entry) => entry.tokens).filter(Boolean).join(" ");
+  const last = (id: string) => page.properties.get(id)?.at(-1)?.tokens;
+  const join = (lines: SourceValue[] = []) => lines.map(({ value }) => value).filter(Boolean).join(" ");
   for (const [setting, value] of model.settings) {
     const written = last("globalsetup/" + setting);
     if (written === undefined) continue;
@@ -61,24 +63,21 @@ function checkParity(name, text, validate, pageText) {
 }
 
 async function main() {
-  const root = join(__dirname, "..");
-  for (const file of ["models.js", "validator-wasm.js", "validator.js", "page-text.js"]) {
-    runInThisContext(readFileSync(join(root, "editor", file), "utf8"), { filename: file });
-  }
-  const validate = await runInThisContext("captainValidator");
-  const pageText = runInThisContext("captainPageText");
-  const models = runInThisContext("captainModels");
+  const root = join(import.meta.dirname, "..");
+  const validate = await captainValidator;
+  assert(validate, "The firmware validator failed to load.");
   const files = presets(join(root, "examples"));
-  for (const path of files) checkParity(relative(root, path), readFileSync(path, "utf8"), validate, pageText);
+  for (const path of files) checkParity(relative(root, path), readFileSync(path, "utf8"), validate);
   const ids = ["10s", "mini6", "nano4", "duo", "one"];
   for (const id of ids) {
     models.select(id);
-    checkParity(id + " starter", models.starter(models.current()), validate, pageText);
+    checkParity(id + " starter", models.starter(models.current()), validate);
   }
 
   // Spellings the firmware reads differently from a plain text match.
   const model = validate.read("[key6]\nshort_up1 = [1][PC][2]\n[KEY1]\nshort_up01 = [1][PC][3][-]\nledcolor01 = [0xff0000]\n" +
     "keytimes = [11]\nshort_up1_name = [First]\nshort_up1_name = [unclosed\n");
+  assert(model);
   assert.deepEqual([...model.sections], [["key1", 3]]);
   assert.deepEqual(model.keys[0].events.get("short_up1"), { program: true, name: "First",
     commands: [{ line: 4, value: "[1][PC][3][-]" }] });

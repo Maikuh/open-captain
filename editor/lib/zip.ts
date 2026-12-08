@@ -1,21 +1,30 @@
-"use strict";
-
 const zipCrcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   for (let bit = 0; bit < 8; bit += 1) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0);
   return value;
 });
 
-function zipCrc(bytes) {
+function zipCrc(bytes: Uint8Array) {
   let crc = 0xffffffff;
   for (const byte of bytes) crc = (crc >>> 8) ^ zipCrcTable[(crc ^ byte) & 0xff];
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-function makeZipArchive(entries) {
+export interface ZipInput {
+  name: string;
+  bytes: Uint8Array<ArrayBuffer>;
+}
+
+export interface ZipEntry {
+  name: string;
+  size: number;
+  read(): Promise<Uint8Array>;
+}
+
+export function makeZipArchive(entries: ZipInput[]) {
   // Stored ZIP entries with ASCII paths.
   const encoder = new TextEncoder();
-  const localRecords = [];
-  const directory = [];
+  const localRecords: Uint8Array<ArrayBuffer>[] = [];
+  const directory: Uint8Array<ArrayBuffer>[] = [];
   let localSize = 0;
   let directorySize = 0;
 
@@ -56,10 +65,10 @@ function makeZipArchive(entries) {
   return new Blob([...localRecords, ...directory, end.buffer], { type: "application/zip" });
 }
 
-function readZipDirectory(buffer) {
+export function readZipDirectory(buffer: ArrayBuffer): ZipEntry[] {
   const data = new DataView(buffer);
-  const u16 = (offset) => data.getUint16(offset, true);
-  const u32 = (offset) => data.getUint32(offset, true);
+  const u16 = (offset: number) => data.getUint16(offset, true);
+  const u32 = (offset: number) => data.getUint32(offset, true);
   const decoder = new TextDecoder();
   let end = data.byteLength - 22;
   const earliest = Math.max(0, end - 65535);
@@ -70,7 +79,7 @@ function readZipDirectory(buffer) {
   const directory = u32(end + 16);
   const count = u16(end + 10);
   let cursor = directory;
-  const entries = [];
+  const entries: ZipEntry[] = [];
   if (directory + u32(end + 12) !== end || count === 65535) throw new Error("Invalid ZIP directory.");
   for (let index = 0; index < count; index += 1) {
     if (cursor + 46 > end || u32(cursor) !== 0x02014b50) throw new Error("Invalid ZIP entry.");
@@ -110,7 +119,7 @@ function readZipDirectory(buffer) {
   return entries;
 }
 
-async function inflateZipEntry(packed, size) {
+async function inflateZipEntry(packed: Uint8Array<ArrayBuffer>, size: number) {
   let decompressor;
   try {
     decompressor = new DecompressionStream("deflate-raw");

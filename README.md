@@ -22,7 +22,7 @@ If you need to reinstall FW5, follow the [stock recovery guide](docs/recovery.md
 
 Press the rotary knob to open the [menu](docs/supermode.md#rotary-menu). **Page Picker** changes presets. **USB Setup** mounts the `OPENCP` configuration drive. Copy presets to `supersetup/pageN.txt` and recordings to `timeengine/timetrackN.txt`, then eject `OPENCP` and hold **E** to return to SuperMode. You can also hold **1** at power-on to open USB Setup.
 
-Start with an existing FW5 SuperMode preset or the [example presets](https://maikuh.github.io/open-captain/docs/examples.html). Use the [Preset Editor](https://maikuh.github.io/open-captain/editor/) for editing, validation, MIDI Learn, and setup backups, and the [MIDI Monitor](https://maikuh.github.io/open-captain/monitor/) to inspect and send USB MIDI and SysEx. For offline use, open `editor/index.html` or `editor/midi-monitor.html` from a local clone. See the [SuperMode guide](docs/supermode.md) for the full workflow.
+Start with an existing FW5 SuperMode preset or the [example presets](https://maikuh.github.io/open-captain/docs/examples.html). Use the [Preset Editor](https://maikuh.github.io/open-captain/editor/) for editing, validation, MIDI Learn, and setup backups, and the [MIDI Monitor](https://maikuh.github.io/open-captain/monitor/) to inspect and send USB MIDI and SysEx. See the [SuperMode guide](docs/supermode.md) for the full workflow.
 
 ### MIDI and performance
 
@@ -70,12 +70,14 @@ cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-host
 ctest --test-dir build-host --output-on-failure
 ./build-host/captain_check examples/*/page*.txt examples/*/supersetup/page*.txt
+bun run typecheck
 bun run test
+bun run build
 bun x --no-install playwright install chromium
 bun run test:browser
 ```
 
-The editor's validator and simulator use the included `validator-wasm.js`. After changing the firmware's parser or controller, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
+The editor's validator and simulator use the included `editor/lib/validator-wasm.ts`. After changing the firmware's parser or controller, regenerate it with `python3 editor/build-validator.py /path/to/wasi-sdk` using [WASI SDK 25.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25).
 
 ### Docs and browser tools
 

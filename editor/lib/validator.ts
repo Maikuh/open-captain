@@ -1,6 +1,123 @@
-"use strict";
+import { captainValidatorWasm } from "./validator-wasm.ts";
 
-const captainValidator = (async () => {
+export interface Diagnostic {
+  /** One-based line, absent when the whole page is rejected. */
+  line?: number;
+  setting?: string;
+  message: string;
+  warning?: boolean;
+}
+
+export interface PageLink {
+  key: number;
+  step: number;
+  event: number;
+  target: number | null;
+  /** Slot of a direct page link that has no page. */
+  missing: number | null;
+}
+
+export interface ValidationResult {
+  valid: boolean;
+  diagnostics: Diagnostic[];
+  links?: PageLink[];
+}
+
+export interface SourceValue {
+  line: number;
+  /** Bracketed values as written in the page. */
+  value: string;
+}
+
+export interface KeyEvent {
+  program: boolean;
+  name: string | null;
+  commands: SourceValue[];
+}
+
+export interface KeyFeedback {
+  kind: string;
+  channel: number;
+  number: number;
+  off: number;
+  on: number;
+  steps: (number | "-")[];
+}
+
+export interface KeyModel {
+  steps: number;
+  ledMode: string;
+  /** Keyed by event name and step, such as "short_up1". */
+  events: Map<string, KeyEvent>;
+  colors: Map<number, SourceValue>;
+  feedback: KeyFeedback | null;
+}
+
+export interface PageModel {
+  valid: boolean;
+  /** One-based header line per section, such as "globalsetup" or "key1". */
+  sections: Map<string, number>;
+  lines: { line: number; section: string; setting: string }[];
+  settings: Map<string, string>;
+  keys: KeyModel[];
+  expression: Map<string, SourceValue[]>;
+}
+
+export interface SimulationView {
+  slot: number;
+  name: string;
+  program: number | null;
+  action: string;
+  midi: string;
+  leds: Uint32Array;
+  held: number;
+  bpm: number;
+  menu: number;
+  pageError: number;
+  group: number;
+  offset: number;
+  theme: number;
+}
+
+export interface Simulation {
+  gesture(key: number, gesture: number): void;
+  advance(elapsed: number): void;
+  receive(bytes: ArrayLike<number>): void;
+}
+
+export interface Validator {
+  (text: string, current?: number, inventory?: Iterable<number>): ValidationResult;
+  /** Builds the editor's page model, or null when the text exceeds the parser's buffer. */
+  read(text: string): PageModel | null;
+  simulate(slot: number, pages: Iterable<[number, string]>, activeKeys: number, menuControls: number,
+    midi: (port: number, bytes: Uint8Array) => void, view: (view: SimulationView) => void): Simulation;
+}
+
+interface ValidatorExports {
+  memory: WebAssembly.Memory;
+  input_address(): number;
+  input_capacity(): number;
+  slots_address(): number;
+  validate_page(length: number): number;
+  check_page_links(current?: number): void;
+  read_page(length: number): number;
+  simulate_start(slot: number, activeKeys: number, menuControls: number): void;
+  simulate_advance(elapsed: number): void;
+  simulate_gesture(key: number, gesture: number): void;
+  simulate_receive(length: number): void;
+}
+
+interface RawLine {
+  line: number;
+  section: number;
+  setting: string | null;
+  kind: number;
+  owner: number;
+  step: number;
+  event: number;
+}
+
+async function createValidator(): Promise<Validator> {
   // Codes follow McParseIssue in include/captain/config.h.
   const messages = [
     "", "Unknown setting. The firmware ignores it.",
@@ -20,54 +137,58 @@ const captainValidator = (async () => {
   const keyLabels = "12345abcde";
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
-  let diagnostics;
-  let links;
-  let model;
-  let simulation;
+  let diagnostics: Diagnostic[];
+  let links: PageLink[];
+  let model: { lines: RawLine[]; settings: Map<string, string>; keys: KeyModel[] };
+  let simulation: { pages: Map<number, Uint8Array>; midi: Parameters<Validator["simulate"]>[4];
+    view: Parameters<Validator["simulate"]>[5] };
   const noFileAccess = () => { throw new Error("The validator has no file access."); };
   const bytes = Uint8Array.from(atob(captainValidatorWasm), (char) => char.charCodeAt(0));
   const { instance } = await WebAssembly.instantiate(bytes, {
     editor: {
-      diagnostic(line, code, address, length) {
+      diagnostic(line: number, code: number, address: number, length: number) {
         const setting = length ? decoder.decode(new Uint8Array(memory.buffer, address, length)) : "";
         diagnostics.push({ line, setting, message: messages[code], warning: code === 1 });
       },
-      model_line(line, section, setting, length, kind, owner, step, event) {
+      model_line(line: number, section: number, setting: number, length: number, kind: number, owner: number,
+        step: number, event: number) {
         model.lines.push({ line, section, setting: setting ? readBytes(setting, length) : null, kind, owner, step, event });
       },
-      model_setting(name, nameLength, value, valueLength) {
+      model_setting(name: number, nameLength: number, value: number, valueLength: number) {
         model.settings.set(readBytes(name, nameLength), readBytes(value, valueLength));
       },
-      model_key(key, steps, lightMode, status, number, off, on, count, values) {
-        const stepValues = Array.from(new Uint8Array(memory.buffer, values, count), (value) => value === 255 ? "-" : value);
+      model_key(key: number, steps: number, lightMode: number, status: number, number: number, off: number, on: number,
+        count: number, values: number) {
+        const stepValues = Array.from(new Uint8Array(memory.buffer, values, count), (value) => value === 255 ? "-" as const : value);
         const type = status >> 4 === 0xb ? "cc" : "pc";
         model.keys[key] = { steps, ledMode: ledModes[lightMode], events: new Map(), colors: new Map(),
           feedback: status ? { kind: type + (count ? "steps" : ""), channel: (status & 15) + 1, number, off, on,
             steps: stepValues } : null };
       },
-      model_event(key, step, event, program, name, length) {
+      model_event(key: number, step: number, event: number, program: number, name: number, length: number) {
         model.keys[key].events.set(eventNames[event] + step,
           { program: Boolean(program), name: name ? readBytes(name, length) : null, commands: [] });
       },
-      page_link(key, step, event, target, missing) {
+      page_link(key: number, step: number, event: number, target: number, missing: number) {
         // MC_NO_PAGE is 255. Targets and missing direct slots are mutually exclusive.
         links.push({ key, step, event, target: target === 255 ? null : target,
           missing: missing === 255 ? null : missing });
       },
-      simulation_has_page(slot) {
+      simulation_has_page(slot: number) {
         return simulation.pages.has(slot);
       },
-      simulation_page(slot) {
+      simulation_page(slot: number) {
         const content = simulation.pages.get(slot);
         if (!content || content.length > input_capacity()) return input_capacity() + 1;
         new Uint8Array(memory.buffer, input_address(), content.length).set(content);
         return content.length;
       },
-      simulation_midi(port, address, length) {
+      simulation_midi(port: number, address: number, length: number) {
         simulation.midi(port, new Uint8Array(memory.buffer, address, length));
       },
-      simulation_view(slot, name, programMode, program, action, midi, leds, held, bpm, menu, pageError,
-        group, offset, theme) {
+      simulation_view(slot: number, name: number, programMode: number, program: number, action: number, midi: number,
+        leds: number, held: number, bpm: number, menu: number, pageError: number, group: number, offset: number,
+        theme: number) {
         simulation.view({ slot, name: readText(name), program: programMode ? program : null,
           action: readText(action), midi: readText(midi), leds: new Uint32Array(memory.buffer, leds, 30),
           held, bpm, menu, pageError, group, offset, theme });
@@ -77,17 +198,17 @@ const captainValidator = (async () => {
     wasi_snapshot_preview1: { fd_write: noFileAccess, fd_seek: noFileAccess, fd_close: noFileAccess },
   });
   const { memory, input_address, input_capacity, slots_address, validate_page, check_page_links, read_page,
-    simulate_start, simulate_advance, simulate_gesture, simulate_receive } = instance.exports;
-  function readBytes(address, length) {
+    simulate_start, simulate_advance, simulate_gesture, simulate_receive } = instance.exports as unknown as ValidatorExports;
+  function readBytes(address: number, length: number) {
     return decoder.decode(new Uint8Array(memory.buffer, address, length));
   }
 
-  function readText(address) {
+  function readText(address: number) {
     const bytes = new Uint8Array(memory.buffer, address, 32);
     return decoder.decode(bytes.subarray(0, bytes.indexOf(0)));
   }
 
-  function validate(text, current, inventory) {
+  const validate = ((text: string, current?: number, inventory?: Iterable<number>): ValidationResult => {
     const content = encoder.encode(text);
     if (content.length > input_capacity()) {
       return {
@@ -98,7 +219,7 @@ const captainValidator = (async () => {
     new Uint8Array(memory.buffer, input_address(), content.length).set(content);
     diagnostics = [];
     const valid = Boolean(validate_page(content.length));
-    const result = { valid, diagnostics };
+    const result: ValidationResult = { valid, diagnostics };
     if (valid && inventory) {
       const slots = new Uint8Array(memory.buffer, slots_address(), 100);
       slots.fill(0);
@@ -108,7 +229,7 @@ const captainValidator = (async () => {
       result.links = links;
     }
     return result;
-  }
+  }) as Validator;
 
   // Builds the editor's page model from the firmware parser. Source lines keep their
   // bracketed values so the editor can show them as written.
@@ -119,13 +240,13 @@ const captainValidator = (async () => {
     model = { lines: [], settings: new Map(), keys: [] };
     const valid = Boolean(read_page(content.length));
     const source = text.split("\n");
-    const value = (line) => {
+    const value = (line: number) => {
       const assignment = source[line - 1];
-      return /^\s*((?:\[[^\]]*\]\s*)*)/.exec(assignment.slice(assignment.indexOf("=") + 1))[1].trim();
+      return /^\s*((?:\[[^\]]*\]\s*)*)/.exec(assignment.slice(assignment.indexOf("=") + 1))![1].trim();
     };
-    const sections = new Map();
-    const expression = new Map();
-    const settings = [];
+    const sections = new Map<string, number>();
+    const expression = new Map<string, SourceValue[]>();
+    const settings: PageModel["lines"] = [];
     for (const { line, section, setting, kind, owner, step, event } of model.lines) {
       const name = section === -1 ? "globalsetup" : section >= 0 ? "key" + keyLabels[section] : null;
       if (!setting) {
@@ -137,13 +258,13 @@ const captainValidator = (async () => {
       if (kind === lineKinds.commands) {
         const setting = eventNames[event] + step;
         if (!key.events.has(setting)) key.events.set(setting, { program: false, name: null, commands: [] });
-        key.events.get(setting).commands.push({ line, value: value(line) });
+        key.events.get(setting)!.commands.push({ line, value: value(line) });
       } else if (kind === lineKinds.color) {
         key.colors.set(step, { line, value: value(line) });
       } else if (kind === lineKinds.expression) {
         const setting = "exp" + (owner + 1) + (event ? "_toe" : "_heel");
         if (!expression.has(setting)) expression.set(setting, []);
-        expression.get(setting).push({ line, value: value(line) });
+        expression.get(setting)!.push({ line, value: value(line) });
       }
     }
     return { valid, sections, lines: settings, settings: model.settings, keys: model.keys, expression };
@@ -163,4 +284,7 @@ const captainValidator = (async () => {
     };
   };
   return validate;
-})().catch(() => null);
+}
+
+/** Resolves to null when WebAssembly is unavailable. */
+export const captainValidator: Promise<Validator | null> = createValidator().catch(() => null);

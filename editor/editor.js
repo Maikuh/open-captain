@@ -1,6 +1,12 @@
-"use strict";
+import { captainModels } from "./lib/models.ts";
+import { captainValidator } from "./lib/validator.ts";
+import { captainPageText } from "./lib/page-text.ts";
+import { makeZipArchive } from "./lib/zip.ts";
+import { hexBytes, describeMidi } from "./lib/midi-messages.ts";
+import { mountMidiLearn } from "./midi-learn.js";
+import { mountSetup } from "./setup.js";
 
-function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
+export function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   const byId = (id) => root.querySelector("#" + id);
   const source = byId("source");
   const slot = byId("page-slot");

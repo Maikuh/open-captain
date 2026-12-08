@@ -1,4 +1,4 @@
-Third-party runtime notices for validator-wasm.js
+Third-party runtime notices for validator-wasm.ts
 Built with WASI SDK 25.0. Open Captain code is covered by the project LICENSE.
 
 wasi-libc (574b88da4815), MIT option

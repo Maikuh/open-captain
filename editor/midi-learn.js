@@ -1,6 +1,6 @@
-"use strict";
+import { portName, connectedPorts, hexBytes, presetCommandForMidi, describeMidi, maxSysExBytes } from "./lib/midi-messages.ts";
 
-function mountMidiLearn(editor) {
+export function mountMidiLearn(editor) {
   const {
     byId, source, gesture, cycleStep, commands, readPage, propertyText, switchSection,
     actionSetting, commitCommands, setStatus, pageLabel,

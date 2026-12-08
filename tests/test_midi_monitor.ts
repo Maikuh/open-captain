@@ -1,13 +1,6 @@
-const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
-const { join } = require("node:path");
-const { runInNewContext } = require("node:vm");
-
-const script = ["models.js", "midi-messages.js"]
-  .map((file) => readFileSync(join(__dirname, "../editor", file), "utf8")).join("\n");
-const messages = runInNewContext(script +
-  "\n({ channelMessage, readSysEx, ledTestMessage, switchEventMessage, tapInterval, describeMidi, hexBytes, displayTextMessage });");
-const assertBytes = (actual, expected) => assert.deepEqual(Array.from(actual), expected);
+import assert from "node:assert/strict";
+import * as messages from "../editor/lib/midi-messages.ts";
+const assertBytes = (actual: ArrayLike<number>, expected: number[]) => assert.deepEqual(Array.from(actual), expected);
 
 assertBytes(messages.channelMessage("cc", 1, 80, 127), [0xb0, 80, 127]);
 assertBytes(messages.channelMessage("pc", 16, 127), [0xcf, 127]);
@@ -40,7 +33,7 @@ assertBytes(messages.displayTextMessage(1, "A"),
   [176, 99, 79, 176, 98, 67, 176, 6, 2, 176, 6, 65, 176, 6, 1, 176, 99, 127, 176, 98, 127]);
 assert.throws(() => messages.displayTextMessage(1, "Å"), /ASCII/);
 
-const describe = (...bytes) => messages.describeMidi(Uint8Array.from(bytes));
+const describe = (...bytes: number[]) => messages.describeMidi(Uint8Array.from(bytes));
 assert.equal(describe(0xb0, 80, 127), "CC 80 · value 127 · Ch 1");
 assert.equal(describe(0xcf, 5), "Program Change 5 · Ch 16");
 assert.equal(describe(0x90, 60, 127), "Note On 60 · velocity 127 · Ch 1");
