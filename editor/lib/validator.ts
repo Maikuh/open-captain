@@ -6,6 +6,8 @@ export interface Diagnostic {
   setting?: string;
   message: string;
   warning?: boolean;
+  /** Set by the editor on switches the selected model lacks. */
+  modelWarning?: boolean;
 }
 
 export interface PageLink {

@@ -44,5 +44,36 @@ export const captainPageText = (() => {
     return { lines, properties, sections };
   }
 
-  return { parse };
+  const comment = /^(?:#|;|\/\/)/;
+
+  /** `text` with `section/name` set to `value`; `list` also blanks earlier lines of the same setting. */
+  function withProperty(text: string, section: string, name: string, value: string, list = false) {
+    const page = parse(text);
+    const entries = page.properties.get(section + "/" + name) ?? [];
+    const last = entries.at(-1);
+    if (last) {
+      if (list) {
+        for (const entry of entries.slice(0, -1)) page.lines[entry.index] = comment.test(entry.tail) ? entry.tail : "";
+      }
+      page.lines[last.index] = last.key + " = " + value + (comment.test(last.tail) ? " " + last.tail : "");
+    } else if (value) {
+      const index = page.sections.get(section);
+      const setting = name + " = " + value;
+      if (index !== undefined) page.lines.splice(index, 0, setting);
+      else {
+        if (page.lines.at(-1) !== "") page.lines.push("");
+        page.lines.push("[key" + section.at(-1)!.toUpperCase() + "]", setting, "");
+      }
+    }
+    return page.lines.join("\n");
+  }
+
+  /** The line `section/name` ends up on, or undefined when it is absent. */
+  function propertyLine(text: string, section: string, name: string) {
+    const page = parse(text);
+    const entry = page.properties.get(section + "/" + name)?.at(-1);
+    return entry && page.lines[entry.index];
+  }
+
+  return { parse, withProperty, propertyLine };
 })();

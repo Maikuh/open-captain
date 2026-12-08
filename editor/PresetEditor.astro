@@ -1,64 +1,16 @@
 ---
 import "./editor.css";
+import Editor from "./preset/PresetEditor.svelte";
 
 const monitorUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "monitor/";
 ---
 
-<div id="preset-editor" class="captain-tool captain-editor not-content" data-monitor-url={monitorUrl}>
+<div class="captain-tool captain-editor not-content">
   <div class="tool-body">
     <div class="intro">
       <p>Edit SuperMode pages for your <code>OPENCP</code> setup drive.</p>
     </div>
-    <div id="model-select"></div>
-    <div id="page-manager"></div>
-    <div class="workspace">
-      <section id="page-settings" class="page-panel" aria-labelledby="page-title">
-      </section>
-      <section class="switch-panel" aria-labelledby="switch-title">
-        <div id="switch-picker"></div>
-        <div id="switch-inspector"></div>
-      </section>
-    </div>
-    <details class="source-panel">
-      <summary>Configuration text</summary>
-      <p class="hint">Edit advanced settings or paste an existing page here.</p>
-      <textarea id="source" rows="12" aria-label="Configuration text" spellcheck="false"></textarea>
-    </details>
-    <details class="validation" id="simulator">
-      <summary>Preset simulator</summary>
-      <p class="hint">Run the open drafts with the firmware’s switch logic. MIDI stays in this preview.</p>
-      <div class="file-actions">
-        <label>Gesture
-          <select id="simulator-gesture">
-            <option value="0">Tap (press and release)</option>
-            <option value="1">Press</option>
-            <option value="2">Hold</option>
-            <option value="3">Release</option>
-          </select>
-        </label>
-        <button type="button" id="simulator-reset">Run current drafts</button>
-      </div>
-      <p id="simulator-status" role="status"></p>
-      <div id="simulator-session" hidden>
-        <div class="lcd" id="simulator-display" aria-label="Simulated display">
-          <span id="simulator-page"></span>
-          <strong id="simulator-action"></strong>
-          <span id="simulator-caption"></span>
-        </div>
-        <div class="switches simulator-switches" id="simulator-switches" role="group" aria-label="Virtual footswitches"></div>
-        <form id="simulator-feedback" class="file-actions" aria-label="Simulate incoming MIDI">
-          <label>Incoming CC or PC (hex)
-            <input id="simulator-feedback-bytes" type="text" required spellcheck="false"
-              aria-describedby="simulator-feedback-help">
-          </label>
-          <button type="submit">Send to simulator</button>
-        </form>
-        <p class="hint" id="simulator-feedback-help">Enter spaced hex bytes such as B0 14 40 or C0 03.</p>
-        <ul class="diagnostics" id="simulator-midi" aria-label="Simulated MIDI output"></ul>
-      </div>
-    </details>
-    <section id="validation-panel" class="validation" aria-labelledby="validation-title"></section>
-    <section id="navigation-panel" class="validation" aria-labelledby="navigation-title"></section>
+    <Editor client:only="svelte" monitorUrl={monitorUrl} />
     <footer>
       <div class="examples">
         <span>Examples</span>
@@ -70,10 +22,3 @@ const monitorUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "monitor/";
     </footer>
   </div>
 </div>
-
-<script>
-  import { mountPresetEditor } from "./editor.js";
-
-  const root = document.getElementById("preset-editor");
-  void mountPresetEditor(root, root.dataset.monitorUrl);
-</script>
