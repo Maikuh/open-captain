@@ -4,14 +4,15 @@ import { captainPageText } from "./lib/page-text.ts";
 import { makeZipArchive } from "./lib/zip.ts";
 import { hexBytes, describeMidi } from "./lib/midi-messages.ts";
 import {
-  commandText, eventCommands, gestureLabels, isOn, setting,
+  eventCommands, gestureLabels, setting,
 } from "./lib/page-model.ts";
 import { openSessionStore } from "./lib/session-store.ts";
 import { mount } from "svelte";
 import { EditHistory } from "./preset/edit-history.svelte.ts";
 import { EditorState, fileName, pageDraft } from "./preset/editor-state.svelte.ts";
-import DisplayPreview from "./preset/DisplayPreview.svelte";
+import ModelSelect from "./components/ModelSelect.svelte";
 import PageManager from "./preset/PageManager.svelte";
+import PageSettings from "./preset/PageSettings.svelte";
 import SwitchInspector from "./preset/SwitchInspector.svelte";
 import SwitchPicker from "./preset/SwitchPicker.svelte";
 import { mountMidiLearn } from "./midi-learn.js";
@@ -20,11 +21,6 @@ import { mountSetup } from "./setup.js";
 export async function mountPresetEditor(root, monitorUrl) {
   const byId = (id) => root.querySelector("#" + id);
   const source = byId("source");
-  const slot = byId("page-slot");
-  const pageLoadCc = byId("page-load-cc");
-  const globalControls = [...root.querySelectorAll("[data-setting]")];
-  const globalCommands = [...root.querySelectorAll("[data-command-setting]")];
-  const modelControls = [...root.querySelectorAll("[data-model-control]")];
   const keyNames = captainModels.keyOrder;
   const defaultPage = "[GlobalSetup]\npage_name = [MIDI]\n";
   const validationSummary = byId("validation-summary");
@@ -115,7 +111,11 @@ export async function mountPresetEditor(root, monitorUrl) {
   const switchPicker = mount(SwitchPicker, {
     target: byId("switch-picker"), props: { editor: state, monitorUrl, onselect: selectSwitch },
   });
-  mount(DisplayPreview, { target: byId("display-preview"), props: { editor: state } });
+  mount(ModelSelect, { target: byId("model-select"), props: { id: "preset-model" } });
+  mount(PageSettings, {
+    target: byId("page-settings"),
+    props: { editor: state, onset: (name, value, list) => setProperty("globalsetup", name, value, list), onmove: moveSlot },
+  });
   mount(SwitchInspector, {
     target: byId("switch-inspector"),
     props: { editor: state, onset: (name, value, list) => setProperty(switchSection(), name, value, list) },
@@ -129,49 +129,14 @@ export async function mountPresetEditor(root, monitorUrl) {
   function renderModel(next) {
     state.model = next;
     if (!next.keys.includes(state.selectedKey)) state.selectedKey = "1";
-    for (const control of modelControls) {
-      control.hidden = control.dataset.modelControl === "tft" ? next.segmented : next.id !== "10s";
-    }
     clearValidation();
     clearNavigation();
-    if (pages.size) renderPage();
   }
 
-  function renderPage() {
-    const page = state.page;
-    for (const input of globalControls) {
-      const value = setting(page, input.dataset.setting, input.dataset.default);
-      if (input.type === "checkbox") input.checked = isOn(value);
-      else if (input.type === "number") input.value = Number(value);
-      else input.value = value;
-    }
-    for (const input of globalCommands) input.value = commandText(page.expression.get(input.dataset.commandSetting));
-    const loadCc = setting(page, "page_load_cc", "[off]");
-    pageLoadCc.value = loadCc === "[off]" ? "" : loadCc;
-  }
-  for (const input of globalCommands) {
-    input.addEventListener("change", () => setProperty("globalsetup", input.dataset.commandSetting, input.value.trim(), true));
-  }
-
-  for (const input of globalControls) {
-    input.addEventListener("change", () => {
-      if (!input.reportValidity()) return;
-      const value = input.type === "checkbox" ? (input.checked ? "on" : "off") : input.value.trim();
-      setProperty("globalsetup", input.dataset.setting, "[" + value + "]");
-    });
-  }
-
-  pageLoadCc.addEventListener("change", () => {
-    setProperty("globalsetup", "page_load_cc", pageLoadCc.value.trim() || "[off]");
-  });
-
-  slot.addEventListener("change", () => {
-    const target = Number(slot.value);
-    if (!slot.reportValidity() || target === state.activeSlot) return;
+  function moveSlot(target) {
     if (pages.has(target)) {
-      slot.value = state.activeSlot;
       setStatus(fileName(target) + " is already open. Choose a free slot.", true);
-      return;
+      return false;
     }
     rememberEdit();
     pages.set(target, pages.get(state.activeSlot));
@@ -181,11 +146,12 @@ export async function mountPresetEditor(root, monitorUrl) {
     clearNavigation();
     scheduleSave();
     setStatus("Moved to " + fileName(target) + ". Review page links to this slot.");
-  });
+    return true;
+  }
+
   source.addEventListener("input", () => {
     state.text = source.value;
     saveDraft(true);
-    renderPage();
   });
   source.addEventListener("blur", () => history.endTyping());
 
@@ -341,12 +307,10 @@ export async function mountPresetEditor(root, monitorUrl) {
     state.activeSlot = pageNumber;
     clearValidation();
     setText(pages.get(pageNumber).text);
-    slot.value = pageNumber;
     state.selectedKey = "1";
     state.gesture = "short_dw";
     state.step = 1;
     scheduleSave();
-    renderPage();
   }
 
   function freeSlot() {
@@ -393,7 +357,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
   async function openFiles(files) {
     if (state.busy) return;
-    state.busy = slot.disabled = true;
+    state.busy = true;
     try {
       const namedSlot = (file) => {
         const match = /^page(\d+)\.txt$/i.exec(file.name);
@@ -459,7 +423,7 @@ export async function mountPresetEditor(root, monitorUrl) {
       setStatus([imported, ...issues, warning, encoding].filter(Boolean).join(" "),
         Boolean(skipped.length || converted.length));
     } finally {
-      state.busy = slot.disabled = false;
+      state.busy = false;
     }
   }
 
@@ -651,8 +615,8 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   function checkEditorFields() {
-    const invalid = [slot, ...["action-name", "key-times", "led-idle", "led-step"].map(byId), ...globalControls]
-      .find((input) => !input.closest("[data-model-control][hidden]") && !input.validity.valid);
+    const fields = ["page-slot", "action-name", "key-times", "led-idle", "led-step"].map(byId);
+    const invalid = [...fields, ...root.querySelectorAll("[data-setting]")].find((input) => !input.validity.valid);
     if (!invalid) return true;
     const disclosure = invalid.closest("details");
     if (disclosure) disclosure.open = true;
@@ -860,7 +824,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     event.returnValue = true;
   });
 
-  captainModels.bind(byId("preset-model"), renderModel);
+  captainModels.subscribe(renderModel);
   let stored = { session: null, setup: null };
   try {
     sessionStore = await openSessionStore();
@@ -880,7 +844,6 @@ export async function mountPresetEditor(root, monitorUrl) {
     state.firmware = validate;
     for (const page of pages.values()) page.title = pageTitle(page.text);
     scheduleSave();
-    renderPage();
   });
   window.addEventListener("pagehide", saveWorkspace);
   document.addEventListener("visibilitychange", () => {

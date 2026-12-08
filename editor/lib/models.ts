@@ -48,15 +48,6 @@ export const captainModels = (() => {
     return () => { listeners.delete(listener); };
   }
 
-  function bind(field: HTMLSelectElement, render: (model: DeviceModel) => void) {
-    field.replaceChildren(...models.map(({ id, name }) => new Option(name, id)));
-    field.addEventListener("change", () => select(field.value));
-    subscribe((model) => {
-      field.value = model.id;
-      render(model);
-    });
-  }
-
   function label(model: DeviceModel, key: string) {
     return model.labels?.[key] ?? key;
   }
@@ -86,5 +77,5 @@ export const captainModels = (() => {
     return lines.join("\n") + "\n";
   }
 
-  return { keyOrder, models, subscribe, bind, select, label, unavailableKeys, starter, current: () => selected };
+  return { keyOrder, models, subscribe, select, label, unavailableKeys, starter, current: () => selected };
 })();

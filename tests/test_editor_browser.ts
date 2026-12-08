@@ -153,6 +153,57 @@ async function checkPageManagement(page: Page) {
   assert.deepEqual(await picker.locator("option").allTextContents(), ["page0.txt · Updated", "page1.txt · MIDI"]);
 }
 
+// Page settings show the page's values, write valid edits, and follow the model's controls.
+async function checkPageSettings(page: Page) {
+  const source = page.getByLabel("Configuration text");
+  const status = page.locator("#status");
+  const commit = async (label: string, value: string) => {
+    await page.getByLabel(label, { exact: true }).fill(value);
+    await page.getByLabel(label, { exact: true }).press("Tab");
+  };
+  assert.equal(await page.getByLabel("Page name").inputValue(), "MIDI");
+  assert.equal(await page.getByLabel("LED brightness").inputValue(), "100");
+  await commit("Page name", "Stage");
+  assert.match(await source.inputValue(), /page_name = \[Stage\]/);
+  assert.equal(await page.getByLabel("Current page").locator("option:checked").textContent(), "page1.txt · Stage (unsaved)");
+  await commit("LED brightness", "50");
+  assert.match(await source.inputValue(), /ledbright = \[50\]/);
+  await commit("Screen brightness", "150");
+  assert.doesNotMatch(await source.inputValue(), /screenbright/);
+  await page.getByLabel("Battery icon").check();
+  assert.match(await source.inputValue(), /display_battery = \[on\]/);
+
+  await page.getByText("MIDI settings", { exact: true }).click();
+  await commit("Page load CC", "[1][102][0]");
+  assert.match(await source.inputValue(), /page_load_cc = \[1\]\[102\]\[0\]/);
+  await commit("Page load CC", "");
+  assert.match(await source.inputValue(), /page_load_cc = \[off\]/);
+  await page.getByText("Expression pedals", { exact: true }).click();
+  const exp1 = page.getByRole("group", { name: "EXP 1" });
+  await exp1.getByLabel("Heel commands").fill("[1][CC][5][0]");
+  await exp1.getByLabel("Heel commands").press("Tab");
+  assert.match(await source.inputValue(), /exp1_heel = \[1\]\[CC\]\[5\]\[0\]/);
+  assert.equal(await exp1.getByLabel("Toe CC value").inputValue(), "127");
+
+  await commit("Page slot", "0");
+  await waitText(status, "page0.txt is already open. Choose a free slot.");
+  assert.equal(await page.getByLabel("Page slot").inputValue(), "1");
+  await commit("Page slot", "5");
+  await waitText(status, "Moved to page5.txt.");
+  assert.equal(await page.getByLabel("Current page").inputValue(), "5");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  assert.equal(await page.getByLabel("Current page").inputValue(), "1");
+  assert.equal(await page.getByLabel("Page slot").inputValue(), "1");
+
+  await page.getByLabel("Captain model").selectOption("mini6");
+  assert.equal(await page.getByLabel("Theme", { exact: true }).isVisible(), true);
+  assert.equal(await page.getByText("Expression pedals", { exact: true }).isVisible(), false);
+  await page.getByLabel("Captain model").selectOption("duo");
+  assert.equal(await page.getByLabel("Theme", { exact: true }).isVisible(), false);
+  await page.getByLabel("Captain model").selectOption("10s");
+  assert.equal(await page.getByText("Expression pedals", { exact: true }).isVisible(), true);
+}
+
 // The session survives a reload: open pages, the selected page, and the setup behind its backups.
 async function checkSessionRestore(page: Page) {
   await waitForSave(page);
@@ -312,11 +363,12 @@ async function main() {
     await checkSwitchPicker(page);
     await checkSwitchInspector(page);
     await checkPageManagement(page);
+    await checkPageSettings(page);
     await checkSessionRestore(page);
     await checkLegacyDrafts(browser, errors);
     assert.deepEqual(errors, []);
     console.log("Chromium checked capacity, backup, interrupted apply, retry, simulated host feedback, " +
-      "switch picker, switch inspector, page management, session restore, and draft migration.");
+      "switch picker, switch inspector, page management, page settings, session restore, and draft migration.");
   } finally {
     await browser.close();
   }

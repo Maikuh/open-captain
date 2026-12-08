@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { captainModels, type DeviceModel } from "../lib/models.ts";
+  import ModelSelect from "../components/ModelSelect.svelte";
   import ActivityPanel from "./ActivityPanel.svelte";
   import ClockTools from "./ClockTools.svelte";
   import ConnectionPanel from "./ConnectionPanel.svelte";
@@ -62,12 +63,7 @@
   <div class="intro">
     <p>Watch USB MIDI from your pedal and send feedback to it.</p>
   </div>
-  <div class="device-selection">
-    <label for="monitor-model">Captain model</label>
-    <select id="monitor-model" bind:value={() => model.id, (id) => captainModels.select(id)}>
-      {#each captainModels.models as { id, name } (id)}<option value={id}>{name}</option>{/each}
-    </select>
-  </div>
+  <ModelSelect id="monitor-model" />
 
   <ConnectionPanel {connection}
     onoutputchange={() => { clockOutput.stop("Clock stopped after changing the output."); draft.status = { text: "" }; }}

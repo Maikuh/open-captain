@@ -85,97 +85,10 @@ const monitorUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "monitor/";
     <div class="intro">
       <p>Edit SuperMode pages for your <code>OPENCP</code> setup drive.</p>
     </div>
-    <div class="device-selection">
-      <label for="preset-model">Captain model</label>
-      <select id="preset-model" name="model"></select>
-    </div>
+    <div id="model-select"></div>
     <div id="page-manager"></div>
     <div class="workspace">
-      <section class="page-panel" aria-labelledby="page-title">
-        <h2 id="page-title">Page settings</h2>
-        <div class="form-grid">
-          <label>Page name
-            <input data-setting="page_name" data-default="MIDI" maxlength="31" pattern="[^\[\]]*" required>
-          </label>
-          <label>Page slot
-            <input id="page-slot" type="number" min="0" max="99" step="1" value="0" required>
-          </label>
-        </div>
-        <div class="form-grid">
-          <label data-model-control="tft"><span id="theme-label">Theme</span>
-            <select aria-labelledby="theme-label" data-setting="display_theme" data-default="classic" required><option value="classic">Classic</option><option value="amber">Amber</option></select>
-          </label>
-          <label data-model-control="tft"><span id="readout-label">Center readout</span>
-            <select aria-labelledby="readout-label" data-setting="display_mode" data-default="auto" required><option value="auto">Automatic</option><option value="action">Action name</option><option value="program">Program number</option></select>
-          </label>
-          <label data-model-control="tft">Screen brightness
-            <input type="number" data-setting="screenbright" data-default="80" min="0" max="100" step="1" required>
-          </label>
-          <label>LED brightness
-            <input type="number" data-setting="ledbright" data-default="45" min="0" max="100" step="1" required>
-          </label>
-        </div>
-        <label><input type="checkbox" data-setting="ledselectlowlight" data-default="on"> Dim unselected scenes</label>
-        <div class="checks" data-model-control="10s">
-          <label><input type="checkbox" data-setting="display_expression" data-default="on"> Expression meter</label>
-          <label><input type="checkbox" data-setting="display_battery" data-default="off"> Battery icon</label>
-          <label><input type="checkbox" data-setting="debug_power" data-default="off"> Power readings (debug)</label>
-        </div>
-        <details>
-          <summary>MIDI settings</summary>
-          <div class="checks">
-            <label><input type="checkbox" data-setting="midithrough" data-default="off"> Forward USB ↔ DIN</label>
-            <label><input type="checkbox" data-setting="externalmidicontrol" data-default="off"> External control</label>
-          </div>
-          <div class="form-grid">
-            <label>Control channel
-              <input type="number" data-setting="externalmidicontrolch" data-default="16" min="1" max="16" step="1" required>
-            </label>
-            <label>Page load CC
-              <input id="page-load-cc" type="text" spellcheck="false" placeholder="[1][102][0]" aria-describedby="page-load-help">
-            </label>
-            <label data-model-control="tft">Host text channel (0 disables)
-              <input type="number" data-setting="display_text_ch" data-default="0" min="0" max="16" required>
-            </label>
-            <label data-model-control="10s"><span id="encoder-press-label">Knob press</span>
-              <select aria-labelledby="encoder-press-label" data-setting="encoder_press" data-default="page_picker" required>
-                <option value="page_picker">Menu</option>
-                <option value="midi">MIDI toggle</option>
-              </select>
-            </label>
-          </div>
-          <p id="page-load-help" class="hint">Enter [channel][CC][value], or leave blank to disable.</p>
-        </details>
-        <details data-model-control="10s">
-          <summary>Expression pedals</summary>
-          <fieldset>
-            <legend>EXP 1</legend>
-            <div class="form-grid">
-              <label>Channel <input type="number" data-setting="exp1_ch" data-default="1" min="1" max="16" required></label>
-              <label>CC <input type="number" data-setting="exp1_cc" data-default="1" min="0" max="127" required></label>
-              <label>Heel CC value <input type="number" data-setting="exp1_min" data-default="0" min="0" max="127" required></label>
-              <label>Toe CC value <input type="number" data-setting="exp1_max" data-default="127" min="0" max="127" required></label>
-              <label>Response curve <select data-setting="exp1_curve" data-default="linear"><option value="linear">Linear</option><option value="slow">Slower near heel</option><option value="fast">Faster near heel</option></select></label>
-              <label><input type="checkbox" data-setting="exp1_pickup" data-default="off"> Pickup</label>
-              <label>Heel commands <input type="text" data-command-setting="exp1_heel" spellcheck="false"></label>
-              <label>Toe commands <input type="text" data-command-setting="exp1_toe" spellcheck="false"></label>
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>EXP 2</legend>
-            <div class="form-grid">
-              <label>Channel <input type="number" data-setting="exp2_ch" data-default="1" min="1" max="16" required></label>
-              <label>CC <input type="number" data-setting="exp2_cc" data-default="7" min="0" max="127" required></label>
-              <label>Heel CC value <input type="number" data-setting="exp2_min" data-default="0" min="0" max="127" required></label>
-              <label>Toe CC value <input type="number" data-setting="exp2_max" data-default="127" min="0" max="127" required></label>
-              <label>Response curve <select data-setting="exp2_curve" data-default="linear"><option value="linear">Linear</option><option value="slow">Slower near heel</option><option value="fast">Faster near heel</option></select></label>
-              <label><input type="checkbox" data-setting="exp2_pickup" data-default="off"> Pickup</label>
-              <label>Heel commands <input type="text" data-command-setting="exp2_heel" spellcheck="false"></label>
-              <label>Toe commands <input type="text" data-command-setting="exp2_toe" spellcheck="false"></label>
-            </div>
-          </fieldset>
-        </details>
-        <div id="display-preview"></div>
+      <section id="page-settings" class="page-panel" aria-labelledby="page-title">
       </section>
       <section class="switch-panel" aria-labelledby="switch-title">
         <div id="switch-picker"></div>
