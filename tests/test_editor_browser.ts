@@ -204,6 +204,51 @@ async function checkPageSettings(page: Page) {
   assert.equal(await page.getByText("Expression pedals", { exact: true }).isVisible(), true);
 }
 
+// Diagnostics jump to their line; navigation results list each page link and open its gesture.
+async function checkValidationAndNavigation(page: Page) {
+  const source = page.getByLabel("Configuration text");
+  const validation = page.getByRole("region", { name: "Firmware validation" });
+  const navigation = page.getByRole("region", { name: "Page navigation" });
+  const diagnostics = page.getByRole("list", { name: "Firmware diagnostics" });
+  const links = page.getByRole("list", { name: "Page links" });
+  await validation.getByRole("button", { name: "Check page" }).click();
+  await waitText(validation.getByRole("status"), "Page accepted by the firmware parser.");
+  assert.equal(await diagnostics.isVisible(), false);
+
+  await page.getByText("Configuration text", { exact: true }).click();
+  const text = await source.inputValue();
+  const lines = text.split("\n").length;
+  await source.fill(text + "bogus = [1]\nnonsense\n");
+  await validation.getByRole("button", { name: "Check page" }).click();
+  await waitText(validation.getByRole("status"), "1 error, 1 warning.");
+  assert.equal(await source.getAttribute("aria-invalid"), "true");
+  assert.deepEqual(await diagnostics.getByRole("listitem").allTextContents(), [
+    "Line " + lines + "bogus Unknown setting. The firmware ignores it.",
+    "Line " + (lines + 1) + "Missing equals sign. Use setting = [value].",
+  ]);
+  await diagnostics.getByRole("button", { name: "Line " + (lines + 1) }).click();
+  assert.equal(await source.evaluate((area: HTMLTextAreaElement) =>
+    area.value.slice(area.selectionStart, area.selectionEnd)), "nonsense");
+  await source.fill(text);
+  assert.equal(await source.getAttribute("aria-invalid"), null);
+  assert.equal(await diagnostics.isVisible(), false);
+
+  await page.getByRole("group", { name: "Pick a footswitch" }).getByRole("button", { name: "Switch 2", exact: true }).click();
+  await page.getByLabel("Commands", { exact: true }).fill("[preset][value_inc]");
+  await page.getByLabel("Commands", { exact: true }).press("Tab");
+  await navigation.getByRole("button", { name: "Check navigation" }).click();
+  await waitText(navigation.getByRole("status"), "1 link checked.");
+  assert.deepEqual(await links.getByRole("listitem").allTextContents(), ["page1.txt · 2 · Press · Step 1→ page0.txt · Updated"]);
+  await page.getByLabel("Current page").selectOption("0");
+  await links.getByRole("button", { name: "page1.txt · 2 · Press · Step 1" }).click();
+  assert.equal(await page.getByLabel("Current page").inputValue(), "1");
+  const second = page.getByRole("group", { name: "Pick a footswitch" }).getByRole("button", { name: /^Switch 2/ });
+  assert.equal(await second.getAttribute("aria-pressed"), "true");
+  assert.equal(await second.evaluate((button) => button === document.activeElement), true);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  assert.doesNotMatch(await source.inputValue(), /value_inc/);
+}
+
 // The session survives a reload: open pages, the selected page, and the setup behind its backups.
 async function checkSessionRestore(page: Page) {
   await waitForSave(page);
@@ -364,11 +409,13 @@ async function main() {
     await checkSwitchInspector(page);
     await checkPageManagement(page);
     await checkPageSettings(page);
+    await checkValidationAndNavigation(page);
     await checkSessionRestore(page);
     await checkLegacyDrafts(browser, errors);
     assert.deepEqual(errors, []);
     console.log("Chromium checked capacity, backup, interrupted apply, retry, simulated host feedback, " +
-      "switch picker, switch inspector, page management, page settings, session restore, and draft migration.");
+      "switch picker, switch inspector, page management, page settings, validation, navigation, session restore, " +
+      "and draft migration.");
   } finally {
     await browser.close();
   }

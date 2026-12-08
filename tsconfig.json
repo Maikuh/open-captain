@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["editor/lib/**/*.ts", "editor/monitor/*.svelte.ts", "tests/*.ts"]
+  "include": ["editor/lib/**/*.ts", "editor/monitor/*.svelte.ts", "editor/preset/*.ts", "tests/*.ts"]
 }

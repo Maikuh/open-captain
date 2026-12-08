@@ -12,9 +12,12 @@ import { EditHistory } from "./preset/edit-history.svelte.ts";
 import { EditorState, fileName, pageDraft } from "./preset/editor-state.svelte.ts";
 import ModelSelect from "./components/ModelSelect.svelte";
 import PageManager from "./preset/PageManager.svelte";
+import NavigationPanel from "./preset/NavigationPanel.svelte";
 import PageSettings from "./preset/PageSettings.svelte";
 import SwitchInspector from "./preset/SwitchInspector.svelte";
 import SwitchPicker from "./preset/SwitchPicker.svelte";
+import ValidationPanel from "./preset/ValidationPanel.svelte";
+import { eventGestures, linkReport } from "./preset/page-links.ts";
 import { mountMidiLearn } from "./midi-learn.js";
 import { mountSetup } from "./setup.js";
 
@@ -23,10 +26,6 @@ export async function mountPresetEditor(root, monitorUrl) {
   const source = byId("source");
   const keyNames = captainModels.keyOrder;
   const defaultPage = "[GlobalSetup]\npage_name = [MIDI]\n";
-  const validationSummary = byId("validation-summary");
-  const diagnosticsList = byId("diagnostics");
-  const navigationSummary = byId("navigation-summary");
-  const navigationResults = byId("navigation-results");
   const pageLimit = 100;
   const driveCapacity = 512 * 1024;
   // Only the 10s has a persistent drive; the other models run the 64 KiB RAM trial.
@@ -120,6 +119,8 @@ export async function mountPresetEditor(root, monitorUrl) {
     target: byId("switch-inspector"),
     props: { editor: state, onset: (name, value, list) => setProperty(switchSection(), name, value, list) },
   });
+  mount(ValidationPanel, { target: byId("validation-panel"), props: { editor: state, oncheck: checkPage, onjump: showSourceLine } });
+  mount(NavigationPanel, { target: byId("navigation-panel"), props: { editor: state, oncheck: checkNavigation, onopen: showGesture } });
 
   function selectSwitch(key) {
     state.selectSwitch(key);
@@ -428,9 +429,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   function clearValidation() {
-    validationSummary.textContent = "";
-    diagnosticsList.replaceChildren();
-    diagnosticsList.hidden = true;
+    state.validation = null;
     source.removeAttribute("aria-invalid");
     source.removeAttribute("aria-describedby");
   }
@@ -443,43 +442,13 @@ export async function mountPresetEditor(root, monitorUrl) {
     source.setSelectionRange(start, start + (lines[number - 1]?.length ?? 0));
   }
 
-  function showValidation({ valid, diagnostics }) {
+  function showValidation(result) {
     clearValidation();
-    const warnings = diagnostics.filter((diagnostic) => diagnostic.warning).length;
-    const errors = diagnostics.length - warnings;
-    const counts = [
-      errors ? errors + (errors === 1 ? " error" : " errors") : "",
-      warnings ? warnings + (warnings === 1 ? " warning" : " warnings") : "",
-    ].filter(Boolean);
-    validationSummary.textContent = counts.length ? counts.join(", ") + "." : "Page accepted by the firmware parser.";
-    if (!valid && diagnostics.some((diagnostic) => diagnostic.line && !diagnostic.warning)) {
+    state.validation = result;
+    if (!result.valid && result.diagnostics.some((diagnostic) => diagnostic.line && !diagnostic.warning)) {
       source.setAttribute("aria-invalid", "true");
       source.setAttribute("aria-describedby", "validation-summary");
     }
-    for (const { line, setting, message, warning } of diagnostics.slice(0, 40)) {
-      const entry = document.createElement("li");
-      entry.toggleAttribute("data-warning", Boolean(warning));
-      if (line) {
-        const jump = document.createElement("button");
-        jump.type = "button";
-        jump.textContent = "Line " + line;
-        jump.addEventListener("click", () => showSourceLine(line));
-        entry.append(jump);
-      }
-      if (setting) {
-        const name = document.createElement("code");
-        name.textContent = setting;
-        entry.append(name, " ");
-      }
-      entry.append(message);
-      diagnosticsList.append(entry);
-    }
-    if (diagnostics.length > 40) {
-      const more = document.createElement("li");
-      more.textContent = (diagnostics.length - 40) + " more diagnostics. Fix the lines above and check again.";
-      diagnosticsList.append(more);
-    }
-    diagnosticsList.hidden = !diagnostics.length;
   }
 
   function exportText(text) {
@@ -511,77 +480,21 @@ export async function mountPresetEditor(root, monitorUrl) {
     return result;
   }
 
-  byId("validate").addEventListener("click", checkPage);
-
   function clearNavigation() {
-    navigationSummary.textContent = "";
-    navigationResults.replaceChildren();
-    navigationResults.hidden = true;
+    state.navigation = null;
   }
 
   function showGesture(number, link) {
     selectPage(number);
-    const key = keyNames[link.key];
-    state.selectedKey = key;
-    state.gesture = ["short_dw", "long", "short_up", "long_up"][link.event];
+    state.selectedKey = keyNames[link.key];
+    state.gesture = eventGestures[link.event];
     state.step = link.step;
     switchPicker.focusSelected();
   }
 
   function showNavigation(results) {
-    clearNavigation();
-    const broken = [];
-    const resolved = [];
-    let unavailable = 0;
-    const invalid = [...results].filter(([, result]) => !result.valid).map(([number]) => number);
-    const eventLabels = ["Press", "Hold", "Short release", "Long release"];
-    for (const [number, { links = [] }] of results) {
-      for (const link of links) {
-        const { step, event, target, missing } = link;
-        const key = keyNames[link.key];
-        if (!state.model.keys.includes(key)) {
-          unavailable += 1;
-          continue;
-        }
-        const origin = fileName(number) + " · " + captainModels.label(state.model, key) + " · " + eventLabels[event] + " · Step " + step;
-        const open = () => showGesture(number, link);
-        if (target === null) {
-          const message = missing === null ? "No other open page to navigate to." : fileName(missing) + " is missing.";
-          broken.push({ origin, message, open, warning: true });
-        } else if (invalid.includes(target)) {
-          broken.push({ origin, message: fileName(target) + " has firmware errors.", open, warning: true });
-        } else {
-          const label = pageLabel(target);
-          resolved.push({ origin, message: target === number ? "Stays on " + label : "→ " + label, open });
-        }
-      }
-    }
-    const count = resolved.length + broken.length;
-    const summary = count ? count + (count === 1 ? " link checked." : " links checked.") : "No page links found.";
-    const issues = broken.length ? " " + broken.length + (broken.length === 1 ? " needs attention." : " need attention.") : "";
-    const skipped = invalid.length ? " Skipped pages with firmware errors." : "";
-    const modelSkipped = unavailable ? " Skipped links on switches unavailable on " + state.model.name + "." : "";
-    navigationSummary.textContent = summary + issues + skipped + modelSkipped;
-    const items = [...broken, ...resolved].slice(0, 80);
-    for (const { origin, message, open, warning } of items) {
-      const row = document.createElement("li");
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = origin;
-      button.addEventListener("click", open);
-      const detail = document.createElement("span");
-      detail.toggleAttribute("data-warning", Boolean(warning));
-      detail.textContent = message;
-      row.append(button, detail);
-      navigationResults.append(row);
-    }
-    if (count > items.length) {
-      const more = document.createElement("li");
-      more.textContent = (count - items.length) + " additional results.";
-      navigationResults.append(more);
-    }
-    navigationResults.hidden = !count;
-    return broken.length;
+    state.navigation = linkReport(results, state.model, pageLabel);
+    return state.navigation.warnings;
   }
 
   async function checkOpenPages() {
@@ -589,7 +502,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     if (!validate) {
       const result = validatorUnavailable();
       showValidation(result);
-      navigationSummary.textContent = result.diagnostics[0].message;
+      state.navigation = { summary: result.diagnostics[0].message, rows: [], more: 0, warnings: 0 };
       return null;
     }
     const numbers = pageNumbers();
@@ -598,15 +511,16 @@ export async function mountPresetEditor(root, monitorUrl) {
     return { results, linkWarnings: showNavigation(results) };
   }
 
-  byId("check-navigation").addEventListener("click", async () => {
+  async function checkNavigation() {
     const check = await checkOpenPages();
     if (!check) return;
     const invalid = [...check.results.keys()].filter((number) => !check.results.get(number).valid);
     showValidation(check.results.get(state.activeSlot));
     if (invalid.length) {
-      navigationSummary.textContent += " Check " + invalid.map(fileName).join(", ") + ".";
+      state.navigation = { ...state.navigation,
+        summary: state.navigation.summary + " Check " + invalid.map(fileName).join(", ") + "." };
     }
-  });
+  }
 
   function focusValidationError(result) {
     const firstError = result.diagnostics.find((diagnostic) => !diagnostic.warning);

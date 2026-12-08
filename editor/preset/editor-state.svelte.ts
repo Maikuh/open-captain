@@ -1,7 +1,8 @@
 import { SvelteMap } from "svelte/reactivity";
 import { captainModels, type DeviceModel } from "../lib/models.ts";
 import { emptyPageModel, keyModel, type Gesture } from "../lib/page-model.ts";
-import type { PageModel, Validator } from "../lib/validator.ts";
+import type { PageModel, ValidationResult, Validator } from "../lib/validator.ts";
+import type { LinkReport } from "./page-links.ts";
 
 export interface PageDraft {
   text: string;
@@ -49,6 +50,9 @@ export class EditorState {
   gesture = $state<Gesture>("short_dw");
   /** Cycle step the user picked; `currentStep` clamps it to the switch's cycle length. */
   step = $state(1);
+  /** Last firmware check of the active page; cleared when its text or the model changes. */
+  validation = $state.raw<ValidationResult | null>(null);
+  navigation = $state.raw<LinkReport | null>(null);
 
   page = $derived(this.#parse(this.text));
   selectedLabel = $derived(captainModels.label(this.model, this.selectedKey));

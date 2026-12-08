@@ -133,23 +133,8 @@ const monitorUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "monitor/";
         <ul class="diagnostics" id="simulator-midi" aria-label="Simulated MIDI output"></ul>
       </div>
     </details>
-    <section class="validation" aria-labelledby="validation-title">
-      <div class="section-heading">
-        <h2 id="validation-title">Firmware validation</h2>
-        <button id="validate" type="button">Check page</button>
-      </div>
-      <p id="validation-summary" role="status"></p>
-      <ul id="diagnostics" class="diagnostics" aria-label="Firmware diagnostics" hidden></ul>
-    </section>
-    <section class="validation" aria-labelledby="navigation-title">
-      <div class="section-heading">
-        <h2 id="navigation-title">Page navigation</h2>
-        <button id="check-navigation" type="button">Check navigation</button>
-      </div>
-      <p class="hint">Open all the pages you plan to use together for an accurate preview.</p>
-      <p id="navigation-summary" role="status"></p>
-      <ul id="navigation-results" class="navigation-results" aria-label="Page links" hidden></ul>
-    </section>
+    <section id="validation-panel" class="validation" aria-labelledby="validation-title"></section>
+    <section id="navigation-panel" class="validation" aria-labelledby="navigation-title"></section>
     <footer>
       <div class="examples">
         <span>Examples</span>
