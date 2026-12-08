@@ -4,12 +4,13 @@ import { captainPageText } from "./lib/page-text.ts";
 import { makeZipArchive } from "./lib/zip.ts";
 import { hexBytes, describeMidi } from "./lib/midi-messages.ts";
 import {
-  colorText, commandText, eventCommands, eventName, isOn, isRingColor, keyModel, setting, uniformRingColor,
+  commandText, eventCommands, gestureLabels, isOn, setting,
 } from "./lib/page-model.ts";
 import { openSessionStore } from "./lib/session-store.ts";
 import { mount } from "svelte";
 import { EditorState } from "./preset/editor-state.svelte.ts";
 import DisplayPreview from "./preset/DisplayPreview.svelte";
+import SwitchInspector from "./preset/SwitchInspector.svelte";
 import SwitchPicker from "./preset/SwitchPicker.svelte";
 import { mountMidiLearn } from "./midi-learn.js";
 import { mountSetup } from "./setup.js";
@@ -24,28 +25,8 @@ export async function mountPresetEditor(root, monitorUrl) {
   const redoButton = byId("redo-edit");
   const fileInput = byId("page-file");
   const pagePicker = byId("page-picker");
-  const fileControls = [byId("new-page"), byId("new-starter"), byId("open-page"), byId("open-setup"), byId("download"), byId("download-all"),
-    byId("close-page"), byId("learn-midi"), pagePicker, slot];
-  const gesture = byId("gesture");
-  const cycleStep = byId("cycle-step");
-  const keyTimes = byId("key-times");
-  const ledMode = byId("led-mode");
-  const feedbackKind = byId("feedback-kind");
-  const feedbackFields = ["channel", "number", "off", "on"].map((field) => byId("feedback-" + field));
-  const feedbackSteps = byId("feedback-steps");
-  const ledIdle = byId("led-idle");
-  const ledStep = byId("led-step");
-  const ledFields = [
-    { input: ledIdle, select: byId("led-idle-preset"), swatch: byId("led-idle-swatch") },
-    { input: ledStep, select: byId("led-step-preset"), swatch: byId("led-step-swatch") },
-  ];
-  const ledPresets = new Map([
-    ["000000", "Off"], ["FFFFFF", "White"], ["FF3030", "Red"], ["FF6600", "Orange"],
-    ["FFA000", "Amber"], ["FFE033", "Yellow"], ["38DD72", "Green"], ["36E4FF", "Cyan"],
-    ["287BFF", "Blue"], ["A76DFF", "Purple"], ["FF5DAD", "Pink"],
-  ]);
-  const actionName = byId("action-name");
-  const commands = byId("commands");
+  const fileControls = () => [byId("new-page"), byId("new-starter"), byId("open-page"), byId("open-setup"),
+    byId("download"), byId("download-all"), byId("close-page"), byId("learn-midi"), pagePicker, slot];
   const pageLoadCc = byId("page-load-cc");
   const globalControls = [...root.querySelectorAll("[data-setting]")];
   const globalCommands = [...root.querySelectorAll("[data-command-setting]")];
@@ -80,12 +61,6 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   const readModel = (text) => state.read(text);
-
-  function syncColorPreset({ input, select, swatch }) {
-    const color = uniformRingColor(input.value.trim());
-    select.value = ledPresets.has(color) ? color : "";
-    swatch.style.backgroundColor = color ? "#" + color : "";
-  }
 
   function propertyText(text, section, name, value, list) {
     const page = readPage(text);
@@ -142,10 +117,13 @@ export async function mountPresetEditor(root, monitorUrl) {
     target: byId("switch-picker"), props: { editor: state, monitorUrl, onselect: selectSwitch },
   });
   mount(DisplayPreview, { target: byId("display-preview"), props: { editor: state } });
+  mount(SwitchInspector, {
+    target: byId("switch-inspector"),
+    props: { editor: state, onset: (name, value, list) => setProperty(switchSection(), name, value, list) },
+  });
 
   function selectSwitch(key) {
-    state.selectedKey = key;
-    renderSwitch(state.page, 1);
+    state.selectSwitch(key);
     scheduleSave();
   }
 
@@ -160,35 +138,6 @@ export async function mountPresetEditor(root, monitorUrl) {
     if (pages.size) renderPage();
   }
 
-  function renderSwitch(page, step = Number(cycleStep.value) || 1) {
-    const { steps: count, ledMode: mode, feedback } = keyModel(page, state.selectedKey);
-    keyTimes.value = count;
-    ledMode.value = mode;
-    feedbackKind.value = feedback?.kind ?? "off";
-    const numbers = !feedback ? [] : feedback.kind === "cc" ? [feedback.channel, feedback.number, feedback.off, feedback.on] :
-      feedback.kind === "pcsteps" ? [feedback.channel] : [feedback.channel, feedback.number];
-    feedbackFields.forEach((field, index) => {
-      field.value = numbers[index] ?? [1, 0, 0, 127][index];
-      field.setCustomValidity("");
-    });
-    feedbackSteps.value = feedback?.kind.endsWith("steps") ? feedback.steps.join(", ") : "";
-    feedbackSteps.setCustomValidity("");
-    updateFeedbackFields();
-    const steps = Array.from({ length: count }, (_, index) => new Option(String(index + 1), index + 1));
-    cycleStep.replaceChildren(...steps);
-    cycleStep.value = Math.min(step, count);
-    state.gesture = gesture.value;
-    state.step = Number(cycleStep.value);
-    const name = actionSetting();
-    actionName.value = eventName(page, state.selectedKey, name);
-    commands.value = eventCommands(page, state.selectedKey, name);
-    ledIdle.value = colorText(page, state.selectedKey, 0);
-    ledStep.value = colorText(page, state.selectedKey, Number(cycleStep.value));
-    ledIdle.setCustomValidity("");
-    ledStep.setCustomValidity("");
-    for (const field of ledFields) syncColorPreset(field);
-  }
-
   function renderPage() {
     const page = state.page;
     for (const input of globalControls) {
@@ -200,7 +149,6 @@ export async function mountPresetEditor(root, monitorUrl) {
     for (const input of globalCommands) input.value = commandText(page.expression.get(input.dataset.commandSetting));
     const loadCc = setting(page, "page_load_cc", "[off]");
     pageLoadCc.value = loadCc === "[off]" ? "" : loadCc;
-    renderSwitch(page);
   }
   for (const input of globalCommands) {
     input.addEventListener("change", () => setProperty("globalsetup", input.dataset.commandSetting, input.value.trim(), true));
@@ -218,8 +166,6 @@ export async function mountPresetEditor(root, monitorUrl) {
     setProperty("globalsetup", "page_load_cc", pageLoadCc.value.trim() || "[off]");
   });
 
-  gesture.addEventListener("change", () => renderSwitch(state.page));
-  cycleStep.addEventListener("change", () => renderSwitch(state.page));
   slot.addEventListener("change", () => {
     const target = Number(slot.value);
     if (!slot.reportValidity() || target === state.activeSlot) return;
@@ -237,96 +183,6 @@ export async function mountPresetEditor(root, monitorUrl) {
     renderPagePicker();
     setStatus("Moved to " + fileName(target) + ". Review page links to this slot.");
   });
-  ledMode.addEventListener("change", () => setProperty(switchSection(), "ledmode", "[" + ledMode.value + "]"));
-  function updateFeedbackFields() {
-    const kind = feedbackKind.value;
-    const steps = kind.endsWith("steps");
-    byId("feedback-number-label").textContent = kind === "pc" ? "Program number" : "CC number";
-    feedbackFields.forEach((field, index) => {
-      field.disabled = kind === "off" || (index === 1 && kind === "pcsteps") || (index >= 2 && kind !== "cc");
-      field.closest("label").hidden = field.disabled;
-    });
-    feedbackSteps.disabled = !steps;
-    byId("feedback-steps-label").hidden = !steps;
-    byId("feedback-steps-help").hidden = !steps;
-  }
-  feedbackSteps.addEventListener("input", () => feedbackSteps.setCustomValidity(""));
-  byId("switch-feedback").addEventListener("change", (event) => {
-    updateFeedbackFields();
-    const enabled = feedbackFields.filter((field) => !field.disabled);
-    const [, , off, on] = feedbackFields;
-    on.setCustomValidity(!on.disabled && off.valueAsNumber === on.valueAsNumber ?
-      "Use different on and off values." : "");
-    if (enabled.some((field) => !field.reportValidity())) return;
-    const setting = [feedbackKind.value.toUpperCase(), ...enabled.map((field) => field.valueAsNumber)];
-    if (!feedbackSteps.disabled) {
-      const values = feedbackSteps.value.split(",").map((value) => value.trim());
-      const mapped = values.filter((value) => value !== "-").map(Number);
-      const valid = values.length <= Number(keyTimes.value) && mapped.length > 0 &&
-        values.every((value) => value === "-" || /^(?:\d+|0x[0-9a-f]+)$/i.test(value) && Number(value) <= 127) &&
-        new Set(mapped).size === mapped.length;
-      if (!valid) {
-        if (event.target === feedbackKind && !feedbackSteps.value) { feedbackSteps.focus(); return; }
-        feedbackSteps.setCustomValidity("Enter a unique value from 0 to 127 or a dash for each mapped step.");
-        feedbackSteps.reportValidity();
-        return;
-      }
-      feedbackSteps.setCustomValidity("");
-      setting.push(...values.map((value) => value === "-" ? value : Number(value)));
-    }
-    setProperty(switchSection(), "feedback", setting.map((value) => "[" + value + "]").join(""));
-  });
-  keyTimes.addEventListener("change", () => {
-    if (!keyTimes.reportValidity()) return;
-    setProperty(switchSection(), "keytimes", "[" + keyTimes.value + "]");
-    renderSwitch(state.page);
-  });
-  actionName.addEventListener("change", () => {
-    if (!actionName.reportValidity()) return;
-    const label = actionName.value.trim();
-    setProperty(switchSection(), actionSetting() + "_name", label ? "[" + label + "]" : "[]");
-  });
-
-  for (const field of ledFields) {
-    const { input, select } = field;
-    for (const [hex, label] of ledPresets) select.add(new Option(label, hex));
-    const commitColor = () => {
-      const colors = input.value.trim();
-      const valid = !colors || isRingColor(colors);
-      input.setCustomValidity(valid ? "" : "Use one to three bracketed RGB values, such as [0x287BFF].");
-      if (!input.reportValidity()) return;
-      const index = input === ledIdle ? "0" : cycleStep.value;
-      if (!colors) input.value = "[0x000000]";
-      setProperty(switchSection(), "ledcolor" + index, input.value.trim());
-      syncColorPreset(field);
-    };
-    input.addEventListener("change", commitColor);
-    input.addEventListener("input", () => syncColorPreset(field));
-    select.addEventListener("change", () => {
-      if (!select.value) {
-        input.focus();
-        input.select();
-        return;
-      }
-      input.value = "[0x" + select.value + "]";
-      commitColor();
-    });
-  }
-
-  function commitCommands() {
-    const text = commands.value.replace(/\s*\n\s*/g, " ").trim();
-    commands.value = text;
-    setProperty(switchSection(), actionSetting(), text, true);
-  }
-  commands.addEventListener("change", commitCommands);
-  for (const button of root.querySelectorAll("[data-command]")) {
-    button.addEventListener("click", () => {
-      commands.value = [commands.value.trim(), button.dataset.command].filter(Boolean).join(" ");
-      commitCommands();
-      commands.focus();
-    });
-  }
-
   source.addEventListener("input", () => {
     state.text = source.value;
     saveDraft(true);
@@ -374,7 +230,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   function snapshot() {
-    return { activeSlot: state.activeSlot, selectedKey: state.selectedKey, gesture: gesture.value, step: Number(cycleStep.value),
+    return { activeSlot: state.activeSlot, selectedKey: state.selectedKey, gesture: state.gesture, step: state.currentStep,
       pages: [...pages].map(([slot, page]) => [slot, { ...page }]) };
   }
 
@@ -407,8 +263,8 @@ export async function mountPresetEditor(root, monitorUrl) {
     clearNavigation();
     selectPage(revision.activeSlot);
     if (state.model.keys.includes(revision.selectedKey)) state.selectedKey = revision.selectedKey;
-    gesture.value = revision.gesture;
-    renderSwitch(state.page, revision.step || 1);
+    state.gesture = revision.gesture;
+    state.step = revision.step || 1;
     updateUndoButtons();
     const previousButton = redo ? redoButton : undoButton;
     if (document.activeElement === previousButton && previousButton.disabled) (redo ? undoButton : redoButton).focus();
@@ -529,8 +385,8 @@ export async function mountPresetEditor(root, monitorUrl) {
     setText(pages.get(pageNumber).text);
     slot.value = pageNumber;
     state.selectedKey = "1";
-    gesture.value = "short_dw";
-    cycleStep.value = "";
+    state.gesture = "short_dw";
+    state.step = 1;
     renderPagePicker();
     renderPage();
   }
@@ -577,8 +433,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     clearNavigation();
     startPage(number, false, starter ? captainModels.starter(state.model) : defaultPage);
     if (starter) {
-      gesture.value = "short_up";
-      renderSwitch(state.page, 1);
+      state.gesture = "short_up";
     }
     const description = starter ? " from the " + state.model.name + " starter preset" : "";
     setStatus("Created " + fileName(number) + description + ".");
@@ -593,7 +448,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     if (!files.length || openingFiles) return;
     openingFiles = true;
     updateUndoButtons();
-    for (const control of fileControls) control.disabled = true;
+    for (const control of fileControls()) control.disabled = true;
     try {
       const namedSlot = (file) => {
         const match = /^page(\d+)\.txt$/i.exec(file.name);
@@ -661,7 +516,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     } finally {
       openingFiles = false;
       updateUndoButtons();
-      for (const control of fileControls) control.disabled = false;
+      for (const control of fileControls()) control.disabled = false;
     }
   });
 
@@ -761,8 +616,8 @@ export async function mountPresetEditor(root, monitorUrl) {
     selectPage(number);
     const key = keyNames[link.key];
     state.selectedKey = key;
-    gesture.value = ["short_dw", "long", "short_up", "long_up"][link.event];
-    renderSwitch(state.page, link.step);
+    state.gesture = ["short_dw", "long", "short_up", "long_up"][link.event];
+    state.step = link.step;
     switchPicker.focusSelected();
   }
 
@@ -853,7 +708,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   function checkEditorFields() {
-    const invalid = [slot, actionName, keyTimes, ledIdle, ledStep, ...globalControls]
+    const invalid = [slot, ...["action-name", "key-times", "led-idle", "led-step"].map(byId), ...globalControls]
       .find((input) => !input.closest("[data-model-control][hidden]") && !input.validity.valid);
     if (!invalid) return true;
     const disclosure = invalid.closest("details");
@@ -1089,12 +944,15 @@ export async function mountPresetEditor(root, monitorUrl) {
     if (document.visibilityState === "hidden") void saveWorkspace();
   });
   const editor = {
-    byId, source, gesture, cycleStep, commands, pages, driveCapacity, readPage, propertyText,
-    switchSection, actionSetting, commitCommands, setStatus, fileName, makePage, clearNavigation,
+    byId, source, pages, driveCapacity, readPage, propertyText, switchSection, actionSetting, setStatus, fileName, makePage, clearNavigation,
     isDirty, selectPage, startPage, pageNumbers, pageLabel, exportText, validatorUnavailable,
     downloadFile, markSaved, renderPagePicker, resetHistory,
     get activeSlot() { return state.activeSlot; },
     get selectedSwitchLabel() { return state.selectedLabel; },
+    get gestureLabel() { return gestureLabels[state.gesture]; },
+    get step() { return state.currentStep; },
+    currentCommands: () => eventCommands(state.page, state.selectedKey, state.actionSetting),
+    setCommands: (value) => setProperty(switchSection(), actionSetting(), value, true),
   };
   mountMidiLearn(editor);
   setupState = mountSetup(editor);

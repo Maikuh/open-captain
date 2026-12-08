@@ -27,7 +27,7 @@
   })));
 
   const testLink = $derived.by(() => {
-    const { page, selectedKey: key, step } = editor;
+    const { page, selectedKey: key, currentStep: step } = editor;
     const tapMode = keyModel(page, key).ledMode === "tap";
     const assigned = (name: string) => eventCommands(page, key, name) || eventName(page, key, name);
     const tapRelease = !assigned("short_dw" + step) && assigned("short_up" + step);

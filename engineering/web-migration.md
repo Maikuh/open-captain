@@ -168,10 +168,13 @@ Run the Playwright suite after every panel.
 ### Progress
 
 - **State (done).** `EditorState` in [editor/preset/editor-state.svelte.ts](../editor/preset/editor-state.svelte.ts) holds the model, the firmware validator, the active page's text and slot, and the selected switch, gesture and step. The firmware model of the text is `$derived`, which replaces `readModel`'s cache; `state.read(text)` covers other pages. The page-model queries (`setting`, `eventName`, `assignmentSummary`, `previewProgram`, ...) moved to framework-free [editor/lib/page-model.ts](../editor/lib/page-model.ts). The folder is `editor/preset/` rather than `editor/editor/`.
-  - The vanilla code writes the textarea through `setText()`, which updates both. Gesture and step still live in their `<select>`s and are copied into the state in `renderSwitch`, until the switch inspector ports.
+  - The vanilla code writes the textarea through `setText()`, which updates both.
   - The open pages and the undo/redo stacks stay in `editor.js` until the page management panel ports, since nothing reactive reads them yet.
 - **Device face and summary (done).** `SwitchPicker.svelte` (heading, test link, model warning, the 10s face or the switch grid) and `DisplayPreview.svelte` are mounted with `mount()` into empty slots in `PresetEditor.astro`. `renderSummary`, `updateSwitchTest` and the hand-built switch buttons are gone. `SwitchPicker` exports `focusSelected()` for the navigation results. `.lcd` and `.footswitch` styles stay in `editor.css` because the simulator shares them.
-- **Tests.** `checkSwitchPicker` in the editor browser test covers selection, the test link, the display preview and model changes. It passed on the vanilla panels before the port.
+- **Switch inspector (done).** `SwitchInspector.svelte` with `FeedbackFields.svelte` and `LedColorField.svelte`. Gesture and step now live in `EditorState`; `currentStep` clamps the picked step to the cycle length, and `selectSwitch()` resets it. `renderSwitch` and the inspector's listeners are gone, and `editor.js` writes through one `onset(name, value, list)` callback. MIDI Learn reads `gestureLabel`, `step` and `currentCommands()` from the editor API and writes with `setCommands()` instead of touching the inspector's fields.
+  - Fields that show a committed value and accept edits are writable `$derived`s: typing overrides them, and they reset when the page text or the selection changes. Custom validity is cleared in an `$effect` on the committed value.
+  - Selects that sit inside a `<label>` keep `aria-labelledby` on a span: otherwise the selected option's text becomes part of the accessible name.
+- **Tests.** `checkSwitchPicker` and `checkSwitchInspector` in the editor browser test cover selection, the test link, the display preview, model changes, every inspector field, undo and the MIDI Learn target. Each passed on the vanilla panels before its port.
 
 ## Styling
 

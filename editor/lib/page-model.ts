@@ -5,6 +5,10 @@ import type { KeyModel, PageModel } from "./validator.ts";
 export const gestures = ["short_dw", "short_up", "long", "long_up"] as const;
 export type Gesture = (typeof gestures)[number];
 
+export const gestureLabels: Record<Gesture, string> = {
+  short_dw: "Press", short_up: "Short release", long: "Hold", long_up: "Long release",
+};
+
 const keyNames = captainModels.keyOrder;
 const ringHex = /^(?:\[\s*0x[0-9a-f]{1,6}\s*\]\s*){1,3}$/i;
 

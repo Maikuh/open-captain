@@ -60,6 +60,56 @@ async function checkSwitchPicker(page: Page) {
   await page.getByLabel("Captain model").selectOption("10s");
 }
 
+// The inspector shows and edits the selected switch, gesture and cycle step.
+async function checkSwitchInspector(page: Page) {
+  const source = page.getByLabel("Configuration text");
+  const picker = page.getByRole("group", { name: "Pick a footswitch" });
+  const commands = page.getByLabel("Commands", { exact: true });
+  await picker.getByRole("button", { name: /^Switch 1\b/ }).click();
+  assert.equal(await page.getByLabel("Cycle length").inputValue(), "3");
+  await page.getByLabel("Gesture", { exact: true }).selectOption("short_up");
+  assert.equal(await commands.inputValue(), "[1][PC][1][-]");
+  await page.getByLabel("Cycle step").selectOption("2");
+  assert.equal(await commands.inputValue(), "[1][PC][2][-]");
+  assert.equal(await page.getByLabel("Selected step LED colors").inputValue(), "[0x00ff00]");
+
+  await page.getByLabel("Action name").fill("Clean");
+  await page.getByLabel("Action name").press("Tab");
+  assert.match(await source.inputValue(), /short_up2_name = \[Clean\]/);
+  await picker.getByRole("button", { name: "Switch 1, Clean" }).waitFor();
+  await page.getByRole("button", { name: "+ CC" }).click();
+  assert.match(await source.inputValue(), /short_up2 = \[1\]\[PC\]\[2\]\[-\] \[1\]\[CC\]\[80\]\[127\]/);
+  assert.equal(await commands.inputValue(), "[1][PC][2][-] [1][CC][80][127]");
+
+  await page.getByText("LED colors", { exact: true }).click();
+  await page.getByLabel("Step color preset").selectOption("Red");
+  assert.match(await source.inputValue(), /ledcolor2 = \[0xFF3030\]/);
+  await page.getByLabel("Selected step LED colors").fill("[0xZZ]");
+  await page.getByLabel("Selected step LED colors").press("Tab");
+  assert.equal(await page.getByLabel("Selected step LED colors").evaluate((input: HTMLInputElement) => input.validity.valid), false);
+  assert.match(await source.inputValue(), /ledcolor2 = \[0xFF3030\]/);
+
+  await page.getByLabel("LED mode").selectOption("tap");
+  assert.match(await source.inputValue(), /ledmode = \[tap\]/);
+  const test = await page.getByRole("link", { name: "Test switch" }).getAttribute("href");
+  assert.match(test ?? "", /mode=tempo&event=3&channel=16&color=FF3030$/);
+
+  await page.getByLabel("Cycle length").fill("2");
+  await page.getByLabel("Cycle length").press("Tab");
+  assert.match(await source.inputValue(), /keytimes = \[2\]/);
+  assert.deepEqual(await page.getByLabel("Cycle step").locator("option").allTextContents(), ["1", "2"]);
+
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  assert.match(await source.inputValue(), /keytimes=\[3\]/);
+  assert.equal(await page.getByLabel("Gesture", { exact: true }).inputValue(), "short_up");
+  assert.equal(await page.getByLabel("Cycle step").inputValue(), "2");
+
+  await page.getByRole("button", { name: "Learn MIDI" }).click();
+  const learn = page.getByRole("dialog", { name: "Learn MIDI" });
+  await learn.getByText("page1.txt · MIDI · Switch 1 · Short release · Step 2", { exact: true }).waitFor();
+  await learn.getByRole("button", { name: "Cancel" }).click();
+}
+
 // The session survives a reload: open pages, the selected page, and the setup behind its backups.
 async function checkSessionRestore(page: Page) {
   await waitForSave(page);
@@ -217,11 +267,12 @@ async function main() {
     await switchOne.click();
     await waitText(page.getByRole("list", { name: "Simulated MIDI output" }), "Program Change 3");
     await checkSwitchPicker(page);
+    await checkSwitchInspector(page);
     await checkSessionRestore(page);
     await checkLegacyDrafts(browser, errors);
     assert.deepEqual(errors, []);
     console.log("Chromium checked capacity, backup, interrupted apply, retry, simulated host feedback, " +
-      "switch picker, session restore, and draft migration.");
+      "switch picker, switch inspector, session restore, and draft migration.");
   } finally {
     await browser.close();
   }

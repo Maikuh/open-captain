@@ -1,5 +1,5 @@
 import { captainModels, type DeviceModel } from "../lib/models.ts";
-import { emptyPageModel, type Gesture } from "../lib/page-model.ts";
+import { emptyPageModel, keyModel, type Gesture } from "../lib/page-model.ts";
 import type { PageModel, Validator } from "../lib/validator.ts";
 
 /** The open page and selection that the editor's panels render from. */
@@ -13,11 +13,19 @@ export class EditorState {
   activeSlot = $state(0);
   selectedKey = $state("1");
   gesture = $state<Gesture>("short_dw");
+  /** Cycle step the user picked; `currentStep` clamps it to the switch's cycle length. */
   step = $state(1);
 
   page = $derived(this.#parse(this.text));
   selectedLabel = $derived(captainModels.label(this.model, this.selectedKey));
-  actionSetting = $derived(this.gesture + this.step);
+  stepCount = $derived(keyModel(this.page, this.selectedKey).steps);
+  currentStep = $derived(Math.min(this.step, this.stepCount));
+  actionSetting = $derived(this.gesture + this.currentStep);
+
+  selectSwitch(key: string) {
+    this.selectedKey = key;
+    this.step = 1;
+  }
 
   #other: { text: string; firmware: Validator | null; page: PageModel } | undefined;
 

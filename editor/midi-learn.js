@@ -2,8 +2,7 @@ import { portName, connectedPorts, hexBytes, presetCommandForMidi, describeMidi,
 
 export function mountMidiLearn(editor) {
   const {
-    byId, source, gesture, cycleStep, commands, readPage, propertyText, switchSection,
-    actionSetting, commitCommands, setStatus, pageLabel,
+    byId, source, readPage, propertyText, switchSection, actionSetting, setStatus, pageLabel,
   } = editor;
 
   const learnDialog = byId("learn-dialog");
@@ -203,14 +202,14 @@ export function mountMidiLearn(editor) {
 
   byId("learn-midi").addEventListener("click", () => {
     releaseLearnSession();
-    const session = { access: null, capture: null, messages: [], skippedSysEx: 0, existing: commands.value.trim(), refresh: () => {
+    const session = { access: null, capture: null, messages: [], skippedSysEx: 0, existing: editor.currentCommands(), refresh: () => {
       if (learnIsOpen(session) && !session.connecting) refreshLearnInputs(session);
     } };
     learnSession = session;
     byId("learn-existing").textContent = session.existing;
     byId("learn-current").hidden = !session.existing;
     byId("learn-target").textContent = [pageLabel(editor.activeSlot), "Switch " + editor.selectedSwitchLabel,
-      gesture.selectedOptions[0].textContent, "Step " + cycleStep.value].join(" · ");
+      editor.gestureLabel, "Step " + editor.step].join(" · ");
     learnConnect.hidden = true;
     learnInput.replaceChildren(new Option("Select a MIDI input", ""));
     learnSysEx.checked = false;
@@ -259,8 +258,7 @@ export function mountMidiLearn(editor) {
       reportLearn("This command list exceeds the firmware’s 2,047-byte line limit. Remove some captured messages or use a shorter list.", true);
       return;
     }
-    commands.value = value;
-    commitCommands();
+    editor.setCommands(value);
     setStatus((replace ? "Replaced commands" : "Appended MIDI messages") + " for switch " + editor.selectedSwitchLabel + ".");
     learnDialog.close();
   }
