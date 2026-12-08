@@ -17,7 +17,7 @@ export interface ZipInput {
 export interface ZipEntry {
   name: string;
   size: number;
-  read(): Promise<Uint8Array>;
+  read(): Promise<Uint8Array<ArrayBuffer>>;
 }
 
 export function makeZipArchive(entries: ZipInput[]) {

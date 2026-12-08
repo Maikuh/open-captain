@@ -1,7 +1,8 @@
 import { captainModels } from "./lib/models.ts";
-import { captainValidator } from "./lib/validator.ts";
+import { captainValidator, validatorUnavailableMessage } from "./lib/validator.ts";
 import { captainPageText } from "./lib/page-text.ts";
 import { makeZipArchive } from "./lib/zip.ts";
+import { driveCapacity } from "./lib/setup-files.ts";
 import { hexBytes, describeMidi } from "./lib/midi-messages.ts";
 import {
   eventCommands, gestureLabels, setting,
@@ -9,17 +10,19 @@ import {
 import { openSessionStore } from "./lib/session-store.ts";
 import { mount } from "svelte";
 import { EditHistory } from "./preset/edit-history.svelte.ts";
-import { EditorState, fileName, pageDraft } from "./preset/editor-state.svelte.ts";
+import { EditorState, exportText, fileName, pageDraft } from "./preset/editor-state.svelte.ts";
+import { SetupState } from "./preset/setup-state.svelte.ts";
 import ModelSelect from "./components/ModelSelect.svelte";
 import PageManager from "./preset/PageManager.svelte";
+import ApplyDialog from "./preset/ApplyDialog.svelte";
 import NavigationPanel from "./preset/NavigationPanel.svelte";
 import PageSettings from "./preset/PageSettings.svelte";
+import SetupDialog from "./preset/SetupDialog.svelte";
 import SwitchInspector from "./preset/SwitchInspector.svelte";
 import SwitchPicker from "./preset/SwitchPicker.svelte";
 import ValidationPanel from "./preset/ValidationPanel.svelte";
 import { eventGestures, linkReport } from "./preset/page-links.ts";
 import { mountMidiLearn } from "./midi-learn.js";
-import { mountSetup } from "./setup.js";
 
 export async function mountPresetEditor(root, monitorUrl) {
   const byId = (id) => root.querySelector("#" + id);
@@ -27,7 +30,6 @@ export async function mountPresetEditor(root, monitorUrl) {
   const keyNames = captainModels.keyOrder;
   const defaultPage = "[GlobalSetup]\npage_name = [MIDI]\n";
   const pageLimit = 100;
-  const driveCapacity = 512 * 1024;
   // Only the 10s has a persistent drive; the other models run the 64 KiB RAM trial.
   const modelCapacity = () => state.model.id === "10s" ? driveCapacity : 64 * 1024;
   const state = new EditorState();
@@ -35,7 +37,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   const history = new EditHistory();
   // Drafts saved before sessions moved to IndexedDB. Imported once, then removed.
   const legacyDraftKey = "open-captain.editor-drafts.v1";
-  let sessionStore, setupState, savedSetup, saving, draftTimer;
+  let sessionStore, savedSetup, saving, draftTimer;
   let autosave = false, saveAgain = false, legacyDrafts = false, changes = 0, savedChanges = 0;
 
   // One keystroke renders the same text several times, so reuse the last parse.
@@ -96,10 +98,20 @@ export async function mountPresetEditor(root, monitorUrl) {
     return state.actionSetting;
   }
 
+  const setupHost = {
+    makePage, selectPage, startPage: (slot, placeholder) => startPage(slot, placeholder), downloadFile,
+    pagesChanged: scheduleSave, resetHistory: () => history.clear(),
+  };
+  const setupState = new SetupState(state, setupHost);
+  const learnDialog = byId("learn-dialog");
+  const setupDialog = mount(SetupDialog, { target: root, anchor: learnDialog, props: { editor: state, setup: setupState, host: setupHost } });
+  const applyDialog = mount(ApplyDialog, { target: root, anchor: learnDialog, props: { editor: state, host: setupHost } });
   mount(PageManager, {
     target: byId("page-manager"),
     props: {
       editor: state, history, oncreate: createPage, onopen: openFiles, ondownload: downloadPage,
+      onopensetup: () => setupDialog.show(), onapply: () => applyDialog.show(),
+      canApply: typeof window.showDirectoryPicker === "function" && typeof window.showSaveFilePicker === "function",
       ondownloadall: downloadAll, onrestore: restoreEdit, onclose: closePage,
       onselect: (slot) => {
         selectPage(slot);
@@ -451,14 +463,8 @@ export async function mountPresetEditor(root, monitorUrl) {
     }
   }
 
-  function exportText(text) {
-    return text.endsWith("\n") ? text : text + "\n";
-  }
-
   function validatorUnavailable() {
-    return { valid: false, diagnostics: [{
-      message: "Firmware validator unavailable. Open the editor with all of its files in a WebAssembly-capable browser.",
-    }] };
+    return { valid: false, diagnostics: [{ message: validatorUnavailableMessage }] };
   }
 
   function validateForModel(validate, text, number, inventory) {
@@ -676,13 +682,6 @@ export async function mountPresetEditor(root, monitorUrl) {
     }
   });
 
-  function markSaved(number) {
-    const page = pages.get(number);
-    page.baseline.text = page.text;
-    page.baseline.slot = number;
-    page.placeholder = false;
-  }
-
   async function downloadPage() {
     const result = await checkPage();
     if (!result.valid) {
@@ -692,7 +691,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     if (!checkEditorFields()) return;
     const filename = fileName(state.activeSlot);
     downloadFile(filename, new Blob([exportText(state.text)], { type: "text/plain;charset=utf-8" }));
-    markSaved(state.activeSlot);
+    state.markSaved(state.activeSlot);
     scheduleSave();
     setStatus("Downloaded " + filename + ". Copy it to OPENCP/supersetup and eject the drive.");
   }
@@ -717,7 +716,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     }));
     const size = entries.reduce((total, entry) => total + entry.bytes.length, 0);
     downloadFile("open-captain-pages.zip", makeZipArchive(entries));
-    for (const number of pages.keys()) markSaved(number);
+    for (const number of pages.keys()) state.markSaved(number);
     scheduleSave();
     const warnings = [
       check.linkWarnings ? "Review the page navigation warnings." : "",
@@ -764,9 +763,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     if (document.visibilityState === "hidden") void saveWorkspace();
   });
   const editor = {
-    byId, source, pages, driveCapacity, readPage, propertyText, switchSection, actionSetting, setStatus, fileName, makePage, clearNavigation,
-    isDirty, selectPage, startPage, pageNumbers, pageLabel, exportText, validatorUnavailable,
-    downloadFile, markSaved, pagesChanged: scheduleSave, resetHistory: () => history.clear(),
+    byId, source, readPage, propertyText, switchSection, actionSetting, setStatus, pageLabel,
     get activeSlot() { return state.activeSlot; },
     get selectedSwitchLabel() { return state.selectedLabel; },
     get gestureLabel() { return gestureLabels[state.gesture]; },
@@ -775,7 +772,6 @@ export async function mountPresetEditor(root, monitorUrl) {
     setCommands: (value) => setProperty(switchSection(), actionSetting(), value, true),
   };
   mountMidiLearn(editor);
-  setupState = mountSetup(editor);
   if (stored.setup) setupState.restore(stored.setup);
   savedSetup = setupState.current();
   savedChanges = changes;

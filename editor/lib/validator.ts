@@ -287,4 +287,7 @@ async function createValidator(): Promise<Validator> {
 }
 
 /** Resolves to null when WebAssembly is unavailable. */
+export const validatorUnavailableMessage =
+  "Firmware validator unavailable. Open the editor with all of its files in a WebAssembly-capable browser.";
+
 export const captainValidator: Promise<Validator | null> = createValidator().catch(() => null);

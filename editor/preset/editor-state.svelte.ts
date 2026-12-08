@@ -27,6 +27,11 @@ export function pageDraft(page: PageDraft): PageDraft {
   return draft;
 }
 
+/** Page text as written to a file: the firmware expects a final newline. */
+export function exportText(text: string) {
+  return text.endsWith("\n") ? text : text + "\n";
+}
+
 export function fileName(slot: number) {
   return "page" + slot + ".txt";
 }
@@ -63,6 +68,13 @@ export class EditorState {
   selectSwitch(key: string) {
     this.selectedKey = key;
     this.step = 1;
+  }
+
+  markSaved(slot: number) {
+    const page = this.pages.get(slot)!;
+    page.baseline.text = page.text;
+    page.baseline.slot = slot;
+    page.placeholder = false;
   }
 
   isDirty(slot: number) {

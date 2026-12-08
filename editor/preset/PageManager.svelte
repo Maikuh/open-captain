@@ -13,9 +13,14 @@
     onrestore: (redo: boolean) => void;
     onselect: (slot: number) => void;
     onclose: () => void;
+    onopensetup: () => void;
+    onapply: () => void;
+    /** Applying writes to the drive through the File System Access API. */
+    canApply: boolean;
   }
 
-  let { editor, history, oncreate, onopen, ondownload, ondownloadall, onrestore, onselect, onclose }: Props = $props();
+  let { editor, history, oncreate, onopen, ondownload, ondownloadall, onrestore, onselect, onclose,
+    onopensetup, onapply, canApply }: Props = $props();
   let fileInput: HTMLInputElement;
   let undoButton: HTMLButtonElement;
   let redoButton: HTMLButtonElement;
@@ -40,8 +45,8 @@
   <button type="button" disabled={editor.busy} onclick={() => oncreate(true)}>New starter preset</button>
   <button type="button" disabled={editor.busy} onclick={() => fileInput.click()}>Open pages</button>
   <input bind:this={fileInput} type="file" accept=".txt,text/plain" multiple hidden onchange={openFiles}>
-  <button id="open-setup" type="button" disabled={editor.busy}>Open setup</button>
-  <button id="apply-setup" type="button" hidden>Apply to OPENCP</button>
+  <button type="button" disabled={editor.busy} onclick={onopensetup}>Open setup</button>
+  <button type="button" hidden={!canApply} onclick={onapply}>Apply to OPENCP</button>
   <button class="primary" type="button" disabled={editor.busy} onclick={ondownload}>Download page</button>
   <button type="button" disabled={editor.busy} onclick={ondownloadall}>Download all (.zip)</button>
   <button bind:this={undoButton} type="button" disabled={editor.busy || !history.canUndo} onclick={() => restore(false)}>Undo</button>

@@ -5,58 +5,6 @@ const monitorUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "monitor/";
 ---
 
 <div id="preset-editor" class="captain-tool captain-editor not-content" data-monitor-url={monitorUrl}>
-  <dialog class="editor-dialog" id="setup-dialog" aria-labelledby="setup-title">
-    <h1 id="setup-title">Open setup</h1>
-    <p>Choose the <code>OPENCP</code> drive, a copy of its setup folder, or a setup backup ZIP.</p>
-    <div class="file-actions setup-actions">
-      <button id="setup-open-folder" type="button">Choose setup folder</button>
-      <button id="setup-open-zip" type="button">Choose backup ZIP</button>
-      <input id="setup-folder" type="file" webkitdirectory multiple hidden>
-      <input id="setup-zip" type="file" accept=".zip,application/zip" hidden>
-      <input id="restore-folder" type="file" webkitdirectory multiple hidden>
-    </div>
-    <p id="setup-status" role="status"></p>
-    <section id="setup-loaded" aria-labelledby="setup-loaded-title" hidden>
-      <h2 id="setup-loaded-title">Current setup</h2>
-      <p id="setup-source"></p>
-      <div class="file-actions setup-actions">
-        <button id="setup-backup" type="button">Download original backup</button>
-        <button id="setup-edited-backup" type="button">Download edited backup</button>
-        <button id="setup-compare" type="button">Compare restore destination</button>
-      </div>
-      <p class="hint">Restoring includes edits to open pages. Select the destination's <code>OPENCP</code> drive to preview changes.</p>
-    </section>
-    <section id="setup-preview" aria-labelledby="setup-preview-title" hidden>
-      <h2 id="setup-preview-title">Restore preview</h2>
-      <p id="setup-destination"></p>
-      <ul id="setup-changes" class="setup-changes"></ul>
-      <p id="setup-restore-instructions"></p>
-      <div class="file-actions setup-actions">
-        <button id="destination-backup" type="button">Back up destination</button>
-        <button id="setup-restore" class="primary" type="button">Download restore files</button>
-      </div>
-    </section>
-    <form method="dialog" class="setup-close">
-      <button autofocus>Close</button>
-    </form>
-  </dialog>
-  <dialog class="editor-dialog" id="apply-dialog" aria-labelledby="apply-title">
-    <h1 id="apply-title">Apply to OPENCP</h1>
-    <p>Put the pedal in USB Setup, then choose its <code>OPENCP</code> drive.</p>
-    <label id="apply-capacity-label" hidden>Capacity of this older setup drive
-      <select id="apply-capacity">
-        <option value="64">64 KiB (RAM trial)</option>
-        <option value="512">512 KiB (installed firmware)</option>
-      </select>
-    </label>
-    <p id="apply-status" role="status"></p>
-    <ul id="apply-changes" class="setup-changes" hidden></ul>
-    <form id="apply-form" method="dialog" class="file-actions setup-actions" aria-labelledby="apply-title">
-      <button id="apply-close" value="close" autofocus>Close</button>
-      <button id="apply-choose" type="button">Choose OPENCP drive</button>
-      <button id="apply-confirm" class="primary" value="apply" hidden>Back up and apply</button>
-    </form>
-  </dialog>
   <dialog class="editor-dialog" id="learn-dialog" aria-labelledby="learn-title" aria-describedby="learn-target">
     <h1 id="learn-title">Learn MIDI</h1>
     <p id="learn-target"></p>

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { makeZipArchive, readZipDirectory } from "../editor/lib/zip.ts";
 import { serveSite } from "./site-server.ts";
@@ -285,6 +287,50 @@ async function checkSessionRestore(page: Page) {
   const edited = entries.find(({ name }) => name === "supersetup/page3.txt");
   assert(edited, "The edited backup is missing page3.txt.");
   assert.match(new TextDecoder().decode(await edited.read()), /page_name\s*=\s*\[Restored\]/);
+  await checkRestorePreview(page);
+}
+
+async function downloadedNames(page: Page, start: () => Promise<void>) {
+  const download = page.waitForEvent("download");
+  await start();
+  const file = await download;
+  return [file.suggestedFilename(), ...readZipDirectory((await readFile(await file.path())).buffer).map(({ name }) => name)];
+}
+
+// Comparing a restore destination lists the writes and removals, and each download holds its files.
+async function checkRestorePreview(page: Page) {
+  const setupDialog = page.getByRole("dialog", { name: "Open setup" });
+  const button = (name: string) => setupDialog.getByRole("button", { name, exact: true });
+  assert.deepEqual(await downloadedNames(page, () => button("Download original backup").click()),
+    ["open-captain-backup.zip", "OPENCP.ID", "supersetup/page3.txt"]);
+  await setupDialog.getByText("Downloaded the original setup backup.").waitFor();
+
+  const folder = await mkdtemp(join(tmpdir(), "open-captain-"));
+  try {
+    const drive = join(folder, "OPENCP");
+    await mkdir(join(drive, "supersetup"), { recursive: true });
+    await writeFile(join(drive, "OPENCP.ID"), "OPEN1\n");
+    await writeFile(join(drive, "supersetup", "page3.txt"), original);
+    await writeFile(join(drive, "supersetup", "page5.txt"), updated);
+    const chooser = page.waitForEvent("filechooser");
+    await button("Compare restore destination").click();
+    await (await chooser).setFiles(drive);
+    // The editor reads the chosen files lazily, so they stay on disk until the preview shows.
+    await setupDialog.getByRole("region", { name: "Restore preview" }).waitFor();
+  } finally {
+    await rm(folder, { recursive: true });
+  }
+  const preview = setupDialog.getByRole("region", { name: "Restore preview" });
+  await preview.getByText("OPENCP · 0 unchanged").waitFor();
+  assert.deepEqual(await preview.getByRole("listitem").allTextContents(),
+    ["Replace supersetup/page3.txt", "Remove supersetup/page5.txt"]);
+  await preview.getByText("Remove the listed files from OPENCP.", { exact: false }).waitFor();
+  assert.deepEqual(await downloadedNames(page, () => button("Back up destination").click()),
+    ["open-captain-destination-backup.zip", "OPENCP.ID", "supersetup/page3.txt", "supersetup/page5.txt"]);
+  assert.deepEqual(await downloadedNames(page, () => button("Download restore files").click()),
+    ["open-captain-restore.zip", "supersetup/page3.txt"]);
+  await setupDialog.getByText("Downloaded the restore files.", { exact: false }).waitFor();
+  await button("Close").click();
 }
 
 // Drafts from the localStorage autosave move to IndexedDB on the first visit after the update.
@@ -381,6 +427,9 @@ async function main() {
     assert.equal(await applyChanges.count(), 1);
     await apply.click();
     await waitText(applyStatus, "Applied 1 page.");
+    await choose.click();
+    await waitText(applyStatus, "The open pages already match OPENCP.");
+    assert.equal(await applyChanges.count(), 0);
     assert.equal(await page.evaluate(async () => {
       const root = await window.showDirectoryPicker();
       const pages = await root.getDirectoryHandle("supersetup");
@@ -415,7 +464,7 @@ async function main() {
     assert.deepEqual(errors, []);
     console.log("Chromium checked capacity, backup, interrupted apply, retry, simulated host feedback, " +
       "switch picker, switch inspector, page management, page settings, validation, navigation, session restore, " +
-      "and draft migration.");
+      "restore preview, and draft migration.");
   } finally {
     await browser.close();
   }
