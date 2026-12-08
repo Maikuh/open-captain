@@ -1,0 +1,38 @@
+---
+import { Icon } from "@astrojs/starlight/components";
+---
+
+<button type="button" class="theme-toggle sl-flex" aria-label="Switch to light theme">
+  <Icon name="moon" class="moon" />
+  <Icon name="sun" class="sun" />
+</button>
+
+<style>
+  .theme-toggle {
+    align-items: center;
+    padding: .5rem;
+    margin: -.5rem;
+    border: 0;
+    background: none;
+    color: var(--sl-color-gray-2);
+    cursor: pointer;
+  }
+  .theme-toggle:hover { color: var(--sl-color-white); }
+  .theme-toggle :global(svg) { font-size: 1.25rem; }
+  :global(:root[data-theme="light"]) .moon,
+  :global(:root:not([data-theme="light"])) .sun { display: none; }
+</style>
+
+<script>
+  // Shares Starlight's storage key, so the mobile menu's theme select stays in sync.
+  const label = () => `Switch to ${document.documentElement.dataset.theme === "light" ? "dark" : "light"} theme`;
+  for (const button of document.querySelectorAll<HTMLButtonElement>(".theme-toggle")) {
+    button.setAttribute("aria-label", label());
+    button.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("starlight-theme", next);
+      button.setAttribute("aria-label", label());
+    });
+  }
+</script>

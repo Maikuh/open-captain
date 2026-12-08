@@ -27,6 +27,8 @@ body.captain-tool { margin: 0; }
 .captain-tool .file-actions, .captain-tool .snippets, .captain-tool .examples { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .captain-tool .tool-body { padding-bottom: 2rem; }
 .captain-tool .preset-shell { display: contents; }
+.captain-tool .preset-shell[data-restoring] > * { visibility: hidden; }
+.captain-tool .editor-loading { min-height: 100vh; }
 .captain-tool h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.3rem); font-weight: 650; line-height: 1.1; letter-spacing: -.048em; }
 .captain-tool h2 { margin: 0 0 1rem; font-size: 1.15rem; font-weight: 660; letter-spacing: -.02em; }
 .captain-tool p { margin: .55rem 0 0; color: var(--muted); }

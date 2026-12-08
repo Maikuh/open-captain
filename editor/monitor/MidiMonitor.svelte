@@ -61,7 +61,7 @@
 
 <div class="tool-body monitor">
   <div class="intro">
-    <p>Watch USB MIDI from your pedal and send feedback to it.</p>
+    <p>Watch USB MIDI from your pedal and send feedback to it. Build pages in the <a href="../editor/">preset editor</a>.</p>
   </div>
   <ModelSelect id="monitor-model" />
 

@@ -27,6 +27,8 @@
   let learnDialog: LearnDialog;
   let switchPicker: SwitchPicker;
   let sourcePanel: SourcePanel;
+  // Hidden until the stored session is back, so the blank start page never flashes.
+  let restoring = $state(true);
 
   const view: EditorView = {
     focusSwitch: () => switchPicker.focusSelected(),
@@ -46,7 +48,7 @@
 
   onMount(() => {
     const unsubscribe = captainModels.subscribe((model) => controller.setModel(model));
-    void controller.start(view);
+    void controller.start(view).finally(() => (restoring = false));
     return () => {
       unsubscribe();
       void controller.saveNow();
@@ -77,7 +79,7 @@
 <svelte:document onkeydown={shortcut}
   onvisibilitychange={() => { if (document.visibilityState === "hidden") void controller.saveNow(); }} />
 
-<div bind:this={shell} class="preset-shell">
+<div bind:this={shell} class="preset-shell" data-restoring={restoring || undefined}>
   <SetupDialog bind:this={setupDialog} {editor} {setup} host={controller.setupHost} />
   <ApplyDialog bind:this={applyDialog} {editor} host={controller.setupHost} />
   <LearnDialog bind:this={learnDialog} {editor} onapply={(commands, replace) => controller.applyLearned(commands, replace)} />

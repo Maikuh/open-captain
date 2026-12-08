@@ -3,7 +3,7 @@ title: Firmware and MIDI Tools
 template: splash
 pagefind: false
 hero:
-  title: Open Captain
+  title: '<span class="hero-name">Open Captain</span> Firmware for MIDI Captain.'
   tagline: Open-source firmware for the ten-switch PaintAudio controller. Configure scenes, stomps, and MIDI in SuperMode.
   image:
     html: |
@@ -33,14 +33,14 @@ hero:
       icon: right-arrow
     - text: Open preset editor
       link: editor/
-      variant: minimal
+      variant: secondary
 ---
 
-import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+import FeatureLinks from "../../components/FeatureLinks.astro";
 
-<CardGrid>
-  <LinkCard title="Features" description="Compare SuperMode, MIDI Clock, expression, and setup tools with stock FW 5.x." href="docs/features/" />
-  <LinkCard title="Preset library" description="Start with examples for scenes and stomps, tap tempo, or MIDI feedback." href="docs/examples/" />
-  <LinkCard title="MIDI quick reference" description="Look up switch numbers, CC values, and SysEx messages to send to your Captain." href="docs/midi-reference/" />
-  <LinkCard title="MIDI Monitor" description="Inspect incoming messages and send CC, SysEx, LED, and tap tempo tests." href="monitor/" />
-</CardGrid>
+<FeatureLinks items={[
+  { title: "Features", details: "Compare SuperMode, MIDI Clock, expression, and setup tools with stock FW 5.x.", href: "docs/features/", action: "Compare firmware" },
+  { title: "Preset library", details: "Start with examples for scenes and stomps, tap tempo, or MIDI feedback.", href: "docs/examples/", action: "Browse presets" },
+  { title: "MIDI quick reference", details: "Look up switch numbers, CC values, and SysEx messages to send to your Captain.", href: "docs/midi-reference/", action: "Look up MIDI messages" },
+  { title: "MIDI Monitor", details: "Inspect incoming messages and send CC, SysEx, LED, and tap tempo tests.", href: "monitor/", action: "Open monitor" },
+]} />

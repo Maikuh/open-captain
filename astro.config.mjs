@@ -9,13 +9,19 @@ import { siteLinks } from "./site/plugins/site-links.mjs";
 const basePath = (process.env.CAPTAIN_SITE_BASE ?? "").replace(/^\/+|\/+$/g, "");
 const siteUrl = process.env.CAPTAIN_SITE_URL;
 const repository = (process.env.CAPTAIN_REPOSITORY_URL || "https://github.com/Maikuh/open-captain").replace(/\/$/, "");
-const docs = [
-  "getting-started", "features", "compatibility", "supermode",
-  "midi-reference", "examples", "gold-radio", "recovery",
-];
+const docs = {
+  "getting-started": "Installation",
+  features: "Features",
+  compatibility: "Compatibility",
+  supermode: "SuperMode",
+  "midi-reference": "MIDI quick reference",
+  examples: "Example presets",
+  "gold-radio": "Wireless MIDI",
+  recovery: "Recovery and stock FW5",
+};
 
 // VitePress published /docs/<page>.html; keep those links working.
-const redirects = Object.fromEntries(docs.map((page) => [`/docs/${page}.html`, `/docs/${page}/`]));
+const redirects = Object.fromEntries(Object.keys(docs).map((page) => [`/docs/${page}.html`, `/docs/${page}/`]));
 
 export default defineConfig({
   site: siteUrl ? new URL(siteUrl).origin : undefined,
@@ -23,6 +29,7 @@ export default defineConfig({
   srcDir: "./site",
   outDir: "./build-site",
   trailingSlash: "always",
+  prefetch: { prefetchAll: true },
   markdown: { processor: satteri({ hastPlugins: [siteLinks] }) },
   integrations: [
     starlight({
@@ -31,11 +38,15 @@ export default defineConfig({
       favicon: "/favicon.png",
       social: [{ icon: "github", label: "GitHub", href: repository }],
       customCss: ["./editor/captain-face.css", "./site/styles/theme.css"],
-      components: { Footer: "./site/components/Footer.astro" },
+      components: {
+        Header: "./site/components/Header.astro",
+        SiteTitle: "./site/components/SiteTitle.astro",
+        Footer: "./site/components/Footer.astro",
+      },
       sidebar: [
         {
           label: "Using Open Captain",
-          items: docs.map((page) => ({ slug: `docs/${page}` })),
+          items: Object.entries(docs).map(([page, label]) => ({ slug: `docs/${page}`, label })),
         },
         {
           label: "Tools",

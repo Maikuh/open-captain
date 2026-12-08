@@ -1,0 +1,76 @@
+---
+interface Props {
+  items: { title: string; details: string; href: string; action: string }[];
+}
+
+const { items } = Astro.props;
+---
+
+<ul class="feature-links not-content" role="list">
+  {items.map(({ title, details, href, action }) => (
+    <li>
+      <a href={href}>
+        <h2>{title}</h2>
+        <p>{details}</p>
+        <span class="action">{action} <span aria-hidden="true">→</span></span>
+      </a>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .feature-links {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    padding: 0;
+    list-style: none;
+  }
+  a {
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+    height: 100%;
+    padding: 1.4rem 1.5rem;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: .75rem;
+    background: var(--sl-color-gray-6);
+    box-shadow: var(--sl-shadow-sm);
+    color: inherit;
+    text-decoration: none;
+    transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+  }
+  a:hover, a:focus-visible {
+    border-color: var(--sl-color-text-accent);
+    box-shadow: var(--sl-shadow-md);
+    transform: translateY(-2px);
+  }
+  h2 {
+    margin: 0;
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-lg);
+    font-weight: 600;
+    letter-spacing: -.01em;
+  }
+  p {
+    flex: 1;
+    margin: 0;
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+    line-height: 1.7;
+  }
+  .action {
+    color: var(--sl-color-text-accent);
+    font-size: var(--sl-text-sm);
+    font-weight: 500;
+  }
+  .action span { display: inline-block; transition: transform .15s ease; }
+  a:hover .action span { transform: translateX(3px); }
+  @media (min-width: 50rem) {
+    .feature-links { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    a, .action span { transition: none; }
+    a:hover, a:focus-visible, a:hover .action span { transform: none; }
+  }
+</style>

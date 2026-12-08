@@ -1,0 +1,26 @@
+---
+const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
+---
+
+<a href={siteTitleHref} class="site-title sl-flex" translate="no">{siteTitle}</a>
+
+<style>
+  .site-title {
+    align-items: center;
+    gap: .55rem;
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-base);
+    font-weight: 600;
+    letter-spacing: -.02em;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .site-title::before {
+    content: "";
+    flex: none;
+    width: .62rem;
+    height: .62rem;
+    border: .14rem solid var(--sl-color-text-accent);
+    border-radius: 50%;
+  }
+</style>

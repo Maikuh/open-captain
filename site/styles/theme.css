@@ -28,7 +28,114 @@
   --sl-color-accent-high: #08614d;
 }
 
-.hero .captain-face { width: min(100%, 36rem); }
+/* One centered container for the header and every page, so nothing shifts between pages. */
+:root { --site-width: 84rem; }
+/* Starlight pads content less than the header until 72rem; match them so edges line up. */
+@media (min-width: 50em) {
+  :root { --sl-content-pad-x: var(--sl-nav-pad-x); }
+}
+:root:not([data-has-sidebar]) {
+  --sl-content-width: calc(var(--site-width) - 2 * var(--sl-content-pad-x));
+}
+@media (min-width: 84rem) {
+  /* Doubled :root outranks Starlight's own inline-start rule. */
+  :root:root[data-has-sidebar] {
+    --site-gutter: calc((100vw - var(--site-width)) / 2);
+    --sl-content-inline-start: calc(var(--sl-sidebar-width) + var(--site-gutter));
+  }
+  :root[data-has-sidebar] .sidebar-pane { inset-inline-start: var(--site-gutter); }
+  :root[data-has-sidebar] .main-frame { padding-inline-end: var(--site-gutter); }
+}
+
+/* Cross-page fade instead of a blank flash; the header stays put. */
+@view-transition { navigation: auto; }
+header.header { view-transition-name: site-header; }
+
+/* Heading scale and tracking from the VitePress theme; Starlight's defaults run larger. */
+:root {
+  --sl-text-h1: 2rem;
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.25rem;
+  --sl-text-h4: 1.125rem;
+}
+h1, h2, h3 { letter-spacing: -.02em; }
+.sl-markdown-content h2:not(:where(.not-content *)) {
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--sl-color-hairline);
+}
+
+.sidebar-content .large {
+  font-size: var(--sl-text-sm);
+  font-weight: 700;
+}
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover,
+.sidebar-content a[aria-current="page"]:focus {
+  background: transparent;
+  color: var(--sl-color-text-accent);
+  font-weight: 500;
+}
+
+.hero {
+  grid-template-columns: 100%;
+}
+.hero h1 {
+  font-size: clamp(2.2rem, 5.8vw, 3.9rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -.05em;
+  text-wrap: balance;
+}
+.hero-name {
+  display: block;
+  color: var(--sl-color-text-accent);
+}
+.hero .tagline {
+  max-width: 31rem;
+  font-size: clamp(var(--sl-text-lg), 2.4vw, var(--sl-text-2xl));
+  font-weight: 500;
+  line-height: 1.5;
+}
+.hero .actions { gap: .75rem; align-items: center; }
+.hero .actions .sl-link-button {
+  padding: .7rem 1.35rem;
+  font-size: var(--sl-text-base);
+  font-weight: 600;
+  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.hero .actions .sl-link-button.primary {
+  gap: .75rem;
+  padding-inline-end: .45rem;
+  box-shadow: 0 0 0 0 transparent;
+}
+.hero .actions .sl-link-button.primary:hover {
+  box-shadow: 0 0 0 .3rem var(--sl-color-accent-low);
+}
+.hero .actions .sl-link-button.primary svg {
+  box-sizing: content-box;
+  padding: .35rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sl-color-black) 16%, transparent);
+  transition: transform .15s ease;
+}
+.hero .actions .sl-link-button.primary:hover svg { transform: translateX(3px); }
+.hero .actions .sl-link-button.secondary {
+  border-color: var(--sl-color-gray-5);
+  color: var(--sl-color-white);
+}
+.hero .actions .sl-link-button.secondary:hover {
+  border-color: var(--sl-color-text-accent);
+  background: var(--sl-color-gray-6);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero .actions .sl-link-button.primary:hover svg { transform: none; }
+}
+.hero > .hero-html { width: min(100%, 36rem); }
+.hero .captain-face { width: 100%; }
+@media (min-width: 50rem) {
+  .hero { grid-template-columns: 1fr 1fr; gap: 2rem; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .hero .captain-face { animation: captain-ready .45s ease-out both; }
@@ -38,8 +145,15 @@
   }
 }
 
-/* Tool pages need more room than prose. */
-:root:has(.captain-tool) { --sl-content-width: 72rem; }
+/* Tool titles sit right above the tool. */
+:root:has(.captain-tool) .content-panel:first-of-type { padding-bottom: 0; }
+:root:has(.captain-tool) .content-panel + .content-panel { padding-top: .5rem; border-top: 0; }
+:root:has(.captain-tool) h1#_top {
+  font-size: clamp(2rem, 5vw, 3.3rem);
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -.048em;
+}
 
 .captain-tool {
   --tool-background: var(--sl-color-bg);

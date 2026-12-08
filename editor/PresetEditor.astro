@@ -8,9 +8,11 @@ const monitorUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "monitor/";
 <div class="captain-tool captain-editor not-content">
   <div class="tool-body">
     <div class="intro">
-      <p>Edit SuperMode pages for your <code>OPENCP</code> setup drive.</p>
+      <p>Edit SuperMode pages for your <code>OPENCP</code> setup drive. Check what the pedal sends with the <a href={monitorUrl}>MIDI monitor</a>.</p>
     </div>
-    <Editor client:only="svelte" monitorUrl={monitorUrl} />
+    <Editor client:only="svelte" monitorUrl={monitorUrl}>
+      <div slot="fallback" class="editor-loading"></div>
+    </Editor>
     <footer>
       <div class="examples">
         <span>Examples</span>
