@@ -8,7 +8,7 @@
     "build": "bun run --bun astro build",
     "preview": "bun run --bun astro preview",
     "test": "bun tests/test_editor_validator.ts && bun tests/test_editor_parity.ts && bun tests/test_midi_monitor.ts",
-    "test:browser": "node tests/test_editor_browser.ts && node tests/test_midi_monitor_browser.ts",
+    "test:browser": "node tests/test_editor_browser.ts && node tests/test_midi_monitor_browser.ts && node tests/test_midi_learn_browser.ts",
     "typecheck": "tsc -p ."
   },
   "devDependencies": {

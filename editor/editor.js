@@ -4,9 +4,7 @@ import { captainPageText } from "./lib/page-text.ts";
 import { makeZipArchive } from "./lib/zip.ts";
 import { driveCapacity } from "./lib/setup-files.ts";
 import { hexBytes, describeMidi } from "./lib/midi-messages.ts";
-import {
-  eventCommands, gestureLabels, setting,
-} from "./lib/page-model.ts";
+import { setting } from "./lib/page-model.ts";
 import { openSessionStore } from "./lib/session-store.ts";
 import { mount } from "svelte";
 import { EditHistory } from "./preset/edit-history.svelte.ts";
@@ -15,6 +13,7 @@ import { SetupState } from "./preset/setup-state.svelte.ts";
 import ModelSelect from "./components/ModelSelect.svelte";
 import PageManager from "./preset/PageManager.svelte";
 import ApplyDialog from "./preset/ApplyDialog.svelte";
+import LearnDialog from "./preset/LearnDialog.svelte";
 import NavigationPanel from "./preset/NavigationPanel.svelte";
 import PageSettings from "./preset/PageSettings.svelte";
 import SetupDialog from "./preset/SetupDialog.svelte";
@@ -22,7 +21,6 @@ import SwitchInspector from "./preset/SwitchInspector.svelte";
 import SwitchPicker from "./preset/SwitchPicker.svelte";
 import ValidationPanel from "./preset/ValidationPanel.svelte";
 import { eventGestures, linkReport } from "./preset/page-links.ts";
-import { mountMidiLearn } from "./midi-learn.js";
 
 export async function mountPresetEditor(root, monitorUrl) {
   const byId = (id) => root.querySelector("#" + id);
@@ -30,6 +28,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   const keyNames = captainModels.keyOrder;
   const defaultPage = "[GlobalSetup]\npage_name = [MIDI]\n";
   const pageLimit = 100;
+  const maxLineBytes = 2047;
   // Only the 10s has a persistent drive; the other models run the 64 KiB RAM trial.
   const modelCapacity = () => state.model.id === "10s" ? driveCapacity : 64 * 1024;
   const state = new EditorState();
@@ -103,9 +102,10 @@ export async function mountPresetEditor(root, monitorUrl) {
     pagesChanged: scheduleSave, resetHistory: () => history.clear(),
   };
   const setupState = new SetupState(state, setupHost);
-  const learnDialog = byId("learn-dialog");
-  const setupDialog = mount(SetupDialog, { target: root, anchor: learnDialog, props: { editor: state, setup: setupState, host: setupHost } });
-  const applyDialog = mount(ApplyDialog, { target: root, anchor: learnDialog, props: { editor: state, host: setupHost } });
+  const dialogAnchor = root.firstChild;
+  const setupDialog = mount(SetupDialog, { target: root, anchor: dialogAnchor, props: { editor: state, setup: setupState, host: setupHost } });
+  const applyDialog = mount(ApplyDialog, { target: root, anchor: dialogAnchor, props: { editor: state, host: setupHost } });
+  const learnDialog = mount(LearnDialog, { target: root, anchor: dialogAnchor, props: { editor: state, onapply: applyLearned } });
   mount(PageManager, {
     target: byId("page-manager"),
     props: {
@@ -129,8 +129,24 @@ export async function mountPresetEditor(root, monitorUrl) {
   });
   mount(SwitchInspector, {
     target: byId("switch-inspector"),
-    props: { editor: state, onset: (name, value, list) => setProperty(switchSection(), name, value, list) },
+    props: {
+      editor: state, onset: (name, value, list) => setProperty(switchSection(), name, value, list),
+      onlearn: () => learnDialog.show(),
+    },
   });
+
+  function applyLearned(commands, replace) {
+    const section = switchSection();
+    const setting = actionSetting();
+    const page = readPage(propertyText(source.value, section, setting, commands, true));
+    const line = page.properties.get(section + "/" + setting).at(-1).index;
+    if (new TextEncoder().encode(page.lines[line]).length > maxLineBytes) {
+      return "This command list exceeds the firmware’s 2,047-byte line limit. Remove some captured messages or use a shorter list.";
+    }
+    setProperty(section, setting, commands, true);
+    setStatus((replace ? "Replaced commands" : "Appended MIDI messages") + " for switch " + state.selectedLabel + ".");
+    return null;
+  }
   mount(ValidationPanel, { target: byId("validation-panel"), props: { editor: state, oncheck: checkPage, onjump: showSourceLine } });
   mount(NavigationPanel, { target: byId("navigation-panel"), props: { editor: state, oncheck: checkNavigation, onopen: showGesture } });
 
@@ -762,16 +778,6 @@ export async function mountPresetEditor(root, monitorUrl) {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void saveWorkspace();
   });
-  const editor = {
-    byId, source, readPage, propertyText, switchSection, actionSetting, setStatus, pageLabel,
-    get activeSlot() { return state.activeSlot; },
-    get selectedSwitchLabel() { return state.selectedLabel; },
-    get gestureLabel() { return gestureLabels[state.gesture]; },
-    get step() { return state.currentStep; },
-    currentCommands: () => eventCommands(state.page, state.selectedKey, state.actionSetting),
-    setCommands: (value) => setProperty(switchSection(), actionSetting(), value, true),
-  };
-  mountMidiLearn(editor);
   if (stored.setup) setupState.restore(stored.setup);
   savedSetup = setupState.current();
   savedChanges = changes;

@@ -8,9 +8,10 @@
     editor: EditorState;
     /** Writes `name` in the selected switch's section; `list` replaces every earlier line of it. */
     onset: (name: string, value: string, list?: boolean) => void;
+    onlearn: () => void;
   }
 
-  let { editor, onset }: Props = $props();
+  let { editor, onset, onlearn }: Props = $props();
 
   const ledModes = [
     ["normal", "Independent"], ["tap", "Tap tempo"], ["select", "Scene group 1"], ["select1", "Scene group 2"],
@@ -85,7 +86,7 @@
     <button type="button" onclick={() => appendCommand(command)}>{label}</button>
   {/each}
 </div>
-<button id="learn-midi" type="button" disabled={editor.busy}>Learn MIDI</button>
+<button id="learn-midi" type="button" disabled={editor.busy} onclick={onlearn}>Learn MIDI</button>
 <p id="command-help" class="hint">Commands run left to right. The SysEx example sends an Identity Request.</p>
 <FeedbackFields feedback={key.feedback} stepCount={key.steps} oncommit={(setting) => onset("feedback", setting)} />
 <details class="led-settings">

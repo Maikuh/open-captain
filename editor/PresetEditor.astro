@@ -5,30 +5,6 @@ const monitorUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "monitor/";
 ---
 
 <div id="preset-editor" class="captain-tool captain-editor not-content" data-monitor-url={monitorUrl}>
-  <dialog class="editor-dialog" id="learn-dialog" aria-labelledby="learn-title" aria-describedby="learn-target">
-    <h1 id="learn-title">Learn MIDI</h1>
-    <p id="learn-target"></p>
-    <label class="learn-port">MIDI input
-      <select id="learn-input" disabled></select>
-    </label>
-    <div class="file-actions learn-actions">
-      <button id="learn-listen" type="button" disabled>Start capture</button>
-      <label class="learn-sysex" for="learn-sysex"><input id="learn-sysex" type="checkbox" disabled> Include SysEx</label>
-      <button id="learn-connect" type="button" hidden>Retry MIDI access</button>
-    </div>
-    <p id="learn-status" role="status"></p>
-    <p id="learn-count" class="hint" hidden></p>
-    <section id="learn-preview" aria-labelledby="learn-preview-title" hidden>
-      <h2 id="learn-preview-title">Captured messages</h2>
-      <ol id="learn-messages" class="learn-messages"></ol>
-      <p id="learn-current" hidden>Current commands <code id="learn-existing"></code></p>
-    </section>
-    <form method="dialog" class="file-actions learn-footer">
-      <button id="learn-cancel" type="submit" autofocus>Cancel</button>
-      <button id="learn-replace" type="button" hidden>Replace commands</button>
-      <button id="learn-append" class="primary" type="button" disabled>Append sequence</button>
-    </form>
-  </dialog>
   <div class="tool-body">
     <div class="intro">
       <p>Edit SuperMode pages for your <code>OPENCP</code> setup drive.</p>
