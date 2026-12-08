@@ -8,16 +8,18 @@
     "build": "bun run --bun astro build",
     "preview": "bun run --bun astro preview",
     "test": "bun tests/test_editor_validator.ts && bun tests/test_editor_parity.ts && bun tests/test_midi_monitor.ts",
-    "test:browser": "node tests/test_editor_browser.ts",
+    "test:browser": "node tests/test_editor_browser.ts && node tests/test_midi_monitor_browser.ts",
     "typecheck": "tsc -p ."
   },
   "devDependencies": {
     "@astrojs/markdown-satteri": "0.4.10",
     "@astrojs/starlight": "0.43.2",
+    "@astrojs/svelte": "9.1.6",
     "@types/bun": "1.4.5",
     "astro": "7.4.14",
     "playwright": "1.65.0",
     "satteri": "0.11.7",
+    "svelte": "5.60.2",
     "typescript": "7.0.2"
   }
 }

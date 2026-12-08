@@ -8,10 +8,10 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,
-    "types": ["bun"],
+    "types": ["bun", "svelte"],
     "strict": true,
     "skipLibCheck": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["editor/lib/**/*.ts", "tests/*.ts"]
+  "include": ["editor/lib/**/*.ts", "editor/monitor/*.svelte.ts", "tests/*.ts"]
 }

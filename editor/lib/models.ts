@@ -31,25 +31,30 @@ export const captainModels = (() => {
     try { selected = find(window.localStorage.getItem(storageKey)) ?? selected; } catch {}
   }
 
-  function select(id: string) {
+  function select(id: string | null) {
     const model = find(id);
     if (!model || selected === model) return;
     selected = model;
     if (typeof window !== "undefined") {
-      try { window.localStorage.setItem(storageKey, id); } catch {}
+      try { window.localStorage.setItem(storageKey, model.id); } catch {}
     }
     for (const listener of listeners) listener(selected);
+  }
+
+  /** Calls `listener` with the selected model now and on every change; returns an unsubscribe. */
+  function subscribe(listener: (model: DeviceModel) => void) {
+    listeners.add(listener);
+    listener(selected);
+    return () => { listeners.delete(listener); };
   }
 
   function bind(field: HTMLSelectElement, render: (model: DeviceModel) => void) {
     field.replaceChildren(...models.map(({ id, name }) => new Option(name, id)));
     field.addEventListener("change", () => select(field.value));
-    const update = (model: DeviceModel) => {
+    subscribe((model) => {
       field.value = model.id;
       render(model);
-    };
-    listeners.add(update);
-    update(selected);
+    });
   }
 
   function label(model: DeviceModel, key: string) {
@@ -81,5 +86,5 @@ export const captainModels = (() => {
     return lines.join("\n") + "\n";
   }
 
-  return { keyOrder, bind, select, label, unavailableKeys, starter, current: () => selected };
+  return { keyOrder, models, subscribe, bind, select, label, unavailableKeys, starter, current: () => selected };
 })();

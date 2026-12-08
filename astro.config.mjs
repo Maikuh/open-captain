@@ -1,5 +1,6 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import svelte from "@astrojs/svelte";
 import { satteri } from "@astrojs/markdown-satteri";
 import { copyStaticFiles } from "./site/plugins/copy-static-files.mjs";
 import { legacyRedirects } from "./site/plugins/legacy-redirects.mjs";
@@ -46,6 +47,7 @@ export default defineConfig({
         },
       ],
     }),
+    svelte(),
     legacyRedirects(redirects),
     copyStaticFiles(["LICENSE", "editor/validator-notices.txt", "examples/**/*.txt"]),
   ],

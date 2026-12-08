@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
-import { chromium, type Browser, type Locator, type Page, type Route } from "playwright";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { makeZipArchive, readZipDirectory } from "../editor/lib/zip.ts";
+import { serveSite } from "./site-server.ts";
 
 declare global {
   interface Window {
@@ -11,22 +11,6 @@ declare global {
     putFile(directory: FileSystemDirectoryHandle, name: string, text: string): Promise<void>;
     failWrite?: boolean;
   }
-}
-
-// Serves the site built by `bun run build`, so the test runs the editor as published.
-const site = join(import.meta.dirname, "../build-site");
-const types: Record<string, string> = {
-  ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
-  ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".txt": "text/plain",
-};
-
-async function serveSite(route: Route) {
-  const path = decodeURIComponent(new URL(route.request().url()).pathname);
-  const file = normalize(join(site, path.endsWith("/") ? path + "index.html" : path));
-  const type = types[extname(file)];
-  if (!type || !file.startsWith(site)) return route.fulfill({ status: 404 });
-  const body = await readFile(file).catch(() => null);
-  return body ? route.fulfill({ contentType: type, body }) : route.fulfill({ status: 404 });
 }
 
 const original = "[GlobalSetup]\r\npage_name=[Original]\r\n";

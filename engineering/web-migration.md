@@ -136,6 +136,18 @@ Small (600 lines) and self-contained, so it is the trial run for patterns:
 - Keep `applyTest(hash)` behaviour: the editor's "test switch" links open `/monitor/#...`.
 - Settle the component conventions here: file naming, props, where state lives, how styles are scoped.
 
+### Conventions (as built)
+
+- **Layout.** One folder per tool: `editor/monitor/` holds `MidiMonitor.svelte` (the root) and one PascalCase component per panel. The Astro page only wraps the root in `.captain-tool.not-content` and loads it with `client:load`.
+- **State.** Behaviour lives in classes in kebab-case `*.svelte.ts` files (`MidiConnection`, `ActivityLog`, `ClockInput`, `ClockOutput`, `MessageDraft`), with `$state` and `$derived` fields. The root creates them and passes them to panels as props. Panels hold only view state such as element refs and one-off status text.
+- **Wiring.** Classes don't import each other's instances. Where one reacts to another (a port disconnects, so the clock stops) the root connects them through a callback object, keeping the order of side effects explicit rather than hidden in `$effect`s.
+- **Browser APIs.** The server render uses defaults. Everything that reads `window`, `navigator`, `localStorage` or the URL hash runs in the root's `onMount`, so hydration matches the HTML.
+- **Shared modules.** `captainModels.subscribe()` returns an unsubscribe; components use it in `onMount`. `editor/lib` stays framework-free.
+- **Forms.** Use `bind:value` on fields held by state classes, and function bindings (`bind:value={() => get, (v) => set(v)}`) where setting a value has side effects. Fieldsets that don't apply are removed with `{#if}`; their values persist in the class.
+- **Styles.** Each component has a scoped `<style>` block. `editor.css` stays the tool-wide base: tokens, form controls, `.section-heading`, `.form-grid`, `.hint`, `[data-error]`, `.visually-hidden`. Status lines are `<p role="status" data-error>`.
+- **Types.** `tsc` checks `*.svelte.ts`. `svelte-check` cannot check `.svelte` and `.astro` files until TypeScript 7.1: its TS 6 path needs the JS API that TS 7.0 lacks, and `--experimental-ts7` requires 7.1. Until then, `astro build` catches compile errors and the browser tests catch behaviour.
+- **Tests.** `tests/test_midi_monitor_browser.ts` stubs Web MIDI with `addInitScript`. It was written against the vanilla monitor and passes unchanged on the Svelte one.
+
 ## Phase 5: Preset Editor to Svelte
 
 Port incrementally inside the running app:
@@ -168,7 +180,7 @@ Run the Playwright suite after every panel.
 | WASM staleness | Same job, new output path |
 | Browser | Playwright against `astro build` + `astro preview`; role/label selectors |
 | Site build | `astro build` in `checks.yml` and `pages.yml` |
-| Type check | Add `astro check` (covers `.astro`, `.svelte`, `.ts`) |
+| Type check | `tsc` for `.ts` and `*.svelte.ts`; add `svelte-check --experimental-ts7` once TypeScript 7.1 is stable (`astro check` needs TS ≤ 6) |
 | Release script | Still runs the validator and monitor tests |
 
 ## Open decisions
@@ -178,9 +190,9 @@ Run the Playwright suite after every panel.
    - (b) Attach a single-file HTML build of the editor and monitor to each release (everything inlined, including the WASM).
    - (c) A service worker so the hosted site works offline and can be installed.
 
-   Recommendation: (a) now, (c) later if users ask. (b) is the cheapest way to keep the README promise exactly.
+   Decided: (a), in phase 1. (c) later if users ask.
 2. **URL format.** Decided: clean directory URLs (`/docs/features/`), with redirect files at the old `/docs/*.html` paths. Update the README links in phase 3.
-3. **Full TypeScript vs JSDoc + `checkJs`.** Recommendation: TypeScript in `editor/lib` and the Svelte components. The firmware-generated model types are the main beneficiary.
+3. **Full TypeScript vs JSDoc + `checkJs`.** Decided: TypeScript in `editor/lib` and the Svelte components.
 4. **Bun as the runtime for Astro.** Keep it if phase 0 builds cleanly. Otherwise run Astro on Node and keep Bun as the package manager and test runner.
 
 ## Risks
@@ -192,7 +204,7 @@ Run the Playwright suite after every panel.
 | Lost user drafts | Migrate `open-captain.editor-drafts.v1`; keep the model storage key |
 | Regressions during the editor port | Role-based Playwright suite landed in phase 1; one panel per PR |
 | Bun/Astro incompatibility | Phase 0 spike; Node fallback |
-| Web MIDI / File System Access behave differently inside islands | Covered by `client:only` (no SSR of browser APIs); Playwright stubs as today |
+| Web MIDI / File System Access behave differently inside islands | Browser APIs only in `onMount` (or `client:only`); Playwright stubs Web MIDI and the file pickers |
 
 ## Suggested PR sequence
 
