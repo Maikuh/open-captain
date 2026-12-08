@@ -5,7 +5,7 @@ export function mountSetup(editor) {
   const {
     byId, pages, driveCapacity, setStatus, fileName, makePage, clearNavigation, isDirty,
     selectPage, startPage, pageNumbers, exportText, validatorUnavailable, downloadFile,
-    markSaved, renderPagePicker, resetHistory,
+    markSaved, pagesChanged, resetHistory,
   } = editor;
 
   const setupDialog = byId("setup-dialog");
@@ -294,7 +294,7 @@ export function mountSetup(editor) {
       if (!stillOpen()) return;
       downloadSetup("open-captain-edited-backup.zip", files);
       for (const number of pages.keys()) if (!pages.get(number).placeholder) markSaved(number);
-      renderPagePicker();
+      pagesChanged();
       reportSetup("Downloaded the edited setup backup.");
     });
   });
@@ -523,7 +523,7 @@ export function mountSetup(editor) {
           error.message + " Reopen the drive to preview the remaining changes.");
       } finally {
         clearApplyPreview();
-        renderPagePicker();
+        pagesChanged();
       }
       showApplyStatus("Applied " + applied + (applied === 1 ? " page. " : " pages. ") +
         "Eject OPENCP and use the pedal's resume switch to return to play.");

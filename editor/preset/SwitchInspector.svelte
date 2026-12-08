@@ -85,7 +85,7 @@
     <button type="button" onclick={() => appendCommand(command)}>{label}</button>
   {/each}
 </div>
-<button id="learn-midi" type="button">Learn MIDI</button>
+<button id="learn-midi" type="button" disabled={editor.busy}>Learn MIDI</button>
 <p id="command-help" class="hint">Commands run left to right. The SysEx example sends an Identity Request.</p>
 <FeedbackFields feedback={key.feedback} stepCount={key.steps} oncommit={(setting) => onset("feedback", setting)} />
 <details class="led-settings">

@@ -110,6 +110,49 @@ async function checkSwitchInspector(page: Page) {
   await learn.getByRole("button", { name: "Cancel" }).click();
 }
 
+// New, download, undo, redo and close keep the page picker and status line in step.
+async function checkPageManagement(page: Page) {
+  const picker = page.getByLabel("Current page");
+  const status = page.locator("#status");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("New page").click();
+  await waitText(status, "Created page2.txt.");
+  assert.equal(await picker.inputValue(), "2");
+  assert.deepEqual(await picker.locator("option").allTextContents(),
+    ["page0.txt · Updated", "page1.txt · MIDI (unsaved)", "page2.txt · MIDI (unsaved)"]);
+
+  const download = page.waitForEvent("download");
+  await button("Download page").click();
+  assert.equal((await download).suggestedFilename(), "page2.txt");
+  await waitText(status, "Downloaded page2.txt.");
+  assert.equal(await picker.locator("option:checked").textContent(), "page2.txt · MIDI");
+
+  await button("Undo").click();
+  await waitText(status, "Undid editor change.");
+  assert.equal(await picker.inputValue(), "1");
+  assert.equal(await picker.locator("option").count(), 2);
+  assert.equal(await button("Redo").isEnabled(), true);
+  await button("Redo").click();
+  await waitText(status, "Redid editor change.");
+  assert.equal(await picker.inputValue(), "2");
+  assert.equal(await button("Redo").isDisabled(), true);
+
+  await button("Close page").click();
+  await waitText(status, "Closed page2.txt.");
+  await button("New starter preset").click();
+  await waitText(status, "Created page2.txt from the 10s (Gold, Blue, STD) starter preset.");
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("Close page").click();
+  await waitText(status, "Closed page2.txt.");
+  assert.equal(await picker.inputValue(), "1");
+
+  const zip = page.waitForEvent("download");
+  await button("Download all (.zip)").click();
+  assert.equal((await zip).suggestedFilename(), "open-captain-pages.zip");
+  await waitText(status, "Downloaded 2 pages.");
+  assert.deepEqual(await picker.locator("option").allTextContents(), ["page0.txt · Updated", "page1.txt · MIDI"]);
+}
+
 // The session survives a reload: open pages, the selected page, and the setup behind its backups.
 async function checkSessionRestore(page: Page) {
   await waitForSave(page);
@@ -268,11 +311,12 @@ async function main() {
     await waitText(page.getByRole("list", { name: "Simulated MIDI output" }), "Program Change 3");
     await checkSwitchPicker(page);
     await checkSwitchInspector(page);
+    await checkPageManagement(page);
     await checkSessionRestore(page);
     await checkLegacyDrafts(browser, errors);
     assert.deepEqual(errors, []);
     console.log("Chromium checked capacity, backup, interrupted apply, retry, simulated host feedback, " +
-      "switch picker, switch inspector, session restore, and draft migration.");
+      "switch picker, switch inspector, page management, session restore, and draft migration.");
   } finally {
     await browser.close();
   }

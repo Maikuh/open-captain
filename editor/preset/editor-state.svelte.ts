@@ -1,9 +1,43 @@
+import { SvelteMap } from "svelte/reactivity";
 import { captainModels, type DeviceModel } from "../lib/models.ts";
 import { emptyPageModel, keyModel, type Gesture } from "../lib/page-model.ts";
 import type { PageModel, Validator } from "../lib/validator.ts";
 
-/** The open page and selection that the editor's panels render from. */
+export interface PageDraft {
+  text: string;
+  /** The page_name setting, shown next to the file name. */
+  title: string;
+  /** What the page was when last opened or saved; `slot` is null for a page that was never saved. */
+  baseline: { text: string; slot: number | null };
+  /** The blank page shown when nothing is open; opening or creating a page replaces it. */
+  placeholder: boolean;
+  /** The slot this page came from in the loaded setup, if any. */
+  setupSlot?: number;
+}
+
+export interface Status {
+  text: string;
+  error?: boolean;
+}
+
+/** A reactive page, so views follow edits to its text, title and baseline. */
+export function pageDraft(page: PageDraft): PageDraft {
+  const draft = $state(page);
+  return draft;
+}
+
+export function fileName(slot: number) {
+  return "page" + slot + ".txt";
+}
+
+/** The open pages, the active page and selection that the editor's panels render from. */
 export class EditorState {
+  pages = new SvelteMap<number, PageDraft>();
+  pageNumbers = $derived([...this.pages.keys()].sort((a, b) => a - b));
+  /** True while files are being opened; page commands wait until it ends. */
+  busy = $state(false);
+  status = $state<Status>({ text: "" });
+  draftStatus = $state("");
   // The stored model is only known in the browser; the editor sets it once mounted.
   model = $state.raw<DeviceModel>(captainModels.models[0]);
   /** Null until the firmware WebAssembly loads; views show defaults until then. */
@@ -25,6 +59,16 @@ export class EditorState {
   selectSwitch(key: string) {
     this.selectedKey = key;
     this.step = 1;
+  }
+
+  isDirty(slot: number) {
+    const page = this.pages.get(slot);
+    return Boolean(page) && (page!.text !== page!.baseline.text || slot !== page!.baseline.slot);
+  }
+
+  pageLabel(slot: number) {
+    const title = this.pages.get(slot)?.title;
+    return fileName(slot) + (title ? " · " + title : "");
   }
 
   #other: { text: string; firmware: Validator | null; page: PageModel } | undefined;

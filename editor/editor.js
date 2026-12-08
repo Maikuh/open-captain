@@ -8,8 +8,10 @@ import {
 } from "./lib/page-model.ts";
 import { openSessionStore } from "./lib/session-store.ts";
 import { mount } from "svelte";
-import { EditorState } from "./preset/editor-state.svelte.ts";
+import { EditHistory } from "./preset/edit-history.svelte.ts";
+import { EditorState, fileName, pageDraft } from "./preset/editor-state.svelte.ts";
 import DisplayPreview from "./preset/DisplayPreview.svelte";
+import PageManager from "./preset/PageManager.svelte";
 import SwitchInspector from "./preset/SwitchInspector.svelte";
 import SwitchPicker from "./preset/SwitchPicker.svelte";
 import { mountMidiLearn } from "./midi-learn.js";
@@ -19,14 +21,6 @@ export async function mountPresetEditor(root, monitorUrl) {
   const byId = (id) => root.querySelector("#" + id);
   const source = byId("source");
   const slot = byId("page-slot");
-  const status = byId("status");
-  const draftStatus = byId("draft-status");
-  const undoButton = byId("undo-edit");
-  const redoButton = byId("redo-edit");
-  const fileInput = byId("page-file");
-  const pagePicker = byId("page-picker");
-  const fileControls = () => [byId("new-page"), byId("new-starter"), byId("open-page"), byId("open-setup"),
-    byId("download"), byId("download-all"), byId("close-page"), byId("learn-midi"), pagePicker, slot];
   const pageLoadCc = byId("page-load-cc");
   const globalControls = [...root.querySelectorAll("[data-setting]")];
   const globalCommands = [...root.querySelectorAll("[data-command-setting]")];
@@ -41,13 +35,12 @@ export async function mountPresetEditor(root, monitorUrl) {
   const driveCapacity = 512 * 1024;
   // Only the 10s has a persistent drive; the other models run the 64 KiB RAM trial.
   const modelCapacity = () => state.model.id === "10s" ? driveCapacity : 64 * 1024;
-  const pages = new Map();
   const state = new EditorState();
-  let openingFiles = false;
-  const undoEdits = [], redoEdits = [];
+  const pages = state.pages;
+  const history = new EditHistory();
   // Drafts saved before sessions moved to IndexedDB. Imported once, then removed.
   const legacyDraftKey = "open-captain.editor-drafts.v1";
-  let sessionStore, setupState, savedSetup, saving, draftTimer, typingAt;
+  let sessionStore, setupState, savedSetup, saving, draftTimer;
   let autosave = false, saveAgain = false, legacyDrafts = false, changes = 0, savedChanges = 0;
 
   // One keystroke renders the same text several times, so reuse the last parse.
@@ -97,12 +90,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   function setStatus(message, error = false) {
-    status.textContent = message;
-    status.toggleAttribute("data-error", error);
-  }
-
-  function fileName(number) {
-    return "page" + number + ".txt";
+    state.status = { text: message, error };
   }
 
   function switchSection() {
@@ -113,6 +101,17 @@ export async function mountPresetEditor(root, monitorUrl) {
     return state.actionSetting;
   }
 
+  mount(PageManager, {
+    target: byId("page-manager"),
+    props: {
+      editor: state, history, oncreate: createPage, onopen: openFiles, ondownload: downloadPage,
+      ondownloadall: downloadAll, onrestore: restoreEdit, onclose: closePage,
+      onselect: (slot) => {
+        selectPage(slot);
+        setStatus("");
+      },
+    },
+  });
   const switchPicker = mount(SwitchPicker, {
     target: byId("switch-picker"), props: { editor: state, monitorUrl, onselect: selectSwitch },
   });
@@ -180,7 +179,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     pages.delete(state.activeSlot);
     state.activeSlot = target;
     clearNavigation();
-    renderPagePicker();
+    scheduleSave();
     setStatus("Moved to " + fileName(target) + ". Review page links to this slot.");
   });
   source.addEventListener("input", () => {
@@ -188,11 +187,9 @@ export async function mountPresetEditor(root, monitorUrl) {
     saveDraft(true);
     renderPage();
   });
-  source.addEventListener("blur", () => { typingAt = undefined; });
+  source.addEventListener("blur", () => history.endTyping());
 
-  function isDirty(number, page) {
-    return page.text !== page.baseline.text || number !== page.baseline.slot;
-  }
+  const isDirty = (number) => state.isDirty(number);
 
   function saveDraft(typing = false) {
     const page = pages.get(state.activeSlot);
@@ -203,7 +200,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     page.placeholder = false;
     clearNavigation();
     clearValidation();
-    renderPagePicker();
+    scheduleSave();
     setStatus("");
   }
 
@@ -211,22 +208,14 @@ export async function mountPresetEditor(root, monitorUrl) {
     return [...pages.keys()].sort((a, b) => a - b);
   }
 
-  function pageLabel(number) {
-    const { title } = pages.get(number);
-    return fileName(number) + (title ? " · " + title : "");
-  }
+  const pageLabel = (number) => state.pageLabel(number);
 
   function pageTitle(text) {
     return setting(readModel(text), "page_name");
   }
 
   function makePage(text, savedSlot, placeholder = false) {
-    return { text, title: pageTitle(text), baseline: { text, slot: savedSlot }, placeholder };
-  }
-
-  function updateUndoButtons() {
-    undoButton.disabled = openingFiles || !undoEdits.length;
-    redoButton.disabled = openingFiles || !redoEdits.length;
+    return pageDraft({ text, title: pageTitle(text), baseline: { text, slot: savedSlot }, placeholder });
   }
 
   function snapshot() {
@@ -235,44 +224,23 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   function rememberEdit(typing = false) {
-    const now = performance.now();
-    if (!typing || typingAt === undefined || now - typingAt > 750) {
-      undoEdits.push(snapshot());
-      if (undoEdits.length > 50) undoEdits.shift();
-    }
-    typingAt = typing ? now : undefined;
-    redoEdits.length = 0;
-    updateUndoButtons();
-  }
-
-  function resetHistory() {
-    undoEdits.length = redoEdits.length = 0;
-    typingAt = undefined;
-    updateUndoButtons();
+    history.record(snapshot(), typing);
   }
 
   function restoreEdit(redo) {
-    if (openingFiles) return;
-    const from = redo ? redoEdits : undoEdits;
-    const to = redo ? undoEdits : redoEdits;
-    const revision = from.pop();
+    if (state.busy) return;
+    const revision = history.step(snapshot(), redo);
     if (!revision) return;
-    to.push(snapshot());
     pages.clear();
-    for (const [number, page] of revision.pages) pages.set(number, page);
+    for (const [number, page] of revision.pages) pages.set(number, pageDraft(page));
     clearNavigation();
     selectPage(revision.activeSlot);
     if (state.model.keys.includes(revision.selectedKey)) state.selectedKey = revision.selectedKey;
     state.gesture = revision.gesture;
     state.step = revision.step || 1;
-    updateUndoButtons();
-    const previousButton = redo ? redoButton : undoButton;
-    if (document.activeElement === previousButton && previousButton.disabled) (redo ? undoButton : redoButton).focus();
     setStatus(redo ? "Redid editor change." : "Undid editor change.");
   }
 
-  undoButton.addEventListener("click", () => restoreEdit(false));
-  redoButton.addEventListener("click", () => restoreEdit(true));
   root.addEventListener("keydown", (event) => {
     if (event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey) || root.querySelector("dialog[open]")) return;
     const key = event.key.toLowerCase();
@@ -288,8 +256,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   });
 
   function showDraftStatus(message) {
-    if (draftStatus.textContent !== message) draftStatus.textContent = message;
-    draftStatus.hidden = !message;
+    state.draftStatus = message;
   }
 
   function restorePages(saved) {
@@ -369,17 +336,8 @@ export async function mountPresetEditor(root, monitorUrl) {
     }
   }
 
-  function renderPagePicker() {
-    pagePicker.replaceChildren(...pageNumbers().map((number) => {
-      const edited = isDirty(number, pages.get(number));
-      return new Option(pageLabel(number) + (edited ? " (unsaved)" : ""), number);
-    }));
-    pagePicker.value = state.activeSlot;
-    scheduleSave();
-  }
-
   function selectPage(pageNumber) {
-    typingAt = undefined;
+    history.endTyping();
     state.activeSlot = pageNumber;
     clearValidation();
     setText(pages.get(pageNumber).text);
@@ -387,7 +345,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     state.selectedKey = "1";
     state.gesture = "short_dw";
     state.step = 1;
-    renderPagePicker();
+    scheduleSave();
     renderPage();
   }
 
@@ -403,12 +361,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     selectPage(number);
   }
 
-  pagePicker.addEventListener("change", () => {
-    selectPage(Number(pagePicker.value));
-    setStatus("");
-  });
-
-  byId("close-page").addEventListener("click", () => {
+  function closePage() {
     const page = pages.get(state.activeSlot);
     if (isDirty(state.activeSlot, page) && !window.confirm("Discard changes to " + fileName(state.activeSlot) + "?")) return;
     rememberEdit();
@@ -420,7 +373,7 @@ export async function mountPresetEditor(root, monitorUrl) {
       selectPage(next);
     } else startPage(0, true);
     setStatus("Closed " + fileName(closed) + ".");
-  });
+  }
 
   function createPage(starter = false) {
     const replacePlaceholder = pages.get(state.activeSlot).placeholder && !isDirty(state.activeSlot, pages.get(state.activeSlot));
@@ -438,17 +391,9 @@ export async function mountPresetEditor(root, monitorUrl) {
     const description = starter ? " from the " + state.model.name + " starter preset" : "";
     setStatus("Created " + fileName(number) + description + ".");
   }
-  byId("new-page").addEventListener("click", () => createPage());
-  byId("new-starter").addEventListener("click", () => createPage(true));
-
-  byId("open-page").addEventListener("click", () => fileInput.click());
-  fileInput.addEventListener("change", async () => {
-    const files = Array.from(fileInput.files);
-    fileInput.value = "";
-    if (!files.length || openingFiles) return;
-    openingFiles = true;
-    updateUndoButtons();
-    for (const control of fileControls()) control.disabled = true;
+  async function openFiles(files) {
+    if (state.busy) return;
+    state.busy = slot.disabled = true;
     try {
       const namedSlot = (file) => {
         const match = /^page(\d+)\.txt$/i.exec(file.name);
@@ -514,11 +459,9 @@ export async function mountPresetEditor(root, monitorUrl) {
       setStatus([imported, ...issues, warning, encoding].filter(Boolean).join(" "),
         Boolean(skipped.length || converted.length));
     } finally {
-      openingFiles = false;
-      updateUndoButtons();
-      for (const control of fileControls()) control.disabled = false;
+      state.busy = slot.disabled = false;
     }
-  });
+  }
 
   function clearValidation() {
     validationSummary.textContent = "";
@@ -862,7 +805,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     page.placeholder = false;
   }
 
-  byId("download").addEventListener("click", async () => {
+  async function downloadPage() {
     const result = await checkPage();
     if (!result.valid) {
       focusValidationError(result);
@@ -872,11 +815,11 @@ export async function mountPresetEditor(root, monitorUrl) {
     const filename = fileName(state.activeSlot);
     downloadFile(filename, new Blob([exportText(state.text)], { type: "text/plain;charset=utf-8" }));
     markSaved(state.activeSlot);
-    renderPagePicker();
+    scheduleSave();
     setStatus("Downloaded " + filename + ". Copy it to OPENCP/supersetup and eject the drive.");
-  });
+  }
 
-  byId("download-all").addEventListener("click", async () => {
+  async function downloadAll() {
     const check = await checkOpenPages();
     if (!check) return;
     const invalid = [...check.results].find(([, result]) => !result.valid);
@@ -897,7 +840,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     const size = entries.reduce((total, entry) => total + entry.bytes.length, 0);
     downloadFile("open-captain-pages.zip", makeZipArchive(entries));
     for (const number of pages.keys()) markSaved(number);
-    renderPagePicker();
+    scheduleSave();
     const warnings = [
       check.linkWarnings ? "Review the page navigation warnings." : "",
       [...check.results.values()].some((result) => result.diagnostics.some((diagnostic) => diagnostic.modelWarning)) ?
@@ -907,7 +850,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     ].filter(Boolean);
     setStatus(["Downloaded " + entries.length + (entries.length === 1 ? " page." : " pages."),
       "Extract the ZIP and copy the page files to OPENCP/supersetup.", ...warnings].join(" "), Boolean(warnings.length));
-  });
+  }
 
   window.addEventListener("beforeunload", (event) => {
     void saveWorkspace();
@@ -936,7 +879,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   captainValidator.then((validate) => {
     state.firmware = validate;
     for (const page of pages.values()) page.title = pageTitle(page.text);
-    renderPagePicker();
+    scheduleSave();
     renderPage();
   });
   window.addEventListener("pagehide", saveWorkspace);
@@ -946,7 +889,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   const editor = {
     byId, source, pages, driveCapacity, readPage, propertyText, switchSection, actionSetting, setStatus, fileName, makePage, clearNavigation,
     isDirty, selectPage, startPage, pageNumbers, pageLabel, exportText, validatorUnavailable,
-    downloadFile, markSaved, renderPagePicker, resetHistory,
+    downloadFile, markSaved, pagesChanged: scheduleSave, resetHistory: () => history.clear(),
     get activeSlot() { return state.activeSlot; },
     get selectedSwitchLabel() { return state.selectedLabel; },
     get gestureLabel() { return gestureLabels[state.gesture]; },

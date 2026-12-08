@@ -89,25 +89,7 @@ const monitorUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "monitor/";
       <label for="preset-model">Captain model</label>
       <select id="preset-model" name="model"></select>
     </div>
-    <div class="file-actions editor-actions">
-      <button id="new-page" type="button">New page</button>
-      <button id="new-starter" type="button">New starter preset</button>
-      <button id="open-page" type="button">Open pages</button>
-      <input id="page-file" type="file" accept=".txt,text/plain" multiple hidden>
-      <button id="open-setup" type="button">Open setup</button>
-      <button id="apply-setup" type="button" hidden>Apply to OPENCP</button>
-      <button id="download" class="primary" type="button">Download page</button>
-      <button id="download-all" type="button">Download all (.zip)</button>
-      <button id="undo-edit" type="button" disabled>Undo</button>
-      <button id="redo-edit" type="button" disabled>Redo</button>
-    </div>
-    <div class="page-nav">
-      <label for="page-picker">Current page</label>
-      <select id="page-picker"></select>
-      <button id="close-page" type="button">Close page</button>
-      <p id="status" role="status"></p>
-    </div>
-    <p id="draft-status" class="hint" role="status" hidden></p>
+    <div id="page-manager"></div>
     <div class="workspace">
       <section class="page-panel" aria-labelledby="page-title">
         <h2 id="page-title">Page settings</h2>
