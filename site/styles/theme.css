@@ -1,0 +1,69 @@
+/* Greens carried over from the VitePress theme, on Starlight's gray and accent scales. */
+:root {
+  --sl-color-white: #eff7f4;
+  --sl-color-gray-1: #dbe8e3;
+  --sl-color-gray-2: #afc2ba;
+  --sl-color-gray-3: #a1b5ad;
+  --sl-color-gray-4: #546a61;
+  --sl-color-gray-5: #31413b;
+  --sl-color-gray-6: #18211f;
+  --sl-color-black: #131a19;
+  --sl-color-accent-low: #12352a;
+  --sl-color-accent: #3fae8c;
+  --sl-color-accent-high: #81e4c3;
+}
+
+:root[data-theme="light"] {
+  --sl-color-white: #162622;
+  --sl-color-gray-1: #2a3a35;
+  --sl-color-gray-2: #435650;
+  --sl-color-gray-3: #596964;
+  --sl-color-gray-4: #8a9b95;
+  --sl-color-gray-5: #c5d2cd;
+  --sl-color-gray-6: #edf2ef;
+  --sl-color-gray-7: #f1f5f2;
+  --sl-color-black: #fafbf9;
+  --sl-color-accent-low: #cdeee2;
+  --sl-color-accent: #0b6e58;
+  --sl-color-accent-high: #08614d;
+}
+
+.hero .captain-face { width: min(100%, 36rem); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero .captain-face { animation: captain-ready .45s ease-out both; }
+  @keyframes captain-ready {
+    from { opacity: 0; transform: translateY(.4rem); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+/* Tool pages need more room than prose. */
+:root:has(.captain-tool) { --sl-content-width: 72rem; }
+
+.captain-tool {
+  --tool-background: var(--sl-color-bg);
+  --tool-panel: var(--sl-color-gray-6);
+  --tool-field: var(--sl-color-bg);
+  --tool-border: #546a61;
+  --tool-text: var(--sl-color-white);
+  --tool-muted: var(--sl-color-gray-2);
+  --tool-accent: var(--sl-color-accent-high);
+  --tool-danger: #ffac9a;
+  --tool-hover: var(--sl-color-gray-5);
+  --tool-on-accent: #12352a;
+  --tool-accent-hover: #a4f5dc;
+  --tool-placeholder: var(--sl-color-gray-3);
+  --tool-selected: color-mix(in srgb, var(--sl-color-accent) 18%, transparent);
+  --tool-color-scheme: dark;
+}
+
+:root[data-theme="light"] .captain-tool {
+  --tool-border: #a9bbb4;
+  --tool-accent: var(--sl-color-accent);
+  --tool-danger: #ad301d;
+  --tool-hover: var(--sl-color-gray-7);
+  --tool-on-accent: #fff;
+  --tool-accent-hover: #095b49;
+  --tool-color-scheme: light;
+}

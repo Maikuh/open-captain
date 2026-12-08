@@ -8,30 +8,30 @@ Visit the [Open Captain website](https://maikuh.github.io/open-captain/) for doc
 - Send and receive MIDI, SysEx, and clock over USB or DIN. Gold and Blue can use the built-in wireless MIDI radio.
 - Use the rotary menu, English display, expression pedal calibration, Time Engine, and optional Kemper Profiler Player feedback.
 
-The Gold has been tested with a live rig. See [Features](https://maikuh.github.io/open-captain/docs/features.html) for the stock FW 5.x comparison and [Compatibility](https://maikuh.github.io/open-captain/docs/compatibility.html) for tested devices. Battery charging is disabled in the standard firmware.
+The Gold has been tested with a live rig. See [Features](https://maikuh.github.io/open-captain/docs/features/) for the stock FW 5.x comparison and [Compatibility](https://maikuh.github.io/open-captain/docs/compatibility/) for tested devices. Battery charging is disabled in the standard firmware.
 
 ## Installation
 
-Back up the pedal's configuration and keep a copy of the factory UF2 before installing on a 10s. Get `open_captain_10s.uf2` from [GitHub Releases](https://github.com/Maikuh/open-captain/releases) when available, or [build it from source](#build-from-source). Follow the [installation guide](https://maikuh.github.io/open-captain/docs/getting-started.html) for the bootloader steps and your first preset. For Mini 6, Nano 4, Duo, or One, use the [model-specific RAM trial](docs/recovery.md#build-a-ram-trial).
+Back up the pedal's configuration and keep a copy of the factory UF2 before installing on a 10s. Get `open_captain_10s.uf2` from [GitHub Releases](https://github.com/Maikuh/open-captain/releases) when available, or [build it from source](#build-from-source). Follow the [installation guide](https://maikuh.github.io/open-captain/docs/getting-started/) for the bootloader steps and your first preset. For Mini 6, Nano 4, Duo, or One, use the [model-specific RAM trial](https://maikuh.github.io/open-captain/docs/recovery/#build-a-ram-trial).
 
-If you need to reinstall FW5, follow the [stock recovery guide](docs/recovery.md#restore-stock-after-a-persistent-installation).
+If you need to reinstall FW5, follow the [stock recovery guide](https://maikuh.github.io/open-captain/docs/recovery/#restore-stock-after-a-persistent-installation).
 
 ## Usage
 
 ### Presets and USB Setup
 
-Press the rotary knob to open the [menu](docs/supermode.md#rotary-menu). **Page Picker** changes presets. **USB Setup** mounts the `OPENCP` configuration drive. Copy presets to `supersetup/pageN.txt` and recordings to `timeengine/timetrackN.txt`, then eject `OPENCP` and hold **E** to return to SuperMode. You can also hold **1** at power-on to open USB Setup.
+Press the rotary knob to open the [menu](https://maikuh.github.io/open-captain/docs/supermode/#rotary-menu). **Page Picker** changes presets. **USB Setup** mounts the `OPENCP` configuration drive. Copy presets to `supersetup/pageN.txt` and recordings to `timeengine/timetrackN.txt`, then eject `OPENCP` and hold **E** to return to SuperMode. You can also hold **1** at power-on to open USB Setup.
 
-Start with an existing FW5 SuperMode preset or the [example presets](https://maikuh.github.io/open-captain/docs/examples.html). Use the [Preset Editor](https://maikuh.github.io/open-captain/editor/) for editing, validation, MIDI Learn, and setup backups, and the [MIDI Monitor](https://maikuh.github.io/open-captain/monitor/) to inspect and send USB MIDI and SysEx. See the [SuperMode guide](docs/supermode.md) for the full workflow.
+Start with an existing FW5 SuperMode preset or the [example presets](https://maikuh.github.io/open-captain/docs/examples/). Use the [Preset Editor](https://maikuh.github.io/open-captain/editor/) for editing, validation, MIDI Learn, and setup backups, and the [MIDI Monitor](https://maikuh.github.io/open-captain/monitor/) to inspect and send USB MIDI and SysEx. See the [SuperMode guide](https://maikuh.github.io/open-captain/docs/supermode/) for the full workflow.
 
 ### MIDI and performance
 
-- Use **Menu → MIDI Clock** to send clock or follow a host. See [MIDI Clock and tap tempo](docs/supermode.md#midi-clock).
-- Use **Menu → Track Start** to [loop a recorded MIDI phrase for 1, 2, or 4 bars](docs/supermode.md#loop-a-time-engine-track).
-- Use **Menu → Exp Calibration** to calibrate either expression input. The [display settings](docs/supermode.md#display-and-expression) cover themes, the expression meter, and the battery icon.
-- Use the [USB and DIN MIDI guide](docs/supermode.md#bidirectional-midi-and-sysex) for host control, SysEx, and forwarding.
-- On Gold or Blue, select **Menu → Wireless MIDI → On**. The installed firmware remembers your choice across reboots. See the [MIDI Mate pairing guide](docs/gold-radio.md).
-- Use the [Kemper Player preset](docs/supermode.md#kemper-profiler-player) for rig names, effect states, and tuner feedback.
+- Use **Menu → MIDI Clock** to send clock or follow a host. See [MIDI Clock and tap tempo](https://maikuh.github.io/open-captain/docs/supermode/#midi-clock).
+- Use **Menu → Track Start** to [loop a recorded MIDI phrase for 1, 2, or 4 bars](https://maikuh.github.io/open-captain/docs/supermode/#loop-a-time-engine-track).
+- Use **Menu → Exp Calibration** to calibrate either expression input. The [display settings](https://maikuh.github.io/open-captain/docs/supermode/#display-and-expression) cover themes, the expression meter, and the battery icon.
+- Use the [USB and DIN MIDI guide](https://maikuh.github.io/open-captain/docs/supermode/#bidirectional-midi-and-sysex) for host control, SysEx, and forwarding.
+- On Gold or Blue, select **Menu → Wireless MIDI → On**. The installed firmware remembers your choice across reboots. See the [MIDI Mate pairing guide](https://maikuh.github.io/open-captain/docs/gold-radio/).
+- Use the [Kemper Player preset](https://maikuh.github.io/open-captain/docs/supermode/#kemper-profiler-player) for rig names, effect states, and tuner feedback.
 
 ## Build from source
 
@@ -52,7 +52,7 @@ The firmware is `build-rp2040/firmware/open_captain_10s.uf2`. If the compiler is
 
 ### Optional builds
 
-- **RAM trials** for 10s, Mini 6, Nano 4, Duo, and One use volatile storage. Follow the [copy-and-paste RAM trial builds](docs/recovery.md#build-a-ram-trial) to build and verify the UF2 for your model.
+- **RAM trials** for 10s, Mini 6, Nano 4, Duo, and One use volatile storage. Follow the [copy-and-paste RAM trial builds](https://maikuh.github.io/open-captain/docs/recovery/#build-a-ram-trial) to build and verify the UF2 for your model.
 - **NiMH charging trial** has a separate build flag and preset. See the [charging trial guide](engineering/firmware-notes.md#charging-trial) and [remaining hardware checks](ROADMAP.md#charging-trial).
 
 ## Contributing
@@ -81,7 +81,7 @@ The editor's validator and simulator use the included `editor/lib/validator-wasm
 
 ### Docs and browser tools
 
-The VitePress site shares its navigation, search, and light and dark themes across the docs, Preset Editor, and MIDI Monitor. Use the Bun version pinned in `package.json`.
+The Astro Starlight site shares its navigation, search, and light and dark themes across the docs, Preset Editor, and MIDI Monitor. Docs live in `site/content/docs/`; the tools live in `editor/`. Use the Bun version pinned in `package.json`.
 
 ```sh
 bun install --frozen-lockfile

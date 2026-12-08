@@ -1,4 +1,6 @@
-# Installation
+---
+title: Installation
+---
 
 The persistent build targets the **ten-switch PaintAudio MIDI Captain** Gold, Blue, and STD. For Mini 6, Nano 4, Duo, or One, follow the [experimental RAM trial guide](recovery.md#build-a-ram-trial). See [Compatibility](compatibility.md) for testing status.
 
@@ -13,8 +15,8 @@ See [first-boot troubleshooting](recovery.md#check-the-first-boot-after-an-updat
 
 ## Load a preset
 
-1. Pick an [example preset](examples.md) or create a page in the [Preset Editor](../editor/index.html).
+1. Pick an [example preset](examples.md) or create a page in the [Preset Editor](/editor/).
 2. Press the rotary knob and choose **USB Setup**. Copy `pageN.txt` to `OPENCP/supersetup/`. Use a free slot between 0 and 99 to keep the pages already on your pedal.
 3. Eject `OPENCP`, hold **E** to return to play, then choose the preset in **Menu → Page Picker**.
 
-Open the [MIDI Monitor](../editor/midi-monitor.html) in a Web MIDI browser such as desktop Chrome or Edge to check the messages sent over USB. For more options, see [SuperMode](supermode.md).
+Open the [MIDI Monitor](/monitor/) in a Web MIDI browser such as desktop Chrome or Edge to check the messages sent over USB. For more options, see [SuperMode](supermode.md).

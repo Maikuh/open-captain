@@ -1,4 +1,6 @@
-# Features
+---
+title: Features
+---
 
 ✅ Supported · 🟡 Partial support · ❌ Unavailable
 
@@ -32,9 +34,9 @@ Stock comparisons use the ten-switch FW 5.17.1. For hardware testing, see [Compa
 | [Preset navigation](supermode.md#page-picker) | ✅ | ✅ | Open Captain includes a named page picker and optional page-load CC across 100 slots. |
 | [Rotary controls](supermode.md#rotary-menu) | ✅ | ✅ | Configurable rotary CC and push toggle. Open Captain can open its menu with a press. |
 | [USB Setup](supermode.md#usb-setup) | ✅ | ✅ | Open Captain also opens USB Setup from the rotary menu. |
-| [Preset Editor](../editor/index.html) | ✅ | 🟡 | Open Captain adds multi-page editing, autosave, undo, validation, MIDI Learn, and [applying edits with backup](supermode.md#apply-preset-edits-to-the-pedal). |
+| [Preset Editor](/editor/) | ✅ | 🟡 | Open Captain adds multi-page editing, autosave, undo, validation, MIDI Learn, and [applying edits with backup](supermode.md#apply-preset-edits-to-the-pedal). |
 | [Preset simulator](supermode.md#simulate-a-preset) | ✅ | ❌ | Preview switch gestures, outgoing MIDI, LEDs, and display in the editor. |
-| [MIDI Monitor](../editor/midi-monitor.html) | ✅ | ❌ | Inspect, filter, and export MIDI. Send messages, test gestures and RGB, and measure or generate clock. |
+| [MIDI Monitor](/monitor/) | ✅ | ❌ | Inspect, filter, and export MIDI. Send messages, test gestures and RGB, and measure or generate clock. |
 | [Setup backup and restore](supermode.md#back-up-or-restore-a-setup) | ✅ | ✅ | Open Captain adds ZIP backups and restore previews. Stock uses file copies. |
 | [Installation and recovery](recovery.md) | ✅ | ✅ | Open Captain offers a persistent UF2, a RAM trial build, and a rotary BOOTSEL shortcut. Stock uses its HTML updater. |
 

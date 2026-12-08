@@ -7,7 +7,7 @@ import { openSessionStore } from "./lib/session-store.ts";
 import { mountMidiLearn } from "./midi-learn.js";
 import { mountSetup } from "./setup.js";
 
-export async function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
+export async function mountPresetEditor(root, monitorUrl) {
   const byId = (id) => root.querySelector("#" + id);
   const source = byId("source");
   const slot = byId("page-slot");

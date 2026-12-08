@@ -1,11 +1,10 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Preset Editor · Open Captain</title>
-</head>
-<body class="captain-tool captain-editor">
+---
+import "./editor.css";
+
+const monitorUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "monitor/";
+---
+
+<div id="preset-editor" class="captain-tool captain-editor not-content" data-monitor-url={monitorUrl}>
   <dialog class="editor-dialog" id="setup-dialog" aria-labelledby="setup-title">
     <h1 id="setup-title">Open setup</h1>
     <p>Choose the <code>OPENCP</code> drive, a copy of its setup folder, or a setup backup ZIP.</p>
@@ -82,9 +81,8 @@
       <button id="learn-append" class="primary" type="button" disabled>Append sequence</button>
     </form>
   </dialog>
-  <main>
+  <div class="tool-body">
     <div class="intro">
-      <h1>Preset editor</h1>
       <p>Edit SuperMode pages for your <code>OPENCP</code> setup drive.</p>
     </div>
     <div class="device-selection">
@@ -209,7 +207,7 @@
           <h2 id="switch-title">Footswitches</h2>
           <div class="switch-tools">
             <span id="switch-focus"></span>
-            <a id="test-switch" href="midi-monitor.html" target="_blank" rel="noopener">Test switch</a>
+            <a id="test-switch" href={monitorUrl} target="_blank" rel="noopener">Test switch</a>
           </div>
         </div>
         <p id="model-warning" class="hint model-warning" role="status" hidden></p>
@@ -379,6 +377,12 @@
       </div>
       <a href="validator-notices.txt">Validator notices</a>
     </footer>
-  </main>
-</body>
-</html>
+  </div>
+</div>
+
+<script>
+  import { mountPresetEditor } from "./editor.js";
+
+  const root = document.getElementById("preset-editor");
+  void mountPresetEditor(root, root.dataset.monitorUrl);
+</script>

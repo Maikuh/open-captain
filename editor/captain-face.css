@@ -30,7 +30,7 @@
 
 .captain-face-mark {
   left: 11%;
-  font: 750 3cqi/1.08 var(--vp-font-family-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font: 750 3cqi/1.08 var(--sl-font-system-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
   letter-spacing: .08em;
 }
 .captain-face-knob {
@@ -60,7 +60,7 @@
   border-radius: .8cqi;
   background: #0d211a;
   color: #a4dec9;
-  font: 650 1.05cqi/1 var(--vp-font-family-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font: 650 1.05cqi/1 var(--sl-font-system-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
 }
 .captain-face-display strong { color: #e5fff5; font-size: 4cqi; }
 .captain-face-display b { font-size: 1.4cqi; }
@@ -88,7 +88,7 @@
   width: 100%;
   margin-top: .45cqi;
   color: #b4cbc2;
-  font: 700 1.7cqi/1 var(--vp-font-family-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font: 700 1.7cqi/1 var(--sl-font-system-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
   text-align: center;
 }
 .captain-face-row:last-child .captain-face-label {

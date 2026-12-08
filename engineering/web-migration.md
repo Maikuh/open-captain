@@ -1,0 +1,208 @@
+# Web migration: Svelte + Astro Starlight
+
+Plan to move the site from VitePress + vanilla tools to Astro Starlight (docs) and Svelte 5 + TypeScript (Preset Editor, MIDI Monitor). Every phase ships on its own and leaves `main` deployable.
+
+## Goals
+
+- Editor and monitor UI built from reactive state instead of hand-called `render*` functions.
+- Pure logic (validator, page text, zip, models, MIDI messages) as typed ES modules, framework-free and unit-tested.
+- Docs on Starlight: zero-JS pages, Pagefind search, MDX for interactive snippets.
+- No user-visible regressions: same URLs, same drafts, same features.
+
+## Non-goals
+
+- Visual redesign. Tokens and the device face carry over.
+- Tailwind or a styled component kit. Custom CSS stays, scoped per component (see [Styling](#styling)).
+- Changing the firmware parser or the WASM interface.
+
+## Current state
+
+| Area | Today |
+| --- | --- |
+| Docs | VitePress 1.6, 8 pages in `docs/`, rewrites + link rewriting in `.vitepress/config.mjs` |
+| URLs | `cleanUrls: false` → `/docs/features.html`, `/editor/`, `/monitor/`; README links to these |
+| Tools | `editor/*.js` classic scripts sharing globals; `editor.js` is one 1230-line `mountPresetEditor` closure |
+| Embedding | `ToolPage.vue` imports tool HTML `?raw`, injects scripts in order, caches the DOM across SPA navigation |
+| WASM | `build-validator.py` compiles firmware C with WASI SDK, embeds base64 in `validator-wasm.js`; CI fails if stale |
+| Offline | README: open `editor/index.html` from a clone (`standalone.js`) |
+| Storage | `localStorage` keys `open-captain.editor-drafts.v1` and the model key in `models.js` |
+| Browser APIs | Web MIDI (`midi-learn.js`, `midi-monitor.js`), File System Access (`setup.js`) |
+| Tests | `.cjs` tests load sources with `vm.runInThisContext`; Playwright test serves raw `editor/` files and uses `#id` selectors |
+| Home page | `SiteLayout.vue` renders the device face with lit switches |
+
+## Target layout
+
+```
+astro.config.mjs            Starlight + Svelte integrations, srcDir: "site"
+site/
+  content.config.ts         docs collection via docsLoader()
+  content/docs/index.mdx    home (splash template, device face)
+  content/docs/docs/*.md    → /docs/... (same URLs as today)
+  pages/editor/index.astro  editor island (client:only="svelte")
+  pages/monitor/index.astro monitor island
+  components/CaptainFace.astro
+  styles/tokens.css         app tokens mapped to --sl-* variables
+editor/
+  lib/                      typed ES modules: models, page-text, zip, midi-messages, validator, validator-wasm
+  editor/                   Svelte components + state.svelte.ts
+  monitor/                  Svelte components
+  validator.c, build-validator.py, validator-notices.txt
+tests/                      bun test (unit) + Playwright against the built site
+```
+
+Starlight always loads docs from `<srcDir>/content/docs`, which is why `srcDir` points at `site/`. Markdown leaves the top-level `docs/` folder.
+
+## Phase 0: Spike (throwaway branch)
+
+Prove the risky parts before changing anything on `main`:
+
+1. Astro + Starlight + `@astrojs/svelte` build and dev server under Bun (`bun run --bun astro build`).
+2. `base` from `CAPTAIN_SITE_BASE` works on GitHub Pages.
+3. Keeping `.html` URLs: try `build.format: "file"` with Starlight. If it fights Starlight, fall back to Astro `redirects` (static meta-refresh pages) from each old `.html` path.
+4. A custom `site/pages/editor/index.astro` with a Svelte island, full width, with and without `<StarlightPage hasSidebar={false}>`.
+5. Import the validator WASM from an ES module inside the island.
+6. Pagefind ignores the tool pages (`pagefind: false`).
+
+**Exit:** a deployed preview showing a docs page, the home face, and a stub island that calls the validator.
+
+### Results (branch `chore/astro-starlight-spike`)
+
+Built with `CAPTAIN_SITE_BASE=open-captain` and checked in `astro preview`.
+
+| Check | Result |
+| --- | --- |
+| Toolchain | Astro 7.4.14, Starlight 0.43.2, `@astrojs/svelte` 9.1.6, Svelte 5.60.2. `bun run --bun astro build` works on Bun 1.4.5 (about 2 s). |
+| Vite | Astro 7 needs Vite 8. The root `overrides: { vite: ^6.4.4 }` (added for VitePress) had to go. While both coexist, VitePress uses its bundled Vite 5.4. Phase 3 removes VitePress, so this is temporary. |
+| Markdown | Astro 7 renders Markdown with Sätteri by default, so remark plugins need the `unified` pipeline. The link rewriting is a Sätteri HAST plugin instead ([site-links.mjs](../site/plugins/site-links.mjs)): `x.md` → `x/`, tool HTML → `/editor/` and `/monitor/`, `download` on example files. Links come out page-relative, so any base works. |
+| Clean URLs | `trailingSlash: "always"` with directory output: `/docs/features/`. |
+| Old URLs | Astro `redirects` writes `/docs/x.html/index.html`, which GitHub Pages does not serve for `/docs/x.html`. [legacy-redirects.mjs](../site/plugins/legacy-redirects.mjs) writes meta-refresh files at the exact old paths. Verified: `/docs/features.html` lands on `/docs/features/`. |
+| Base path | Sidebar, title and nav get the base automatically. Hero `actions[].link` and `<LinkCard href>` do not, so the home page uses relative links. |
+| Svelte island | `client:only="svelte"` inside `<StarlightPage hasSidebar={false}>` with `pagefind`, `tableOfContents`, `prev` and `next` off. The firmware WASM loads in the island and `$derived` validation updates as you type. (The spike loads the classic scripts with `?raw`; phase 1 replaces that with modules.) |
+| Search | Pagefind indexes the docs; the home and tool pages are excluded. |
+| Static files | An `astro:build:done` integration copies `LICENSE`, the validator notices and `examples/**/*.txt`. |
+| Home face | Rendered through `hero.image.html`, a raw string, so the face markup cannot come from a shared component there. In phase 3, either override Starlight's `Hero` component or render the face below the hero. |
+| Warnings left | No `i18n` collection (harmless), no content `404` page (Starlight's default is used), sitemap skipped without `site` (set it from the Pages URL in CI). |
+| Coexistence | `site/**` added to VitePress `srcExclude`, otherwise VitePress publishes the copied docs. |
+
+## Phase 1: Logic to ES modules (still on VitePress)
+
+No visible change, no framework yet.
+
+1. Convert `models`, `page-text`, `zip`, `midi-messages`, `validator`, `validator-wasm` to ES modules under `editor/lib/`, written in TypeScript (or JS with `// @ts-check` and JSDoc as a first step).
+2. Change `build-validator.py` to emit `export const captainValidatorWasm = ...`. The CI staleness check keeps working, with an updated path.
+3. Add types for the validator model (sections, settings, keys, events, feedback, diagnostics). This is the main payoff of the phase.
+4. Tests: replace `vm.runInThisContext` with imports and move to `bun test`. Keep `scripts/build-release.sh` calling the same entry points.
+5. `editor.js`, `setup.js`, `midi-learn.js`, `midi-monitor.js` become modules that export their `mount*` functions. `ToolPage.vue` uses `import()` in place of script injection.
+6. Make the Playwright test independent of the DOM: use `getByRole` / `getByLabel` instead of `#id`, and serve the built site instead of raw `editor/` files. This test is the safety net for phases 3–4.
+7. Settle the offline decision (see [Open decisions](#open-decisions)). ES modules do not load over `file://`, so `standalone.js` and the README instructions change here.
+
+## Phase 2: Session persistence (vanilla)
+
+Moving to Astro makes every page change a full reload, so the in-memory workspace cache in `ToolPage.vue` goes away. Replace it before the site swap:
+
+- Persist the editor session in IndexedDB: open pages, active slot, selected key, loaded setup files (`File` objects can be cloned into IndexedDB) and the chosen directory handle where supported.
+- Migrate the existing `open-captain.editor-drafts.v1` drafts on first load. Keep the model key unchanged.
+- Restore on load and say so in the status line.
+
+This also fixes losing work on reload or a closed tab, which the current cache does not survive.
+
+## Phase 3: Site swap to Starlight (tools still vanilla)
+
+1. Scaffold the target layout; move `docs/*.md` to `site/content/docs/docs/`.
+2. Sidebar, nav links, social links and footer move into the Starlight config.
+3. Keep the spike's Sätteri link plugin, which replaces the VitePress `link_open` rewriting.
+4. Copy `LICENSE`, `validator-notices.txt` and `examples/**/*.txt` into the build with a small Astro integration (the replacement for VitePress `buildEnd`).
+5. Port the home face to `CaptainFace.astro`. Add a tiny island only if the lit-switch animation needs JS.
+6. Editor and monitor pages render the existing tool HTML as Astro markup and call the phase 1 `mount*` functions from a client script.
+7. Update `pages.yml` (output directory, path filters) and `checks.yml` (site build). Remove `.vitepress/`, `vue` and `vitepress`.
+8. Update README links if the URLs or source paths changed.
+
+**Exit:** the production site is on Starlight, the URLs resolve, the Playwright and unit tests pass, and the tools behave as before.
+
+### As built
+
+- Docs link to each other as `page.md` and to site files and tools as `/editor/`, `/monitor/` and `/examples/...`. The link plugin makes both page-relative, so the base path never appears in Markdown.
+- The tool HTML became `editor/PresetEditor.astro` and `editor/MidiMonitor.astro`, each with a module `<script>` that calls its `mount*` function. Starlight renders the page title, so the tools dropped their own `<h1>`, and their `<main>` became `.tool-body` to avoid nesting inside Starlight's.
+- The home face stays in `hero.image.html`; `CaptainFace.astro` waits until the editor's face becomes a component.
+- Tool colors come from Starlight's scales through the existing `--tool-*` hooks in [theme.css](../site/styles/theme.css).
+- Output stays in `build-site/`, so CI and the browser test kept their paths. `CAPTAIN_SITE_URL` enables the sitemap in the Pages build.
+- README, ROADMAP, the issue template and the firmware notes link to the site or to the new source paths.
+
+## Phase 4: MIDI Monitor to Svelte
+
+Small (600 lines) and self-contained, so it is the trial run for patterns:
+
+- Web MIDI access as a small `$state` module; message log and decoding from `editor/lib/midi-messages`.
+- Keep `applyTest(hash)` behaviour: the editor's "test switch" links open `/monitor/#...`.
+- Settle the component conventions here: file naming, props, where state lives, how styles are scoped.
+
+## Phase 5: Preset Editor to Svelte
+
+Port incrementally inside the running app:
+
+1. **State first.** Move state out of the closure into `editor/editor/state.svelte.ts`: page text as `$state`, the parsed text and firmware model as `$derived`, plus pages, active slot, selected key, and undo/redo stacks. The vanilla code reads and writes through it. The hand-written parse caches (`readPage`, `readModel`) disappear.
+2. **Panels one at a time**, each mounted into its existing DOM slot with Svelte's `mount()` until the shell itself is Svelte:
+   1. Device face and summary
+   2. Switch inspector (gesture, cycle steps, LED, feedback, commands)
+   3. Page picker and page management (new, open, close, download, ZIP)
+   4. Global settings and model selection
+   5. Diagnostics and navigation results
+   6. Setup dialog (backup, compare, restore, apply through File System Access)
+   7. MIDI Learn
+3. **Shell last.** Once no panel uses `byId`, the page becomes a single `<PresetEditor client:only="svelte">` island and `mountPresetEditor` is deleted.
+
+Run the Playwright suite after every panel.
+
+## Styling
+
+- Keep the existing tokens (`--accent`, `--border`, `--muted`, `--danger`, `--panel`, ...) in `site/styles/tokens.css`, defined in terms of Starlight's `--sl-color-*` so the tools follow the site's theme and dark mode.
+- Layer order: `@layer base, starlight, app;`.
+- Component styles live in Svelte `<style>` blocks (scoped). `captain-face.css` becomes `CaptainFace.astro` styles, shared with the editor's face component.
+- Native `<dialog>`, `<select>` and `<details>` stay. Add a headless primitive (Bits UI / Melt UI) only for a widget native HTML handles badly, such as a searchable CC combobox.
+
+## Testing and CI
+
+| Check | Change |
+| --- | --- |
+| Unit (validator, parity, monitor) | `bun test` importing `editor/lib` modules; same coverage |
+| WASM staleness | Same job, new output path |
+| Browser | Playwright against `astro build` + `astro preview`; role/label selectors |
+| Site build | `astro build` in `checks.yml` and `pages.yml` |
+| Type check | Add `astro check` (covers `.astro`, `.svelte`, `.ts`) |
+| Release script | Still runs the validator and monitor tests |
+
+## Open decisions
+
+1. **Offline use.** Today a clone can open `editor/index.html` directly. Options:
+   - (a) Drop it; the site is the tool.
+   - (b) Attach a single-file HTML build of the editor and monitor to each release (everything inlined, including the WASM).
+   - (c) A service worker so the hosted site works offline and can be installed.
+
+   Recommendation: (a) now, (c) later if users ask. (b) is the cheapest way to keep the README promise exactly.
+2. **URL format.** Decided: clean directory URLs (`/docs/features/`), with redirect files at the old `/docs/*.html` paths. Update the README links in phase 3.
+3. **Full TypeScript vs JSDoc + `checkJs`.** Recommendation: TypeScript in `editor/lib` and the Svelte components. The firmware-generated model types are the main beneficiary.
+4. **Bun as the runtime for Astro.** Keep it if phase 0 builds cleanly. Otherwise run Astro on Node and keep Bun as the package manager and test runner.
+
+## Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Starlight has no built-in client-side routing, so the editor reloads on navigation | Phase 2 IndexedDB session; open docs links from the tools in a new tab |
+| Broken inbound links (README, forums) | Phase 0 URL decision; check every old URL in CI |
+| Lost user drafts | Migrate `open-captain.editor-drafts.v1`; keep the model storage key |
+| Regressions during the editor port | Role-based Playwright suite landed in phase 1; one panel per PR |
+| Bun/Astro incompatibility | Phase 0 spike; Node fallback |
+| Web MIDI / File System Access behave differently inside islands | Covered by `client:only` (no SSR of browser APIs); Playwright stubs as today |
+
+## Suggested PR sequence
+
+1. `chore(site): spike astro starlight` (not merged; findings recorded here)
+2. `refactor(editor): convert logic to typed es modules`
+3. `test(editor): role-based browser tests against built site`
+4. `feat(editor): persist session in indexeddb`
+5. `build(site): migrate docs to astro starlight`
+6. `refactor(monitor): port to svelte`
+7. `refactor(editor): extract reactive state`
+8. `refactor(editor): port <panel> to svelte` (one per panel)
+9. `refactor(editor): svelte shell, remove vanilla mount`
+10. `docs: update readme links and offline instructions`

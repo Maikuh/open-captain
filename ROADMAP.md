@@ -11,6 +11,6 @@ In the USB-only check with the battery bay empty, the owner reported GP26 at 5.0
 
 ## Controller ports
 
-- [ ] Test the [Mini 6, Nano 4, Duo, and One RAM trials](docs/recovery.md#run-the-trial) on physical units. Confirm flash layout and recovery before enabling persistent builds.
+- [ ] Test the [Mini 6, Nano 4, Duo, and One RAM trials](site/content/docs/docs/recovery.md#run-the-trial) on physical units. Confirm flash layout and recovery before enabling persistent builds.
 - [ ] Reverse-engineer Lite 8 stock FW5 to map the switches, LEDs, display, flash layout, and recovery path.
 - [ ] Reverse-engineer EXP/SW Captain stock FW1.2 to identify its processor, expression and switch inputs, MIDI, storage, and recovery path.

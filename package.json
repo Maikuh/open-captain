@@ -4,21 +4,20 @@
   "type": "module",
   "packageManager": "bun@1.4.4",
   "scripts": {
-    "dev": "bun run --bun vitepress dev",
-    "build": "bun run --bun vitepress build",
-    "preview": "bun run --bun vitepress preview",
+    "dev": "bun run --bun astro dev",
+    "build": "bun run --bun astro build",
+    "preview": "bun run --bun astro preview",
     "test": "bun tests/test_editor_validator.ts && bun tests/test_editor_parity.ts && bun tests/test_midi_monitor.ts",
     "test:browser": "node tests/test_editor_browser.ts",
     "typecheck": "tsc -p ."
   },
   "devDependencies": {
+    "@astrojs/markdown-satteri": "0.4.10",
+    "@astrojs/starlight": "0.43.2",
     "@types/bun": "1.4.5",
+    "astro": "7.4.14",
     "playwright": "1.65.0",
-    "typescript": "7.0.2",
-    "vitepress": "1.6.4",
-    "vue": "3.5.46"
-  },
-  "overrides": {
-    "vite": "^6.4.4"
+    "satteri": "0.11.7",
+    "typescript": "7.0.2"
   }
 }

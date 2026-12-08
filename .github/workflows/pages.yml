@@ -5,8 +5,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/pages.yml'
-      - '.vitepress/**'
-      - 'docs/**'
+      - 'astro.config.mjs'
+      - 'site/**'
       - 'editor/**'
       - 'examples/**'
       - 'public/**'
@@ -37,6 +37,7 @@ jobs:
       - name: Build the site
         env:
           CAPTAIN_SITE_BASE: ${{ steps.pages.outputs.base_path }}
+          CAPTAIN_SITE_URL: ${{ steps.pages.outputs.base_url }}
           CAPTAIN_REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
         run: bun run build
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

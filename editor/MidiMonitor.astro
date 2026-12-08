@@ -1,14 +1,11 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MIDI Monitor · Open Captain</title>
-</head>
-<body class="captain-tool captain-monitor">
-  <main class="monitor">
+---
+import "./editor.css";
+import "./midi-monitor.css";
+---
+
+<div id="midi-monitor" class="captain-tool captain-monitor not-content">
+  <div class="tool-body monitor">
     <div class="intro">
-      <h1>MIDI monitor</h1>
       <p>Watch USB MIDI from your pedal and send feedback to it.</p>
     </div>
     <div class="device-selection">
@@ -168,6 +165,11 @@
         </section>
       </section>
     </div>
-  </main>
-</body>
-</html>
+  </div>
+</div>
+
+<script>
+  import { mountMidiMonitor } from "./midi-monitor.js";
+
+  mountMidiMonitor(document.getElementById("midi-monitor"), window.location.hash);
+</script>

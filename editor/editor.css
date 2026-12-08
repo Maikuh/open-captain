@@ -17,7 +17,6 @@
 .captain-tool, .captain-tool * { box-sizing: border-box; }
 body.captain-tool { margin: 0; }
 
-.captain-tool main { width: min(100% - 3rem, 72rem); margin-inline: auto; }
 .captain-tool .section-heading, .captain-tool footer {
   display: flex;
   gap: 1rem;
@@ -26,7 +25,7 @@ body.captain-tool { margin: 0; }
   flex-wrap: wrap;
 }
 .captain-tool .file-actions, .captain-tool .snippets, .captain-tool .examples { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
-.captain-tool main { padding: 1.8rem 0 2rem; }
+.captain-tool .tool-body { padding-bottom: 2rem; }
 .captain-tool h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.3rem); font-weight: 650; line-height: 1.1; letter-spacing: -.048em; }
 .captain-tool h2 { margin: 0 0 1rem; font-size: 1.15rem; font-weight: 660; letter-spacing: -.02em; }
 .captain-tool p { margin: .55rem 0 0; color: var(--muted); }
@@ -214,7 +213,6 @@ body.captain-tool { margin: 0; }
   .captain-tool .footswitch { grid-template-columns: 1fr; text-align: center; }
 }
 @media (max-width: 39rem) {
-  .captain-tool main { width: calc(100% - 1.5rem); }
   .captain-tool .workspace { grid-template-columns: 1fr; }
   .captain-tool .page-panel, .captain-tool .switch-panel { padding: 1rem; }
   .captain-tool .page-panel { border-right: 0; border-bottom: 1px solid var(--border); }

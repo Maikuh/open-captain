@@ -1,4 +1,6 @@
-# Compatibility
+---
+title: Compatibility
+---
 
 ✅ Tested · ⚠️ Hardware test pending · ❔ Firmware port needed
 

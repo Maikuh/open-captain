@@ -1,0 +1,14 @@
+---
+import Default from "@astrojs/starlight/components/Footer.astro";
+---
+
+<Default><slot /></Default>
+<p class="site-notice">Open Captain is independent of PaintAudio. MIT licensed.</p>
+
+<style>
+  .site-notice {
+    margin-top: 1.5rem;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+</style>

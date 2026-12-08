@@ -1,0 +1,12 @@
+---
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import PresetEditor from "../../../editor/PresetEditor.astro";
+---
+
+<StarlightPage
+  frontmatter={{ title: "Preset editor", description: "Edit, validate, and simulate Open Captain SuperMode pages.",
+    pagefind: false, tableOfContents: false, prev: false, next: false }}
+  hasSidebar={false}
+>
+  <PresetEditor />
+</StarlightPage>

@@ -1,4 +1,6 @@
-# RAM trial and stock recovery
+---
+title: RAM trial and stock recovery
+---
 
 ## Try Open Captain without replacing FW5
 
@@ -88,7 +90,7 @@ microcontroller.reset()
 
 1. Copy the verified `*_ram_trial.uf2` for your model to **`RPI-RP2`**. On macOS, drag the file onto the drive in Finder. Wait for **`OPENCP`** to mount. Duo and One show **USb** during setup.
 2. For the first run, use the built-in Programs and Effects pages. Eject `OPENCP` in Finder or Explorer, then hold **E** on the 10s, **B** on Mini 6 and Nano 4, or **KEY0** on Duo and One for about one second. Duo and One show **rdY** after ejecting. The pedal reconnects as a MIDI and HID device.
-3. Tap each switch and check its ring and the outgoing MIDI in the [MIDI Monitor](../editor/midi-monitor.html). Open the menu with the rotary knob on 10s, a hold of **B** on Mini 6 and Nano 4, or a hold of **KEY0** on Duo and One. Use **Page Picker** to try Effects and **USB Setup** to check that the drive mounts again.
+3. Tap each switch and check its ring and the outgoing MIDI in the [MIDI Monitor](/monitor/). Open the menu with the rotary knob on 10s, a hold of **B** on Mini 6 and Nano 4, or a hold of **KEY0** on Duo and One. Use **Page Picker** to try Effects and **USB Setup** to check that the drive mounts again.
 4. Save any trial presets you want to keep. Turn off or disconnect **all** power sources, including USB, external DC, and batteries, then power on normally. Confirm that the original firmware and setup return.
 
 On the **10s**, eject `OPENCP`, then hold **footswitch 2 + encoder push** for about one second to try [expression calibration](supermode.md#calibrate-an-expression-pedal).

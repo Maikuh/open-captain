@@ -1,8 +1,10 @@
-# SuperMode setup
+---
+title: SuperMode setup
+---
 
 ## Edit pages in your browser
 
-1. Open the [Preset Editor](../editor/index.html) and select your **Captain model**. The switch layout and display preview follow that model.
+1. Open the [Preset Editor](/editor/) and select your **Captain model**. The switch layout and display preview follow that model.
 2. **Open pages** accepts multiple `pageN.txt` files. Use **Current page** to switch between drafts. **New page** and **New starter preset** use the first free slot. The starter adds Program Changes, LED colors, and the model's menu shortcut. Choose a footswitch, gesture, and cycle step to edit its commands.
 3. Use **Configuration text** for advanced or imported settings. Structured edits preserve other settings and comments. Export uses UTF-8 with LF line endings. The display preview illustrates the selected layout and palette.
 4. Use [Apply to OPENCP](#apply-preset-edits-to-the-pedal) to write the open pages to the pedal. To install manually, use **Download page** or **Download all (.zip)** and copy the `pageN.txt` files to `OPENCP/supersetup`. Use `page0.txt` through `page99.txt`, picking a free slot or replacing the intended page. See [USB Setup](#usb-setup) to return to play and try the changes.
@@ -78,7 +80,7 @@ long1 = [page_picker]
 
 Under `[GlobalSetup]`, set `page_load_cc = [channel][CC][value]` on each destination page, or use **Page load CC** under the editor's **MIDI settings**. A successfully loaded page sends this optional message at startup and on page changes. USB also sends it when its MIDI interface reconnects. Previewing, canceling, and selecting the current page leave the host state alone.
 
-The [Scene](../examples/page-picker/page0.txt) and [Stomp](../examples/page-picker/page1.txt) examples use channel 1, CC102, with values `0` and `1` respectively. To migrate an existing pair that sends CC102 in the navigation command, move that notification to the destination page's `page_load_cc` setting. Keep the existing `[preset]` command for footswitch navigation.
+The [Scene](/examples/page-picker/page0.txt) and [Stomp](/examples/page-picker/page1.txt) examples use channel 1, CC102, with values `0` and `1` respectively. To migrate an existing pair that sends CC102 in the navigation command, move that notification to the destination page's `page_load_cc` setting. Keep the existing `[preset]` command for footswitch navigation.
 
 ### USB Setup
 
@@ -112,7 +114,7 @@ In **Send**, playback starts on the next beat of the outgoing clock. In **Follow
 
 After launch, the track plays at its recorded millisecond offsets. Tempo changes affect subsequent launches. Recording starts immediately and still uses the existing track format.
 
-The [example preset](../examples/time-engine-sync/supersetup/page0.txt) uses **1** to play [track 1](../examples/time-engine-sync/timeengine/timetrack1.txt), **2** to stop, **3** to arm loop recording, **A** to play a note, **B** for free recording, and **E** for tap tempo. Copy the track to `OPENCP/timeengine/timetrack1.txt` and the page to a free `OPENCP/supersetup/pageN.txt` slot. If track 1 is occupied, use a free track number and update the filename and each `[timeengine][1]` command. In Immediate and Next beat modes, the track sends CC80 with value 127 on channel 15 at launch and value 0 after 250 ms.
+The [example preset](/examples/time-engine-sync/supersetup/page0.txt) uses **1** to play [track 1](/examples/time-engine-sync/timeengine/timetrack1.txt), **2** to stop, **3** to arm loop recording, **A** to play a note, **B** for free recording, and **E** for tap tempo. Copy the track to `OPENCP/timeengine/timetrack1.txt` and the page to a free `OPENCP/supersetup/pageN.txt` slot. If track 1 is occupied, use a free track number and update the filename and each `[timeengine][1]` command. In Immediate and Next beat modes, the track sends CC80 with value 127 on channel 15 at launch and value 0 after 250 ms.
 
 ### Loop a Time Engine track
 
@@ -211,7 +213,7 @@ short_up1_name = [Tap tempo]
 short_up1 = [1][CC][80][127]
 ```
 
-Use the CC number your gear expects. For the existing Scene/Stomp setup, add or change only `ledmode = [tap]` under `[keyE]` on each page to retain your tap and tuner commands. The [Tempo example](../examples/tap-tempo/page0.txt) has a fixed tap pulse on **E** and a separate `autotap` assignment on **A**. The latter scales the measured BPM into a CC value between 0 and 127 using `tapcountMIN` and `tapcountMAX`.
+Use the CC number your gear expects. For the existing Scene/Stomp setup, add or change only `ledmode = [tap]` under `[keyE]` on each page to retain your tap and tuner commands. The [Tempo example](/examples/tap-tempo/page0.txt) has a fixed tap pulse on **E** and a separate `autotap` assignment on **A**. The latter scales the measured BPM into a CC value between 0 and 127 using `tapcountMIN` and `tapcountMAX`.
 
 ## Bidirectional MIDI and SysEx
 
@@ -229,7 +231,7 @@ To send SysEx, put each seven-bit payload byte in brackets. Use decimal or `0x` 
 short_dw1 = [SysEx][0x7E][0x7F][0x06][0x01][END]
 ```
 
-That assignment sends the universal Identity Request `F0 7E 7F 06 01 F7`. The [MIDI feedback example](../examples/midi-feedback/page0.txt) has the request on **1** and a CC test on **2**. With thru enabled, a DIN device's reply can reach the host over USB. [MIDI Association Universal SysEx table](https://midi.org/midi-1-0-universal-system-exclusive-messages)
+That assignment sends the universal Identity Request `F0 7E 7F 06 01 F7`. The [MIDI feedback example](/examples/midi-feedback/page0.txt) has the request on **1** and a CC test on **2**. With thru enabled, a DIN device's reply can reach the host over USB. [MIDI Association Universal SysEx table](https://midi.org/midi-1-0-universal-system-exclusive-messages)
 
 ### External MIDI control
 
@@ -260,7 +262,7 @@ feedback = [PC][1][0]
 feedback = [CC][1][27][0][127]
 ```
 
-These mappings update the pedal without executing the switch's commands. They work independently of the stock external-control setting. On the same channel and CC number, a matching feedback value takes precedence over a stock gesture. MIDI thru still forwards the feedback when enabled. Use the Monitor to send the mapped CC or PC and check the rings. The [Stage example](../examples/supersetup/page0.txt) has two scenes and a delay stomp configured for feedback.
+These mappings update the pedal without executing the switch's commands. They work independently of the stock external-control setting. On the same channel and CC number, a matching feedback value takes precedence over a stock gesture. MIDI thru still forwards the feedback when enabled. Use the Monitor to send the mapped CC or PC and check the rings. The [Stage example](/examples/supersetup/page0.txt) has two scenes and a delay stomp configured for feedback.
 
 To synchronize a cycle, choose **Control Change by step** or **Program Change by step**. Set up the cycle steps first, then enter one unique incoming value per mapped step. A matching message shows that step's color and makes the next press run the following step, wrapping at the end. A dash skips a step and unmatched values leave the switch as it is. If a switch is held, its release still runs the action for the original press.
 
@@ -278,13 +280,13 @@ In the Preset Editor, run the [simulator](#simulate-a-preset), enter a message s
 
 ### MIDI panic
 
-Assign `[panic]` as the first command of a hold gesture, or use **+ MIDI panic** in the editor. It cancels queued commands and stops the Time Engine, then sends Sustain Off and All Notes Off on all 16 channels over USB and the selected DIN/wireless route. A finished unsaved take remains in memory. The [Stage example](../examples/supersetup/page0.txt) has panic on a hold of **D**.
+Assign `[panic]` as the first command of a hold gesture, or use **+ MIDI panic** in the editor. It cancels queued commands and stops the Time Engine, then sends Sustain Off and All Notes Off on all 16 channels over USB and the selected DIN/wireless route. A finished unsaved take remains in memory. The [Stage example](/examples/supersetup/page0.txt) has panic on a hold of **D**.
 
 The transport queues reserve space for note and sustain releases and for the full panic sequence. Messages already queued keep their order, including SysEx or Note On messages that precede a release. Use [MIDI diagnostics](#midi-diagnostics) to check for traffic dropped under sustained load.
 
 ### MIDI diagnostics
 
-In the [MIDI Monitor](../editor/midi-monitor.html), select the pedal's USB MIDI input and output, enable **Include SysEx**, and choose **Open Captain MIDI diagnostics**. The reply in Activity shows USB output messages dropped, DIN or wireless output messages dropped, UART receive overrun events, and the longest interval between performance-loop polls in microseconds. The counters accumulate from power-on. The poll interval helps locate stalls, and a MIDI capture measures clock timing on the wire.
+In the [MIDI Monitor](/monitor/), select the pedal's USB MIDI input and output, enable **Include SysEx**, and choose **Open Captain MIDI diagnostics**. The reply in Activity shows USB output messages dropped, DIN or wireless output messages dropped, UART receive overrun events, and the longest interval between performance-loop polls in microseconds. The counters accumulate from power-on. The poll interval helps locate stalls, and a MIDI capture measures clock timing on the wire.
 
 ### Host display text
 
@@ -298,7 +300,7 @@ B0 63 4F  B0 62 43  B0 06 02  B0 06 41  B0 06 01  B0 63 7F  B0 62 7F
 
 ### USB MIDI monitor
 
-1. Boot the pedal into SuperMode and connect it over USB. Open the [MIDI Monitor](../editor/midi-monitor.html) in a Web MIDI browser such as desktop Chrome or Edge. The editor and monitor handle local files and MIDI messages in your browser. [Web MIDI permissions in Chrome](https://developer.chrome.com/blog/web-midi-permission-prompt)
+1. Boot the pedal into SuperMode and connect it over USB. Open the [MIDI Monitor](/monitor/) in a Web MIDI browser such as desktop Chrome or Edge. The editor and monitor handle local files and MIDI messages in your browser. [Web MIDI permissions in Chrome](https://developer.chrome.com/blog/web-midi-permission-prompt)
 2. Click **Connect MIDI** and grant browser permission. Select the pedal under **Listen from**, then press a switch. Activity shows the message, raw hex and a timestamp relative to when you opened the tab. If available, port changes appear as connected and disconnected events. USB Setup exposes the drive. Use SuperMode for USB MIDI.
 3. Select the pedal under **Send to**. Use **Switch LED test** with **Include SysEx** enabled to **Send color** or **Turn off**. **Switch gesture** sends a press, hold, or release and lets you see any MIDI assigned to it in Activity. These tests use the loaded preset with `externalmidicontrol = [on]`. Set the preset's external-control channel for gestures. The LED SysEx has no channel.
 4. For manual messages, choose **Control Change** or **Program Change** with a channel from 1–16 and wire values from 0–127. **SysEx (hex)** sends one complete message, including `F0` and `F7`, up to 64 bytes. For example, use `F0 7E 7F 06 01 F7` to send an Identity Request to a device that supports it.
@@ -309,8 +311,8 @@ Filter the activity by port, channel, or message type. **Export JSON** saves the
 
 The Monitor’s **MIDI Clock** section measures the selected input's tempo even when clock is hidden from Activity. Select an output and an **Outgoing BPM**, then choose **Start** or **Continue** to send the corresponding transport command followed by timing pulses. Change BPM during a run to test how the pedal follows. **Stop** ends the pulses and sends MIDI Stop. Keep the tab visible while sending. [Web MIDI output scheduling](https://www.w3.org/TR/webmidi/#midioutput)
 
-Choose a **Captain model** to see its available switch targets. **Test switch** in the preset editor carries the model, switch, external-control channel, and uniform ring color when available. **Tap tempo** sends two switch gestures separated by the interval for the target BPM. Select a switch with `ledmode = [tap]` and use the gesture it tracks, typically **Press** or **Short release**. The pedal shows the measured BPM. The [Tempo example](../examples/tap-tempo/page0.txt) is ready to test on **E** on the 10s, using **Press** and external-control channel 16.
+Choose a **Captain model** to see its available switch targets. **Test switch** in the preset editor carries the model, switch, external-control channel, and uniform ring color when available. **Tap tempo** sends two switch gestures separated by the interval for the target BPM. Select a switch with `ledmode = [tap]` and use the gesture it tracks, typically **Press** or **Short release**. The pedal shows the measured BPM. The [Tempo example](/examples/tap-tempo/page0.txt) is ready to test on **E** on the 10s, using **Press** and external-control channel 16.
 
 ## Kemper Profiler Player
 
-Copy the [Kemper Player example](../examples/kemper-player/page0.txt) to a free `supersetup/pageN.txt` slot. The `kemper_player = [on]` setting enables bidirectional Player feedback for that page. The example uses MIDI channel 1 and maps **1–5** to five slots, **A/B** to banks, **C/E** to effects, and **D** to tap tempo or tuner. Connect both MIDI directions for rig names, effect states, and tuner feedback.
+Copy the [Kemper Player example](/examples/kemper-player/page0.txt) to a free `supersetup/pageN.txt` slot. The `kemper_player = [on]` setting enables bidirectional Player feedback for that page. The example uses MIDI channel 1 and maps **1–5** to five slots, **A/B** to banks, **C/E** to effects, and **D** to tap tempo or tuner. Connect both MIDI directions for rig names, effect states, and tuner feedback.

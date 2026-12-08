@@ -1,4 +1,6 @@
-# MIDI quick reference
+---
+title: MIDI quick reference
+---
 
 Use these messages to control Open Captain from a DAW, foot controller, or your own MIDI software. Send to the Captain’s MIDI input over USB or the active DIN connection. On a 10s Gold or Blue with [Wireless MIDI](gold-radio.md) enabled, the radio takes the place of DIN.
 
@@ -10,7 +12,7 @@ Use these messages to control Open Captain from a DAW, foot controller, or your 
 | Send a song or scene name to the screen | [Display text CCs](#display-text) |
 | Read MIDI drop and overrun counters | [Diagnostics SysEx](#diagnostics-sysex) over USB |
 
-For a first test, boot into SuperMode, connect over USB, and select the Captain under **Send to** in the [MIDI Monitor](../editor/midi-monitor.html). Use **Switch LED test** or paste a complete message into **SysEx (hex)**. Enable **Include SysEx** for either option. Channel numbers, CC numbers, and values in the tables are decimal. Raw MIDI bytes are hexadecimal.
+For a first test, boot into SuperMode, connect over USB, and select the Captain under **Send to** in the [MIDI Monitor](/monitor/). Use **Switch LED test** or paste a complete message into **SysEx (hex)**. Enable **Include SysEx** for either option. Channel numbers, CC numbers, and values in the tables are decimal. Raw MIDI bytes are hexadecimal.
 
 ## Enable external control
 

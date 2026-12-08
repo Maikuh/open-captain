@@ -1,0 +1,12 @@
+---
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import MidiMonitor from "../../../editor/MidiMonitor.astro";
+---
+
+<StarlightPage
+  frontmatter={{ title: "MIDI monitor", description: "Inspect and send USB MIDI and SysEx with Open Captain.",
+    pagefind: false, tableOfContents: false, prev: false, next: false }}
+  hasSidebar={false}
+>
+  <MidiMonitor />
+</StarlightPage>

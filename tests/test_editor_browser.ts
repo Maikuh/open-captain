@@ -95,13 +95,13 @@ async function checkSessionRestore(page: Page) {
 // Drafts from the localStorage autosave move to IndexedDB on the first visit after the update.
 async function checkLegacyDrafts(browser: Browser, errors: string[]) {
   const page = await openEditor(browser, errors);
-  await page.goto("https://editor.test/editor/");
-  await page.evaluate((text) => {
+  await page.addInitScript((text) => {
+    if (window.sessionStorage.getItem("seeded")) return;
+    window.sessionStorage.setItem("seeded", "1");
     window.localStorage.setItem("open-captain.editor-drafts.v1", JSON.stringify({ activeSlot: 4,
       pages: [[4, { text, baseline: { text: "", slot: null }, placeholder: false }]] }));
-    return new Promise((resolve) => { indexedDB.deleteDatabase("open-captain-editor").onsuccess = resolve; });
   }, updated);
-  await page.reload();
+  await page.goto("https://editor.test/editor/");
   await page.getByText("Restored drafts from this browser.", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Configuration text").inputValue(), updated);
   await waitForSave(page);
