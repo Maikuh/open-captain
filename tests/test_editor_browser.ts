@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
-import { chromium, type Locator, type Route } from "playwright";
+import { chromium, type Browser, type Locator, type Page, type Route } from "playwright";
+import { makeZipArchive, readZipDirectory } from "../editor/lib/zip.ts";
 
 declare global {
   interface Window {
@@ -42,13 +43,77 @@ async function waitText(locator: Locator, text: string) {
   await locator.filter({ hasText: text }).first().waitFor();
 }
 
+async function openEditor(browser: Browser, errors: string[]) {
+  const page = await browser.newPage();
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("https://editor.test/**", serveSite);
+  return page;
+}
+
+async function waitForSave(page: Page) {
+  await page.getByText("Drafts saved in this browser.", { exact: true }).waitFor();
+}
+
+// The session survives a reload: open pages, the selected page, and the setup behind its backups.
+async function checkSessionRestore(page: Page) {
+  await waitForSave(page);
+  await page.reload();
+  await page.getByText("Restored drafts from this browser.", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Current page").inputValue(), "1");
+  assert.match(await page.getByLabel("Configuration text").inputValue(), /\[CCSTEPS\]\[1\]\[27\]/);
+
+  const encoder = new TextEncoder();
+  const zip = makeZipArchive([
+    { name: "OPENCP.ID", bytes: encoder.encode("OPEN1\n") },
+    { name: "supersetup/page3.txt", bytes: encoder.encode(original) },
+  ]);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Open setup", exact: true }).click();
+  const setupDialog = page.getByRole("dialog", { name: "Open setup" });
+  const chooser = page.waitForEvent("filechooser");
+  await setupDialog.getByRole("button", { name: "Choose backup ZIP" }).click();
+  await (await chooser).setFiles({ name: "stage.zip", mimeType: "application/zip",
+    buffer: Buffer.from(await zip.arrayBuffer()) });
+  await setupDialog.getByText("Opened 1 page from stage.zip.").waitFor();
+  await setupDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByLabel("Page name", { exact: true }).fill("Restored");
+  await page.getByLabel("Page name", { exact: true }).press("Tab");
+  await waitForSave(page);
+
+  await page.reload();
+  await page.getByText("Restored drafts from this browser.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Open setup", exact: true }).click();
+  await setupDialog.getByText("stage.zip · 1 setup files").waitFor();
+  const download = page.waitForEvent("download");
+  await setupDialog.getByRole("button", { name: "Download edited backup" }).click();
+  const entries = readZipDirectory((await readFile(await (await download).path())).buffer);
+  const edited = entries.find(({ name }) => name === "supersetup/page3.txt");
+  assert(edited, "The edited backup is missing page3.txt.");
+  assert.match(new TextDecoder().decode(await edited.read()), /page_name\s*=\s*\[Restored\]/);
+}
+
+// Drafts from the localStorage autosave move to IndexedDB on the first visit after the update.
+async function checkLegacyDrafts(browser: Browser, errors: string[]) {
+  const page = await openEditor(browser, errors);
+  await page.goto("https://editor.test/editor/");
+  await page.evaluate((text) => {
+    window.localStorage.setItem("open-captain.editor-drafts.v1", JSON.stringify({ activeSlot: 4,
+      pages: [[4, { text, baseline: { text: "", slot: null }, placeholder: false }]] }));
+    return new Promise((resolve) => { indexedDB.deleteDatabase("open-captain-editor").onsuccess = resolve; });
+  }, updated);
+  await page.reload();
+  await page.getByText("Restored drafts from this browser.", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Configuration text").inputValue(), updated);
+  await waitForSave(page);
+  assert.equal(await page.evaluate(() => window.localStorage.getItem("open-captain.editor-drafts.v1")), null);
+  await page.close();
+}
+
 async function main() {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage();
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    await page.route("https://editor.test/**", serveSite);
+    const page = await openEditor(browser, errors);
     await page.addInitScript(() => {
       window.showDirectoryPicker = async () =>
         (await navigator.storage.getDirectory()).getDirectoryHandle("OPENCP", { create: true });
@@ -145,8 +210,11 @@ async function main() {
     assert.equal(await switchOne.getAttribute("title"), "#00ff00 #00ff00 #00ff00");
     await switchOne.click();
     await waitText(page.getByRole("list", { name: "Simulated MIDI output" }), "Program Change 3");
+    await checkSessionRestore(page);
+    await checkLegacyDrafts(browser, errors);
     assert.deepEqual(errors, []);
-    console.log("Chromium checked capacity, backup, interrupted apply, retry, and simulated host feedback.");
+    console.log("Chromium checked capacity, backup, interrupted apply, retry, simulated host feedback, " +
+      "session restore, and draft migration.");
   } finally {
     await browser.close();
   }

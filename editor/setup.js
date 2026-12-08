@@ -118,34 +118,48 @@ export function mountSetup(editor) {
       reportSetup("Kept the open pages.");
       return;
     }
-    setup = { files, pageText: new Map() };
+    const unreadable = loadSetup(files, { name, files: [...files] });
     resetHistory();
     pages.clear();
     clearNavigation();
+    for (const [number, text] of setup.pageText) {
+      const page = makePage(text, number);
+      page.setupSlot = number;
+      pages.set(number, page);
+    }
+    const count = pages.size;
+    if (count) selectPage(pageNumbers()[0]);
+    else startPage(0, true);
+    const summary = "Opened " + count + (count === 1 ? " page from " : " pages from ") + name + ".";
+    const warning = unreadable ? " " + unreadable + " unreadable page files were kept in the backup." : "";
+    reportSetup(summary + warning, Boolean(unreadable));
+    setStatus(summary + warning, Boolean(unreadable));
+  }
+
+  // `stored` is the form the editor session keeps in IndexedDB. Returns the number of unreadable pages.
+  function loadSetup(files, stored) {
+    setup = { files, pageText: new Map(), stored };
     let unreadable = 0;
     for (const [path, bytes] of files) {
       const number = setupPageSlot(path);
       if (number === null) continue;
       try {
-        const text = setupDecoder.decode(bytes).replace(/\r\n?/g, "\n");
-        setup.pageText.set(number, text);
-        const page = makePage(text, number);
-        page.setupSlot = number;
-        pages.set(number, page);
+        setup.pageText.set(number, setupDecoder.decode(bytes).replace(/\r\n?/g, "\n"));
       } catch {
         unreadable += 1;
       }
     }
-    const count = pages.size;
-    if (count) selectPage(pageNumbers()[0]);
-    else startPage(0, true);
     clearRestore();
     byId("setup-loaded").hidden = false;
-    byId("setup-source").textContent = name + " · " + (files.size - 1) + " setup files";
-    const summary = "Opened " + count + (count === 1 ? " page from " : " pages from ") + name + ".";
-    const warning = unreadable ? " " + unreadable + " unreadable page files were kept in the backup." : "";
-    reportSetup(summary + warning, Boolean(unreadable));
-    setStatus(summary + warning, Boolean(unreadable));
+    byId("setup-source").textContent = stored.name + " · " + (files.size - 1) + " setup files";
+    return unreadable;
+  }
+
+  function restoreSetup(stored) {
+    const valid = typeof stored?.name === "string" && Array.isArray(stored.files) &&
+      stored.files.every(([path, bytes]) => setupPath(path) === path && bytes instanceof Uint8Array) &&
+      stored.files.some(([path]) => path === markerName);
+    if (valid) loadSetup(new Map(stored.files), stored);
   }
 
   async function editedSetup() {
@@ -515,4 +529,6 @@ export function mountSetup(editor) {
         "Eject OPENCP and use the pedal's resume switch to return to play.");
     });
   });
+
+  return { current: () => setup?.stored ?? null, restore: restoreSetup };
 }

@@ -3,10 +3,11 @@ import { captainValidator } from "./lib/validator.ts";
 import { captainPageText } from "./lib/page-text.ts";
 import { makeZipArchive } from "./lib/zip.ts";
 import { hexBytes, describeMidi } from "./lib/midi-messages.ts";
+import { openSessionStore } from "./lib/session-store.ts";
 import { mountMidiLearn } from "./midi-learn.js";
 import { mountSetup } from "./setup.js";
 
-export function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
+export async function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   const byId = (id) => root.querySelector("#" + id);
   const source = byId("source");
   const slot = byId("page-slot");
@@ -62,8 +63,10 @@ export function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   let selectedKey = "1";
   let openingFiles = false;
   const undoEdits = [], redoEdits = [];
-  const draftKey = "open-captain.editor-drafts.v1";
-  let draftTimer, storedDrafts, autosave = false, typingAt;
+  // Drafts saved before sessions moved to IndexedDB. Imported once, then removed.
+  const legacyDraftKey = "open-captain.editor-drafts.v1";
+  let sessionStore, setupState, savedSetup, saving, draftTimer, typingAt;
+  let autosave = false, saveAgain = false, legacyDrafts = false, changes = 0, savedChanges = 0;
 
   // One keystroke renders the same text several times, so reuse the last parse.
   let parsedText, parsedPage;
@@ -256,6 +259,7 @@ export function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   function selectSwitch(key) {
     selectedKey = key;
     renderSwitch(readModel(source.value), 1);
+    scheduleSave();
   }
 
   function renderModel(next) {
@@ -605,54 +609,80 @@ export function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     draftStatus.hidden = !message;
   }
 
-  function loadDrafts() {
+  function restorePages(saved) {
+    if (!Array.isArray(saved?.pages) || !saved.pages.length || saved.pages.length > pageLimit) return null;
+    const isSlot = (slot) => Number.isInteger(slot) && slot >= 0 && slot < pageLimit;
+    const restored = new Map();
+    for (const [slot, entry] of saved.pages) {
+      if (!isSlot(slot) || restored.has(slot) || typeof entry?.text !== "string" ||
+          typeof entry.baseline?.text !== "string" || (entry.baseline.slot !== null && !isSlot(entry.baseline.slot)) ||
+          (entry.setupSlot !== undefined && !isSlot(entry.setupSlot))) return null;
+      const page = makePage(entry.text, entry.baseline.slot, entry.placeholder === true);
+      page.baseline.text = entry.baseline.text;
+      if (entry.setupSlot !== undefined) page.setupSlot = entry.setupSlot;
+      restored.set(slot, page);
+    }
+    if (!restored.has(saved.activeSlot)) return null;
+    for (const [slot, page] of restored) pages.set(slot, page);
+    return saved.activeSlot;
+  }
+
+  function readLegacyDrafts() {
     try {
-      storedDrafts = window.localStorage.getItem(draftKey);
-      autosave = true;
-      if (storedDrafts === null) return null;
-      const saved = JSON.parse(storedDrafts);
-      if (!Array.isArray(saved.pages) || !saved.pages.length || saved.pages.length > pageLimit) return null;
-      const isSlot = (slot) => Number.isInteger(slot) && slot >= 0 && slot < pageLimit;
-      const restored = new Map();
-      for (const [slot, entry] of saved.pages) {
-        if (!isSlot(slot) || restored.has(slot) || typeof entry.text !== "string" ||
-            typeof entry.baseline?.text !== "string" || (entry.baseline.slot !== null && !isSlot(entry.baseline.slot))) return null;
-        const page = makePage(entry.text, entry.baseline.slot, entry.placeholder === true);
-        page.baseline.text = entry.baseline.text;
-        restored.set(slot, page);
-      }
-      if (!restored.has(saved.activeSlot)) return null;
-      for (const [slot, page] of restored) pages.set(slot, page);
-      return saved.activeSlot;
+      const stored = window.localStorage.getItem(legacyDraftKey);
+      return stored === null ? null : JSON.parse(stored);
     } catch {
-      if (storedDrafts === undefined) autosave = false;
       return null;
     }
   }
 
-  function saveWorkspace() {
+  const onlyPlaceholder = () => pages.size === 1 && pages.get(0)?.placeholder;
+
+  function sessionSnapshot() {
+    if (onlyPlaceholder()) return null;
+    return { activeSlot, selectedKey, pages: [...pages].map(([slot, { text, baseline, placeholder, setupSlot }]) =>
+      [slot, { text, baseline: { ...baseline }, placeholder, ...(setupSlot === undefined ? {} : { setupSlot }) }]) };
+  }
+
+  function scheduleSave() {
+    if (!autosave) return;
+    changes += 1;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(saveWorkspace, 250);
+  }
+
+  async function saveWorkspace() {
     clearTimeout(draftTimer);
     draftTimer = undefined;
-    if (!autosave) return false;
+    if (!autosave || changes === savedChanges) return;
+    if (saving) {
+      saveAgain = true;
+      return;
+    }
+    const pending = changes;
+    const setup = setupState.current();
+    saving = sessionStore.save({ session: sessionSnapshot(), setup: setup === savedSetup ? undefined : setup });
     try {
-      const current = window.localStorage.getItem(draftKey);
-      if (current !== storedDrafts) {
+      if (await saving === "conflict") {
         autosave = false;
         showDraftStatus("Drafts changed in another tab. Download your pages to keep this version.");
-        return false;
+        return;
       }
-      const saved = pages.size === 1 && pages.get(0)?.placeholder ? null : JSON.stringify({ activeSlot,
-        pages: [...pages].map(([slot, { text, baseline, placeholder }]) => [slot, { text, baseline, placeholder }]) });
-      if (saved !== current) {
-        if (saved === null) window.localStorage.removeItem(draftKey);
-        else window.localStorage.setItem(draftKey, saved);
-        storedDrafts = saved;
+      savedChanges = pending;
+      savedSetup = setup;
+      if (legacyDrafts) {
+        legacyDrafts = false;
+        try { window.localStorage.removeItem(legacyDraftKey); } catch {}
       }
-      showDraftStatus(saved ? "Drafts saved in this browser." : "");
-      return true;
+      showDraftStatus(onlyPlaceholder() ? "" : "Drafts saved in this browser.");
     } catch {
       showDraftStatus("Browser storage is unavailable or full. Download your pages to keep them.");
-      return false;
+    } finally {
+      saving = undefined;
+      if (saveAgain) {
+        saveAgain = false;
+        void saveWorkspace();
+      }
     }
   }
 
@@ -662,10 +692,7 @@ export function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
       return new Option(pageLabel(number) + (edited ? " (unsaved)" : ""), number);
     }));
     pagePicker.value = activeSlot;
-    if (autosave) {
-      clearTimeout(draftTimer);
-      draftTimer = setTimeout(saveWorkspace, 250);
-    }
+    scheduleSave();
   }
 
   function selectPage(pageNumber) {
@@ -1201,20 +1228,29 @@ export function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
   });
 
   window.addEventListener("beforeunload", (event) => {
-    if (saveWorkspace()) return;
+    void saveWorkspace();
+    if (autosave && changes === savedChanges) return;
     if (![...pages].some(([number, page]) => isDirty(number, page))) return;
     event.preventDefault();
     event.returnValue = true;
   });
 
   captainModels.bind(byId("preset-model"), renderModel);
-  const recovered = loadDrafts();
+  let stored = { session: null, setup: null };
+  try {
+    sessionStore = await openSessionStore();
+    stored = await sessionStore.load();
+    autosave = true;
+  } catch {}
+  const legacy = stored.session ? null : readLegacyDrafts();
+  const saved = stored.session ?? legacy;
+  const recovered = restorePages(saved);
   if (recovered === null) startPage(0, true);
   else {
     selectPage(recovered);
+    if (model.keys.includes(saved.selectedKey)) selectSwitch(saved.selectedKey);
     setStatus("Restored drafts from this browser.");
   }
-  if (!autosave) showDraftStatus("Browser autosave is unavailable. Download your pages to keep them.");
   captainValidator.then((validate) => {
     firmware = validate;
     modelText = undefined;
@@ -1223,6 +1259,9 @@ export function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     renderPage();
   });
   window.addEventListener("pagehide", saveWorkspace);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void saveWorkspace();
+  });
   const editor = {
     byId, source, gesture, cycleStep, commands, pages, driveCapacity, readPage, propertyText,
     switchSection, actionSetting, commitCommands, setStatus, fileName, makePage, clearNavigation,
@@ -1232,5 +1271,14 @@ export function mountPresetEditor(root, monitorUrl = "midi-monitor.html") {
     get selectedSwitchLabel() { return captainModels.label(model, selectedKey); },
   };
   mountMidiLearn(editor);
-  mountSetup(editor);
+  setupState = mountSetup(editor);
+  if (stored.setup) setupState.restore(stored.setup);
+  savedSetup = setupState.current();
+  savedChanges = changes;
+  if (!autosave) showDraftStatus("Browser autosave is unavailable. Download your pages to keep them.");
+  else if (legacy) {
+    legacyDrafts = true;
+    changes += 1;
+    void saveWorkspace();
+  }
 }
