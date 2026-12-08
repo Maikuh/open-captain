@@ -3,7 +3,14 @@ import { captainValidator } from "./lib/validator.ts";
 import { captainPageText } from "./lib/page-text.ts";
 import { makeZipArchive } from "./lib/zip.ts";
 import { hexBytes, describeMidi } from "./lib/midi-messages.ts";
+import {
+  colorText, commandText, eventCommands, eventName, isOn, isRingColor, keyModel, setting, uniformRingColor,
+} from "./lib/page-model.ts";
 import { openSessionStore } from "./lib/session-store.ts";
+import { mount } from "svelte";
+import { EditorState } from "./preset/editor-state.svelte.ts";
+import DisplayPreview from "./preset/DisplayPreview.svelte";
+import SwitchPicker from "./preset/SwitchPicker.svelte";
 import { mountMidiLearn } from "./midi-learn.js";
 import { mountSetup } from "./setup.js";
 
@@ -37,7 +44,6 @@ export async function mountPresetEditor(root, monitorUrl) {
     ["FFA000", "Amber"], ["FFE033", "Yellow"], ["38DD72", "Green"], ["36E4FF", "Cyan"],
     ["287BFF", "Blue"], ["A76DFF", "Purple"], ["FF5DAD", "Pink"],
   ]);
-  const ringHex = /^(?:\[\s*0x[0-9a-f]{1,6}\s*\]\s*){1,3}$/i;
   const actionName = byId("action-name");
   const commands = byId("commands");
   const pageLoadCc = byId("page-load-cc");
@@ -45,9 +51,6 @@ export async function mountPresetEditor(root, monitorUrl) {
   const globalCommands = [...root.querySelectorAll("[data-command-setting]")];
   const modelControls = [...root.querySelectorAll("[data-model-control]")];
   const keyNames = captainModels.keyOrder;
-  const switchGrid = byId("switches");
-  const modelWarning = byId("model-warning");
-  const gestures = [...gesture.options].map((option) => option.value);
   const defaultPage = "[GlobalSetup]\npage_name = [MIDI]\n";
   const validationSummary = byId("validation-summary");
   const diagnosticsList = byId("diagnostics");
@@ -56,11 +59,9 @@ export async function mountPresetEditor(root, monitorUrl) {
   const pageLimit = 100;
   const driveCapacity = 512 * 1024;
   // Only the 10s has a persistent drive; the other models run the 64 KiB RAM trial.
-  const modelCapacity = () => model.id === "10s" ? driveCapacity : 64 * 1024;
+  const modelCapacity = () => state.model.id === "10s" ? driveCapacity : 64 * 1024;
   const pages = new Map();
-  let model = captainModels.current();
-  let activeSlot = 0;
-  let selectedKey = "1";
+  const state = new EditorState();
   let openingFiles = false;
   const undoEdits = [], redoEdits = [];
   // Drafts saved before sessions moved to IndexedDB. Imported once, then removed.
@@ -78,69 +79,12 @@ export async function mountPresetEditor(root, monitorUrl) {
     return { ...parsedPage, lines: [...parsedPage.lines] };
   }
 
-  // Views read the firmware parser's model. Until the WebAssembly loads, they show defaults.
-  let firmware = null, modelText, pageModel;
-  const emptyModel = () => ({ sections: new Map(), settings: new Map(), expression: new Map(),
-    keys: [...keyNames].map(() => ({ steps: 1, ledMode: "normal", events: new Map(), colors: new Map(), feedback: null })) });
-  function readModel(text) {
-    if (text !== modelText) {
-      pageModel = firmware?.read(text) ?? emptyModel();
-      modelText = text;
-    }
-    return pageModel;
-  }
-
-  function setting(page, name, fallback = "") {
-    return page.settings.get(name) ?? fallback;
-  }
-
-  function keyModel(page, key = selectedKey) {
-    return page.keys[keyNames.indexOf(key)];
-  }
-
-  function commandText(lines = []) {
-    return lines.map(({ value }) => value).filter(Boolean).join(" ");
-  }
-
-  function eventCommands(page, key, name) {
-    return commandText(keyModel(page, key).events.get(name)?.commands);
-  }
-
-  function eventName(page, key, name) {
-    return keyModel(page, key).events.get(name)?.name ?? "";
-  }
-
-  function colorText(page, index) {
-    return keyModel(page).colors.get(Number(index))?.value ?? "";
-  }
-
-  function uniformRingColor(tokens) {
-    if (!ringHex.test(tokens)) return "";
-    const colors = Array.from(tokens.matchAll(/\[\s*0x([0-9a-f]+)\s*\]/gi),
-      ([, hex]) => hex.toUpperCase().padStart(6, "0"));
-    return colors.every((color) => color === colors[0]) ? colors[0] : "";
-  }
+  const readModel = (text) => state.read(text);
 
   function syncColorPreset({ input, select, swatch }) {
     const color = uniformRingColor(input.value.trim());
     select.value = ledPresets.has(color) ? color : "";
     swatch.style.backgroundColor = color ? "#" + color : "";
-  }
-
-  function updateSwitchTest(page) {
-    const step = cycleStep.value;
-    const tapMode = keyModel(page).ledMode === "tap";
-    const assigned = (name) => eventCommands(page, selectedKey, name) || eventName(page, selectedKey, name);
-    const tapRelease = !assigned("short_dw" + step) && assigned("short_up" + step);
-    const event = tapMode ? (tapRelease ? "3" : "1") :
-      ({ short_dw: "1", long: "2", short_up: "3", long_up: "4" })[gesture.value];
-    const params = new URLSearchParams({
-      model: model.id, switch: selectedKey, mode: tapMode ? "tempo" : "led", event,
-      channel: setting(page, "externalmidicontrolch", "16"),
-    });
-    const color = uniformRingColor(colorText(page, step) || colorText(page, 0));
-    if (color) params.set("color", color);
-    byId("test-switch").href = monitorUrl + "#" + params.toString();
   }
 
   function propertyText(text, section, name, value, list) {
@@ -168,9 +112,13 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   function setProperty(section, name, value, list = false) {
-    source.value = propertyText(source.value, section, name, value, list);
+    setText(propertyText(state.text, section, name, value, list));
     saveDraft();
-    renderSummary(readModel(source.value));
+  }
+
+  function setText(text) {
+    source.value = text;
+    state.text = text;
   }
 
   function setStatus(message, error = false) {
@@ -183,155 +131,37 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   function switchSection() {
-    return "key" + selectedKey.toLowerCase();
+    return "key" + state.selectedKey.toLowerCase();
   }
 
   function actionSetting() {
-    return gesture.value + cycleStep.value;
+    return state.actionSetting;
   }
 
-  function assignmentSummary(page, key) {
-    let hasCommands = false;
-    for (let step = 1; step <= keyModel(page, key).steps; step += 1) {
-      for (const event of gestures) {
-        const name = event + step;
-        const label = eventName(page, key, name);
-        if (label) return label;
-        if (eventCommands(page, key, name)) hasCommands = true;
-      }
-    }
-    return hasCommands ? "Assigned" : "";
-  }
-
-  function previewProgram(page) {
-    const mode = setting(page, "display_mode", "auto");
-    if (!model.segmented && mode === "action") return null;
-    if ((model.segmented || mode === "auto") && !isOn(setting(page, "kemper_player"))) {
-      const hasProgram = model.keys.some((key) => {
-        const { steps, events } = keyModel(page, key);
-        for (let step = 1; step <= steps; step += 1) {
-          if (gestures.some((event) => events.get(event + step)?.program)) return true;
-        }
-        return false;
-      });
-      if (!hasProgram) return null;
-    }
-    const program = Number(setting(page, "pc_open_num", "0"));
-    if (model.segmented) return program > 999 ? "HI-" : String(program).padStart(3, "0");
-    const offset = Number(setting(page, "display_bank_offset", "0"));
-    const group = /^abc(\d+)$/.exec(setting(page, "display_number_abc"));
-    if (!group) return String(program + offset).padStart(3, "0");
-    const width = Number(group[1]);
-    return String(Math.floor(program / width) + offset) + String.fromCharCode(65 + program % width);
-  }
-
-  const switchButtons = new Map([...keyNames].map((key) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "footswitch";
-    const caption = document.createElement("small");
-    button.append(document.createElement("span"), caption);
-    button.addEventListener("click", () => selectSwitch(key));
-    return [key, button];
-  }));
-
-  const switchFace = byId("switch-face");
-  const faceButtons = new Map([...keyNames].map((key) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "captain-face-switch";
-    const ring = document.createElement("span");
-    ring.className = "captain-face-ring";
-    const label = document.createElement("span");
-    label.className = "captain-face-label";
-    label.textContent = key;
-    button.append(ring, label);
-    button.addEventListener("click", () => selectSwitch(key));
-    return [key, button];
-  }));
-  switchFace.append(...[keyNames.slice(0, 5), keyNames.slice(5)].map((keys) => {
-    const row = document.createElement("div");
-    row.className = "captain-face-row";
-    row.append(...[...keys].map((key) => faceButtons.get(key)));
-    return row;
-  }));
+  const switchPicker = mount(SwitchPicker, {
+    target: byId("switch-picker"), props: { editor: state, monitorUrl, onselect: selectSwitch },
+  });
+  mount(DisplayPreview, { target: byId("display-preview"), props: { editor: state } });
 
   function selectSwitch(key) {
-    selectedKey = key;
-    renderSwitch(readModel(source.value), 1);
+    state.selectedKey = key;
+    renderSwitch(state.page, 1);
     scheduleSave();
   }
 
   function renderModel(next) {
-    model = next;
-    if (!model.keys.includes(selectedKey)) selectedKey = "1";
+    state.model = next;
+    if (!next.keys.includes(state.selectedKey)) state.selectedKey = "1";
     for (const control of modelControls) {
-      control.hidden = control.dataset.modelControl === "tft" ? model.segmented : model.id !== "10s";
+      control.hidden = control.dataset.modelControl === "tft" ? next.segmented : next.id !== "10s";
     }
-    const showFace = model.id === "10s";
-    switchFace.hidden = !showFace;
-    switchGrid.hidden = showFace;
-    switchGrid.style.setProperty("--switch-columns", model.rows[0].length);
-    switchGrid.toggleAttribute("data-vertical", model.segmented);
-    switchGrid.replaceChildren(...model.keys.map((key) => {
-      const button = switchButtons.get(key);
-      button.firstElementChild.textContent = captainModels.label(model, key);
-      return button;
-    }));
     clearValidation();
     clearNavigation();
     if (pages.size) renderPage();
   }
 
-  function renderSummary(page) {
-    byId("switch-focus").textContent = "Switch " + captainModels.label(model, selectedKey);
-    updateSwitchTest(page);
-    for (const key of model.keys) {
-      const button = switchButtons.get(key);
-      const label = assignmentSummary(page, key);
-      button.lastElementChild.textContent = label;
-      button.setAttribute("aria-label", "Switch " + captainModels.label(model, key) + (label ? ", " + label : ""));
-      button.setAttribute("aria-pressed", String(key === selectedKey));
-      renderFaceSwitch(page, key, button.getAttribute("aria-label"), label);
-    }
-    const lcd = byId("lcd");
-    const name = setting(page, "page_name", "MIDI") || "Page " + Number(slot.value);
-    byId("face-name").textContent = name;
-    byId("face-page").textContent = String(Number(slot.value)).padStart(2, "0");
-    byId("face-action").textContent = assignmentSummary(page, selectedKey) || "—";
-    byId("face-switch").textContent = "SWITCH " + selectedKey;
-    const program = previewProgram(page);
-    const label = program ?? (model.segmented ? "P" + String(activeSlot).padStart(2, "0") :
-      eventName(page, selectedKey, actionSetting()));
-    lcd.dataset.theme = setting(page, "display_theme", "classic");
-    lcd.toggleAttribute("data-segmented", model.segmented);
-    byId("lcd-page").textContent = name;
-    byId("lcd-page").hidden = model.segmented;
-    byId("lcd-action").textContent = label;
-    byId("lcd-expression").hidden = model.id !== "10s" ||
-      !isOn(setting(page, "display_expression", "on"));
-    const readout = program === null ? "action name" : "program";
-    lcd.setAttribute("aria-label", model.segmented ? "Display " + label :
-      name + (label ? ", " + readout + " " + label : "") + ", " + lcd.dataset.theme + " theme");
-
-    const keys = captainModels.unavailableKeys(model, page.sections).map(({ key }) => "[key" + key + "]");
-    const warning = keys.length ? model.name + " cannot use " + keys.join(", ") + "." : "";
-    if (modelWarning.textContent !== warning) modelWarning.textContent = warning;
-    modelWarning.hidden = !warning;
-  }
-
-  function renderFaceSwitch(page, key, name, summary) {
-    const button = faceButtons.get(key);
-    button.setAttribute("aria-label", name);
-    button.setAttribute("aria-pressed", String(key === selectedKey));
-    button.title = summary || "Not set up";
-    button.classList.toggle("is-lit", Boolean(summary));
-    const glow = uniformRingColor(keyModel(page, key).colors.get(1)?.value ?? "");
-    button.style.setProperty("--captain-face-glow", glow && glow !== "000000" ? "#" + glow : "");
-  }
-
   function renderSwitch(page, step = Number(cycleStep.value) || 1) {
-    const { steps: count, ledMode: mode, feedback } = keyModel(page);
+    const { steps: count, ledMode: mode, feedback } = keyModel(page, state.selectedKey);
     keyTimes.value = count;
     ledMode.value = mode;
     feedbackKind.value = feedback?.kind ?? "off";
@@ -347,23 +177,20 @@ export async function mountPresetEditor(root, monitorUrl) {
     const steps = Array.from({ length: count }, (_, index) => new Option(String(index + 1), index + 1));
     cycleStep.replaceChildren(...steps);
     cycleStep.value = Math.min(step, count);
+    state.gesture = gesture.value;
+    state.step = Number(cycleStep.value);
     const name = actionSetting();
-    actionName.value = eventName(page, selectedKey, name);
-    commands.value = eventCommands(page, selectedKey, name);
-    ledIdle.value = colorText(page, 0);
-    ledStep.value = colorText(page, cycleStep.value);
+    actionName.value = eventName(page, state.selectedKey, name);
+    commands.value = eventCommands(page, state.selectedKey, name);
+    ledIdle.value = colorText(page, state.selectedKey, 0);
+    ledStep.value = colorText(page, state.selectedKey, Number(cycleStep.value));
     ledIdle.setCustomValidity("");
     ledStep.setCustomValidity("");
     for (const field of ledFields) syncColorPreset(field);
-    renderSummary(page);
-  }
-
-  function isOn(value) {
-    return /^(?:on|1)$/i.test(value);
   }
 
   function renderPage() {
-    const page = readModel(source.value);
+    const page = state.page;
     for (const input of globalControls) {
       const value = setting(page, input.dataset.setting, input.dataset.default);
       if (input.type === "checkbox") input.checked = isOn(value);
@@ -391,24 +218,23 @@ export async function mountPresetEditor(root, monitorUrl) {
     setProperty("globalsetup", "page_load_cc", pageLoadCc.value.trim() || "[off]");
   });
 
-  gesture.addEventListener("change", () => renderSwitch(readModel(source.value)));
-  cycleStep.addEventListener("change", () => renderSwitch(readModel(source.value)));
+  gesture.addEventListener("change", () => renderSwitch(state.page));
+  cycleStep.addEventListener("change", () => renderSwitch(state.page));
   slot.addEventListener("change", () => {
     const target = Number(slot.value);
-    if (!slot.reportValidity() || target === activeSlot) return;
+    if (!slot.reportValidity() || target === state.activeSlot) return;
     if (pages.has(target)) {
-      slot.value = activeSlot;
+      slot.value = state.activeSlot;
       setStatus(fileName(target) + " is already open. Choose a free slot.", true);
       return;
     }
     rememberEdit();
-    pages.set(target, pages.get(activeSlot));
+    pages.set(target, pages.get(state.activeSlot));
     pages.get(target).placeholder = false;
-    pages.delete(activeSlot);
-    activeSlot = target;
+    pages.delete(state.activeSlot);
+    state.activeSlot = target;
     clearNavigation();
     renderPagePicker();
-    renderSummary(readModel(source.value));
     setStatus("Moved to " + fileName(target) + ". Review page links to this slot.");
   });
   ledMode.addEventListener("change", () => setProperty(switchSection(), "ledmode", "[" + ledMode.value + "]"));
@@ -453,7 +279,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   keyTimes.addEventListener("change", () => {
     if (!keyTimes.reportValidity()) return;
     setProperty(switchSection(), "keytimes", "[" + keyTimes.value + "]");
-    renderSwitch(readModel(source.value));
+    renderSwitch(state.page);
   });
   actionName.addEventListener("change", () => {
     if (!actionName.reportValidity()) return;
@@ -466,7 +292,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     for (const [hex, label] of ledPresets) select.add(new Option(label, hex));
     const commitColor = () => {
       const colors = input.value.trim();
-      const valid = !colors || ringHex.test(colors);
+      const valid = !colors || isRingColor(colors);
       input.setCustomValidity(valid ? "" : "Use one to three bracketed RGB values, such as [0x287BFF].");
       if (!input.reportValidity()) return;
       const index = input === ledIdle ? "0" : cycleStep.value;
@@ -502,6 +328,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   source.addEventListener("input", () => {
+    state.text = source.value;
     saveDraft(true);
     renderPage();
   });
@@ -512,10 +339,10 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   function saveDraft(typing = false) {
-    const page = pages.get(activeSlot);
-    if (page.text === source.value) return;
+    const page = pages.get(state.activeSlot);
+    if (page.text === state.text) return;
     rememberEdit(typing);
-    page.text = source.value;
+    page.text = state.text;
     page.title = pageTitle(page.text);
     page.placeholder = false;
     clearNavigation();
@@ -547,7 +374,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   function snapshot() {
-    return { activeSlot, selectedKey, gesture: gesture.value, step: Number(cycleStep.value),
+    return { activeSlot: state.activeSlot, selectedKey: state.selectedKey, gesture: gesture.value, step: Number(cycleStep.value),
       pages: [...pages].map(([slot, page]) => [slot, { ...page }]) };
   }
 
@@ -579,9 +406,9 @@ export async function mountPresetEditor(root, monitorUrl) {
     for (const [number, page] of revision.pages) pages.set(number, page);
     clearNavigation();
     selectPage(revision.activeSlot);
-    if (model.keys.includes(revision.selectedKey)) selectedKey = revision.selectedKey;
+    if (state.model.keys.includes(revision.selectedKey)) state.selectedKey = revision.selectedKey;
     gesture.value = revision.gesture;
-    renderSwitch(readModel(source.value), revision.step || 1);
+    renderSwitch(state.page, revision.step || 1);
     updateUndoButtons();
     const previousButton = redo ? redoButton : undoButton;
     if (document.activeElement === previousButton && previousButton.disabled) (redo ? undoButton : redoButton).focus();
@@ -640,7 +467,7 @@ export async function mountPresetEditor(root, monitorUrl) {
 
   function sessionSnapshot() {
     if (onlyPlaceholder()) return null;
-    return { activeSlot, selectedKey, pages: [...pages].map(([slot, { text, baseline, placeholder, setupSlot }]) =>
+    return { activeSlot: state.activeSlot, selectedKey: state.selectedKey, pages: [...pages].map(([slot, { text, baseline, placeholder, setupSlot }]) =>
       [slot, { text, baseline: { ...baseline }, placeholder, ...(setupSlot === undefined ? {} : { setupSlot }) }]) };
   }
 
@@ -691,17 +518,17 @@ export async function mountPresetEditor(root, monitorUrl) {
       const edited = isDirty(number, pages.get(number));
       return new Option(pageLabel(number) + (edited ? " (unsaved)" : ""), number);
     }));
-    pagePicker.value = activeSlot;
+    pagePicker.value = state.activeSlot;
     scheduleSave();
   }
 
   function selectPage(pageNumber) {
     typingAt = undefined;
-    activeSlot = pageNumber;
+    state.activeSlot = pageNumber;
     clearValidation();
-    source.value = pages.get(pageNumber).text;
+    setText(pages.get(pageNumber).text);
     slot.value = pageNumber;
-    selectedKey = "1";
+    state.selectedKey = "1";
     gesture.value = "short_dw";
     cycleStep.value = "";
     renderPagePicker();
@@ -726,10 +553,10 @@ export async function mountPresetEditor(root, monitorUrl) {
   });
 
   byId("close-page").addEventListener("click", () => {
-    const page = pages.get(activeSlot);
-    if (isDirty(activeSlot, page) && !window.confirm("Discard changes to " + fileName(activeSlot) + "?")) return;
+    const page = pages.get(state.activeSlot);
+    if (isDirty(state.activeSlot, page) && !window.confirm("Discard changes to " + fileName(state.activeSlot) + "?")) return;
     rememberEdit();
-    const closed = activeSlot;
+    const closed = state.activeSlot;
     pages.delete(closed);
     clearNavigation();
     if (pages.size) {
@@ -740,20 +567,20 @@ export async function mountPresetEditor(root, monitorUrl) {
   });
 
   function createPage(starter = false) {
-    const replacePlaceholder = pages.get(activeSlot).placeholder && !isDirty(activeSlot, pages.get(activeSlot));
-    const number = replacePlaceholder ? activeSlot : freeSlot();
+    const replacePlaceholder = pages.get(state.activeSlot).placeholder && !isDirty(state.activeSlot, pages.get(state.activeSlot));
+    const number = replacePlaceholder ? state.activeSlot : freeSlot();
     if (number === null) {
       setStatus("All 100 page slots are open. Close a page to add another.", true);
       return;
     }
     rememberEdit();
     clearNavigation();
-    startPage(number, false, starter ? captainModels.starter(model) : defaultPage);
+    startPage(number, false, starter ? captainModels.starter(state.model) : defaultPage);
     if (starter) {
       gesture.value = "short_up";
-      renderSwitch(readModel(source.value), 1);
+      renderSwitch(state.page, 1);
     }
-    const description = starter ? " from the " + model.name + " starter preset" : "";
+    const description = starter ? " from the " + state.model.name + " starter preset" : "";
     setStatus("Created " + fileName(number) + description + ".");
   }
   byId("new-page").addEventListener("click", () => createPage());
@@ -802,15 +629,15 @@ export async function mountPresetEditor(root, monitorUrl) {
         validFiles.push({ name: file.name, named, text });
       }
       for (const { name, named, text } of validFiles) {
-        const placeholder = pages.get(activeSlot);
-        const replacePlaceholder = placeholder?.placeholder && !isDirty(activeSlot, placeholder);
-        const number = named ?? (replacePlaceholder ? activeSlot : freeSlot());
-        if (number === null || (pages.has(number) && !(replacePlaceholder && number === activeSlot))) {
+        const placeholder = pages.get(state.activeSlot);
+        const replacePlaceholder = placeholder?.placeholder && !isDirty(state.activeSlot, placeholder);
+        const number = named ?? (replacePlaceholder ? state.activeSlot : freeSlot());
+        if (number === null || (pages.has(number) && !(replacePlaceholder && number === state.activeSlot))) {
           skipped.push(name + (number === null ? " has no free slot." : " conflicts with open " + fileName(number) + "."));
           continue;
         }
         if (!opened.length) rememberEdit();
-        if (replacePlaceholder) pages.delete(activeSlot);
+        if (replacePlaceholder) pages.delete(state.activeSlot);
         pages.set(number, makePage(text, name === fileName(number) ? number : null));
         if (replacePlaceholder) selectPage(number);
         opened.push({ number, name });
@@ -822,8 +649,8 @@ export async function mountPresetEditor(root, monitorUrl) {
       const imported = opened.length === 1 ? "Opened " + opened[0].name + "." :
         opened.length ? "Opened " + opened.length + " pages." : "";
       const issues = skipped.length > 3 ? [...skipped.slice(0, 3), (skipped.length - 3) + " more skipped."] : skipped;
-      const otherWarnings = opened.filter(({ number }) => number !== activeSlot &&
-        captainModels.unavailableKeys(model, readModel(pages.get(number).text).sections).length).length;
+      const otherWarnings = opened.filter(({ number }) => number !== state.activeSlot &&
+        captainModels.unavailableKeys(state.model, readModel(pages.get(number).text).sections).length).length;
       const warning = otherWarnings ? "Switch assignments need review in " + otherWarnings +
         (otherWarnings === 1 ? " other imported page." : " other imported pages.") : "";
       const encoding = converted.length ? "Converted " + converted.slice(0, 3).join(", ") +
@@ -847,7 +674,7 @@ export async function mountPresetEditor(root, monitorUrl) {
   }
 
   function showSourceLine(number) {
-    const lines = source.value.split("\n");
+    const lines = state.text.split("\n");
     const start = lines.slice(0, number - 1).reduce((offset, line) => offset + line.length + 1, 0);
     source.closest("details").open = true;
     source.focus();
@@ -906,9 +733,9 @@ export async function mountPresetEditor(root, monitorUrl) {
   function validateForModel(validate, text, number, inventory) {
     const result = validate(exportText(text), number, inventory);
     const { sections } = readModel(text);
-    for (const { key, line } of captainModels.unavailableKeys(model, sections)) {
+    for (const { key, line } of captainModels.unavailableKeys(state.model, sections)) {
       result.diagnostics.push({
-        line, setting: "[key" + key + "]", message: "Switch is unavailable on " + model.name + ".",
+        line, setting: "[key" + key + "]", message: "Switch is unavailable on " + state.model.name + ".",
         warning: true, modelWarning: true,
       });
     }
@@ -917,7 +744,7 @@ export async function mountPresetEditor(root, monitorUrl) {
 
   async function checkPage() {
     const validate = await captainValidator;
-    const result = validate ? validateForModel(validate, source.value) : validatorUnavailable();
+    const result = validate ? validateForModel(validate, state.text) : validatorUnavailable();
     showValidation(result);
     return result;
   }
@@ -933,10 +760,10 @@ export async function mountPresetEditor(root, monitorUrl) {
   function showGesture(number, link) {
     selectPage(number);
     const key = keyNames[link.key];
-    selectedKey = key;
+    state.selectedKey = key;
     gesture.value = ["short_dw", "long", "short_up", "long_up"][link.event];
-    renderSwitch(readModel(source.value), link.step);
-    switchButtons.get(key).focus();
+    renderSwitch(state.page, link.step);
+    switchPicker.focusSelected();
   }
 
   function showNavigation(results) {
@@ -950,11 +777,11 @@ export async function mountPresetEditor(root, monitorUrl) {
       for (const link of links) {
         const { step, event, target, missing } = link;
         const key = keyNames[link.key];
-        if (!model.keys.includes(key)) {
+        if (!state.model.keys.includes(key)) {
           unavailable += 1;
           continue;
         }
-        const origin = fileName(number) + " · " + captainModels.label(model, key) + " · " + eventLabels[event] + " · Step " + step;
+        const origin = fileName(number) + " · " + captainModels.label(state.model, key) + " · " + eventLabels[event] + " · Step " + step;
         const open = () => showGesture(number, link);
         if (target === null) {
           const message = missing === null ? "No other open page to navigate to." : fileName(missing) + " is missing.";
@@ -971,7 +798,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     const summary = count ? count + (count === 1 ? " link checked." : " links checked.") : "No page links found.";
     const issues = broken.length ? " " + broken.length + (broken.length === 1 ? " needs attention." : " need attention.") : "";
     const skipped = invalid.length ? " Skipped pages with firmware errors." : "";
-    const modelSkipped = unavailable ? " Skipped links on switches unavailable on " + model.name + "." : "";
+    const modelSkipped = unavailable ? " Skipped links on switches unavailable on " + state.model.name + "." : "";
     navigationSummary.textContent = summary + issues + skipped + modelSkipped;
     const items = [...broken, ...resolved].slice(0, 80);
     for (const { origin, message, open, warning } of items) {
@@ -1013,7 +840,7 @@ export async function mountPresetEditor(root, monitorUrl) {
     const check = await checkOpenPages();
     if (!check) return;
     const invalid = [...check.results.keys()].filter((number) => !check.results.get(number).valid);
-    showValidation(check.results.get(activeSlot));
+    showValidation(check.results.get(state.activeSlot));
     if (invalid.length) {
       navigationSummary.textContent += " Check " + invalid.map(fileName).join(", ") + ".";
     }
@@ -1096,14 +923,14 @@ export async function mountPresetEditor(root, monitorUrl) {
     simulatorReset.disabled = true;
     try {
       const validate = await captainValidator;
-      const preset = pages.get(activeSlot);
+      const preset = pages.get(state.activeSlot);
       if (!validate || !preset || !validate(preset.text).valid) {
         simulatorStatus.textContent = validate ? "Fix errors in the current preset before running it." :
           "The firmware simulator could not load.";
         return;
       }
-      const previewModel = model;
-      const drafts = new Map([...pages].filter(([number, page]) => number === activeSlot || !page.placeholder)
+      const previewModel = state.model;
+      const drafts = new Map([...pages].filter(([number, page]) => number === state.activeSlot || !page.placeholder)
         .map(([number, page]) => [number, page.text]));
       simulatorLog.replaceChildren();
       simulatorSwitches.style.setProperty("--switch-columns", previewModel.rows[0].length);
@@ -1163,10 +990,10 @@ export async function mountPresetEditor(root, monitorUrl) {
         }
       };
       const mask = switches.reduce((value, { index }) => value | (1 << index), 0);
-      simulator = validate.simulate(activeSlot, drafts, mask, previewModel.segmented ? 2 : previewModel.id === "10s" ? 0 : 1,
+      simulator = validate.simulate(state.activeSlot, drafts, mask, previewModel.segmented ? 2 : previewModel.id === "10s" ? 0 : 1,
         appendMidi, render);
       simulatorSession.hidden = false;
-      simulatorStatus.textContent = "Running " + previewModel.name + " from page " + activeSlot + ".";
+      simulatorStatus.textContent = "Running " + previewModel.name + " from page " + state.activeSlot + ".";
       resumeSimulator();
     } finally {
       simulatorReset.disabled = false;
@@ -1187,9 +1014,9 @@ export async function mountPresetEditor(root, monitorUrl) {
       return;
     }
     if (!checkEditorFields()) return;
-    const filename = fileName(activeSlot);
-    downloadFile(filename, new Blob([exportText(source.value)], { type: "text/plain;charset=utf-8" }));
-    markSaved(activeSlot);
+    const filename = fileName(state.activeSlot);
+    downloadFile(filename, new Blob([exportText(state.text)], { type: "text/plain;charset=utf-8" }));
+    markSaved(state.activeSlot);
     renderPagePicker();
     setStatus("Downloaded " + filename + ". Copy it to OPENCP/supersetup and eject the drive.");
   });
@@ -1207,7 +1034,7 @@ export async function mountPresetEditor(root, monitorUrl) {
       return;
     }
     if (!checkEditorFields()) return;
-    showValidation(check.results.get(activeSlot));
+    showValidation(check.results.get(state.activeSlot));
     const encoder = new TextEncoder();
     const entries = pageNumbers().map((number) => ({
       name: "supersetup/" + fileName(number), bytes: encoder.encode(exportText(pages.get(number).text)),
@@ -1219,8 +1046,8 @@ export async function mountPresetEditor(root, monitorUrl) {
     const warnings = [
       check.linkWarnings ? "Review the page navigation warnings." : "",
       [...check.results.values()].some((result) => result.diagnostics.some((diagnostic) => diagnostic.modelWarning)) ?
-        "Some pages use switches unavailable on " + model.name + "." : "",
-      size > modelCapacity() ? "The pages exceed the " + modelCapacity() / 1024 + " KiB " + model.name +
+        "Some pages use switches unavailable on " + state.model.name + "." : "",
+      size > modelCapacity() ? "The pages exceed the " + modelCapacity() / 1024 + " KiB " + state.model.name +
         " setup drive. Copy a subset." : "",
     ].filter(Boolean);
     setStatus(["Downloaded " + entries.length + (entries.length === 1 ? " page." : " pages."),
@@ -1248,12 +1075,11 @@ export async function mountPresetEditor(root, monitorUrl) {
   if (recovered === null) startPage(0, true);
   else {
     selectPage(recovered);
-    if (model.keys.includes(saved.selectedKey)) selectSwitch(saved.selectedKey);
+    if (state.model.keys.includes(saved.selectedKey)) selectSwitch(saved.selectedKey);
     setStatus("Restored drafts from this browser.");
   }
   captainValidator.then((validate) => {
-    firmware = validate;
-    modelText = undefined;
+    state.firmware = validate;
     for (const page of pages.values()) page.title = pageTitle(page.text);
     renderPagePicker();
     renderPage();
@@ -1267,8 +1093,8 @@ export async function mountPresetEditor(root, monitorUrl) {
     switchSection, actionSetting, commitCommands, setStatus, fileName, makePage, clearNavigation,
     isDirty, selectPage, startPage, pageNumbers, pageLabel, exportText, validatorUnavailable,
     downloadFile, markSaved, renderPagePicker, resetHistory,
-    get activeSlot() { return activeSlot; },
-    get selectedSwitchLabel() { return captainModels.label(model, selectedKey); },
+    get activeSlot() { return state.activeSlot; },
+    get selectedSwitchLabel() { return state.selectedLabel; },
   };
   mountMidiLearn(editor);
   setupState = mountSetup(editor);

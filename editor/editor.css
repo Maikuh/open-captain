@@ -109,7 +109,6 @@ body.captain-tool { margin: 0; }
 
 .captain-tool .section-heading { gap: .5rem; margin-bottom: .9rem; }
 .captain-tool .section-heading h2 { margin: 0; }
-.captain-tool #switch-focus { color: var(--muted); font-size: .85rem; }
 .captain-tool .switch-tools { display: flex; align-items: baseline; gap: .75rem; font-size: .85rem; }
 .captain-tool .model-warning { margin: 0 0 .75rem; padding-inline-start: .65rem; border-inline-start: 2px solid var(--accent); }
 .captain-tool .switches { display: grid; grid-template-columns: repeat(var(--switch-columns, 5), minmax(0, 1fr)); gap: .5rem; margin-bottom: 1rem; }

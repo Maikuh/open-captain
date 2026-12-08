@@ -193,36 +193,10 @@ const monitorUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "monitor/";
             </div>
           </fieldset>
         </details>
-        <figure class="preview">
-          <figcaption>Display preview</figcaption>
-          <div id="lcd" class="lcd" role="img">
-            <span id="lcd-page" aria-hidden="true"></span>
-            <strong id="lcd-action" aria-hidden="true"></strong>
-            <div id="lcd-expression" class="lcd-expression" aria-hidden="true">EXP <span></span></div>
-          </div>
-        </figure>
+        <div id="display-preview"></div>
       </section>
       <section class="switch-panel" aria-labelledby="switch-title">
-        <div class="section-heading">
-          <h2 id="switch-title">Footswitches</h2>
-          <div class="switch-tools">
-            <span id="switch-focus"></span>
-            <a id="test-switch" href={monitorUrl} target="_blank" rel="noopener">Test switch</a>
-          </div>
-        </div>
-        <p id="model-warning" class="hint model-warning" role="status" hidden></p>
-        <div id="switches" class="switches" role="group" aria-label="Pick a footswitch"></div>
-        <div id="switch-face" class="captain-face switch-face" role="group" aria-label="Pick a footswitch" hidden>
-          <div class="captain-face-mark" aria-hidden="true">OPEN<br>CAPTAIN</div>
-          <div class="captain-face-display" aria-hidden="true">
-            <span id="face-name"></span>
-            <strong id="face-page"></strong>
-            <b id="face-action"></b>
-            <span id="face-switch"></span>
-          </div>
-          <div class="captain-face-knob" aria-hidden="true"></div>
-          <div class="captain-face-slot" aria-hidden="true"></div>
-        </div>
+        <div id="switch-picker"></div>
         <div class="form-grid switch-settings">
           <label><span id="led-mode-label">LED mode</span>
             <select id="led-mode" aria-labelledby="led-mode-label">

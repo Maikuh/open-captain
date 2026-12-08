@@ -38,6 +38,28 @@ async function waitForSave(page: Page) {
   await page.getByText("Drafts saved in this browser.", { exact: true }).waitFor();
 }
 
+// The switch picker, its test link and the display preview follow the page and the model.
+async function checkSwitchPicker(page: Page) {
+  const picker = page.getByRole("group", { name: "Pick a footswitch" });
+  const first = picker.getByRole("button", { name: "Switch 1, Assigned" });
+  assert.equal(await first.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.getByRole("img", { name: "MIDI, program 000, classic theme" }).count(), 1);
+  await picker.getByRole("button", { name: "Switch 2", exact: true }).click();
+  assert.equal(await first.getAttribute("aria-pressed"), "false");
+  assert.equal(await picker.getByRole("button", { name: "Switch 2", exact: true }).getAttribute("aria-pressed"), "true");
+  const test = new URL(await page.getByRole("link", { name: "Test switch" }).getAttribute("href") ?? "", "https://editor.test");
+  assert.equal(test.hash, "#model=10s&switch=2&mode=led&event=1&channel=16");
+
+  await page.getByLabel("Captain model").selectOption("mini6");
+  assert.equal(await picker.getByRole("button").count(), 6);
+  assert.equal(await picker.getByRole("button", { name: "Switch 2", exact: true }).getAttribute("aria-pressed"), "true");
+  await page.getByLabel("Captain model").selectOption("one");
+  assert.equal(await picker.getByRole("button").count(), 1);
+  assert.equal(await picker.getByRole("button", { name: "Switch KEY0, Assigned" }).getAttribute("aria-pressed"), "true");
+  assert.equal(await page.getByRole("img", { name: "Display 000" }).count(), 1);
+  await page.getByLabel("Captain model").selectOption("10s");
+}
+
 // The session survives a reload: open pages, the selected page, and the setup behind its backups.
 async function checkSessionRestore(page: Page) {
   await waitForSave(page);
@@ -194,11 +216,12 @@ async function main() {
     assert.equal(await switchOne.getAttribute("title"), "#00ff00 #00ff00 #00ff00");
     await switchOne.click();
     await waitText(page.getByRole("list", { name: "Simulated MIDI output" }), "Program Change 3");
+    await checkSwitchPicker(page);
     await checkSessionRestore(page);
     await checkLegacyDrafts(browser, errors);
     assert.deepEqual(errors, []);
     console.log("Chromium checked capacity, backup, interrupted apply, retry, simulated host feedback, " +
-      "session restore, and draft migration.");
+      "switch picker, session restore, and draft migration.");
   } finally {
     await browser.close();
   }

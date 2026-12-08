@@ -165,6 +165,14 @@ Port incrementally inside the running app:
 
 Run the Playwright suite after every panel.
 
+### Progress
+
+- **State (done).** `EditorState` in [editor/preset/editor-state.svelte.ts](../editor/preset/editor-state.svelte.ts) holds the model, the firmware validator, the active page's text and slot, and the selected switch, gesture and step. The firmware model of the text is `$derived`, which replaces `readModel`'s cache; `state.read(text)` covers other pages. The page-model queries (`setting`, `eventName`, `assignmentSummary`, `previewProgram`, ...) moved to framework-free [editor/lib/page-model.ts](../editor/lib/page-model.ts). The folder is `editor/preset/` rather than `editor/editor/`.
+  - The vanilla code writes the textarea through `setText()`, which updates both. Gesture and step still live in their `<select>`s and are copied into the state in `renderSwitch`, until the switch inspector ports.
+  - The open pages and the undo/redo stacks stay in `editor.js` until the page management panel ports, since nothing reactive reads them yet.
+- **Device face and summary (done).** `SwitchPicker.svelte` (heading, test link, model warning, the 10s face or the switch grid) and `DisplayPreview.svelte` are mounted with `mount()` into empty slots in `PresetEditor.astro`. `renderSummary`, `updateSwitchTest` and the hand-built switch buttons are gone. `SwitchPicker` exports `focusSelected()` for the navigation results. `.lcd` and `.footswitch` styles stay in `editor.css` because the simulator shares them.
+- **Tests.** `checkSwitchPicker` in the editor browser test covers selection, the test link, the display preview and model changes. It passed on the vanilla panels before the port.
+
 ## Styling
 
 - Keep the existing tokens (`--accent`, `--border`, `--muted`, `--danger`, `--panel`, ...) in `site/styles/tokens.css`, defined in terms of Starlight's `--sl-color-*` so the tools follow the site's theme and dark mode.
