@@ -2,7 +2,7 @@
 title: Installation
 ---
 
-The persistent build targets the **ten-switch PaintAudio MIDI Captain** Gold, Blue, and STD. For Mini 6, Nano 4, Duo, or One, follow the [experimental RAM trial guide](recovery.md#build-a-ram-trial). See [Compatibility](compatibility.md) for testing status.
+The persistent build targets the **ten-switch PaintAudio MIDI Captain** Gold, Blue, and STD. For Mini 6, Nano 4, Duo, One, or EXP/SW, follow the [experimental RAM trial guide](recovery.md#build-a-ram-trial). See [Compatibility](compatibility.md) for testing status.
 
 ## Install or update
 

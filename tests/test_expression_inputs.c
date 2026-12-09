@@ -199,6 +199,26 @@ int main(void) {
     const unsigned sent0 = midi_count[0], sent1 = midi_count[1];
     advance(3000);
     assert(midi_count[0] == sent0 && midi_count[1] == sent1 && !controller.view.expression_input);
+
+    /* A jack switched away from expression stops sampling until it is routed back. */
+    jacks[1].connected = true;
+    jacks[1].pedal = 3000;
+    advance(400);
+    jacks[1].pedal = 800;
+    advance(500);
+    assert(controller.view.expression_input == 2);
+    mc_expression_inputs_route(1, -1);
+    mc_expression_inputs_route(1, -1);
+    assert(jacks[1].pull == UNBIASED);
+    const unsigned unrouted = midi_count[1];
+    jacks[1].pedal = 3000;
+    advance(1400);
+    assert(midi_count[1] == unrouted && !controller.view.expression_input);
+    mc_expression_inputs_route(1, 28);
+    advance(400);
+    jacks[1].pedal = 800;
+    advance(500);
+    assert(midi_count[1] > unrouted && controller.view.expression_input == 2);
     puts("Expression input checks passed");
     return 0;
 }

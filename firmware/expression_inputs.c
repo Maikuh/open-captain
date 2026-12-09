@@ -20,18 +20,34 @@ typedef struct {
     uint32_t phase_at, last_sample, last_change, recovery_at;
     uint16_t before_probe;
     ExpressionPhase phase;
-    bool recheck;
+    bool recheck, rerouted;
 } ExpressionInput;
 
-static const uint8_t expression_pins[MC_EXPRESSION_INPUTS] = {27, 28};
+/* Jack boards route each input when its jack mode is applied. */
+#if MC_BOARD_JACKS
+static int8_t expression_pins[MC_EXPRESSION_INPUTS] = {-1, -1};
+#else
+static int8_t expression_pins[MC_EXPRESSION_INPUTS] = {27, 28};
+#endif
 static ExpressionInput inputs[MC_EXPRESSION_INPUTS];
 
 void mc_expression_inputs_init(void) {
-    for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) adc_gpio_init(expression_pins[i]);
+    for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
+        if (expression_pins[i] >= 0) adc_gpio_init((unsigned)expression_pins[i]);
+    }
+}
+
+void mc_expression_inputs_route(unsigned input, int pin) {
+    if (input >= MC_EXPRESSION_INPUTS || expression_pins[input] == pin) return;
+    if (expression_pins[input] >= 0) gpio_disable_pulls((unsigned)expression_pins[input]);
+    expression_pins[input] = (int8_t)pin;
+    inputs[input] = (ExpressionInput){.calibration = inputs[input].calibration, .rerouted = true};
+    if (pin >= 0) adc_gpio_init((unsigned)pin);
 }
 
 uint16_t mc_board_expression_raw(unsigned input) {
-    adc_select_input(expression_pins[input] - ADC_FIRST_PIN);
+    if (expression_pins[input] < 0) return 0;
+    adc_select_input((unsigned)expression_pins[input] - ADC_FIRST_PIN);
     (void)adc_read(); /* Discard the first conversion after switching the mux. */
     return adc_read();
 }
@@ -40,13 +56,13 @@ void mc_expression_inputs_prepare(const McExpressionCalibration calibration[MC_E
     memset(inputs, 0, sizeof(inputs));
     for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
         inputs[i].calibration = calibration[i];
-        gpio_disable_pulls(expression_pins[i]);
+        if (expression_pins[i] >= 0) gpio_disable_pulls((unsigned)expression_pins[i]);
     }
 }
 
 void mc_expression_inputs_suspend(void) {
     for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
-        gpio_disable_pulls(expression_pins[i]);
+        if (expression_pins[i] >= 0) gpio_disable_pulls((unsigned)expression_pins[i]);
         inputs[i].phase = TRACK;
         inputs[i].recheck = true;
     }
@@ -92,7 +108,13 @@ static void poll_input(McController *mc, unsigned index, uint32_t now) {
         [UNBIASED] = RECOVERY_FIRST_MS
     };
     ExpressionInput *input = &inputs[index];
-    const unsigned pin = expression_pins[index];
+    if (input->rerouted) {
+        input->rerouted = false;
+        input->phase_at = now;
+        mc_controller_expression_lost(mc, index);
+    }
+    if (expression_pins[index] < 0) return;
+    const unsigned pin = (unsigned)expression_pins[index];
     const uint32_t age = now - input->phase_at;
     if (input->phase == TRACK) {
         const ExpressionPhase other_phase = inputs[index ^ 1u].phase;

@@ -1,6 +1,6 @@
 # Open Captain
 
-Open Captain is independent, MIT-licensed C firmware for the PaintAudio MIDI Captain. It focuses on SuperMode and uses a single 10s firmware image for Gold, Blue, and STD. Mini 6, Nano 4, Duo, and One have experimental RAM trials.
+Open Captain is independent, MIT-licensed C firmware for the PaintAudio MIDI Captain. It focuses on SuperMode and uses a single 10s firmware image for Gold, Blue, and STD. Mini 6, Nano 4, Duo, One, and the EXP/SW Captain have experimental RAM trials.
 
 Visit the [Open Captain website](https://maikuh.github.io/open-captain/) for documentation, the Preset Editor, and the MIDI Monitor.
 
@@ -12,7 +12,7 @@ The Gold has been tested with a live rig. See [Features](https://maikuh.github.i
 
 ## Installation
 
-Back up the pedal's configuration and keep a copy of the factory UF2 before installing on a 10s. Get `open_captain_10s.uf2` from [GitHub Releases](https://github.com/Maikuh/open-captain/releases) when available, or [build it from source](#build-from-source). Follow the [installation guide](https://maikuh.github.io/open-captain/docs/getting-started/) for the bootloader steps and your first preset. For Mini 6, Nano 4, Duo, or One, use the [model-specific RAM trial](https://maikuh.github.io/open-captain/docs/recovery/#build-a-ram-trial).
+Back up the pedal's configuration and keep a copy of the factory UF2 before installing on a 10s. Get `open_captain_10s.uf2` from [GitHub Releases](https://github.com/Maikuh/open-captain/releases) when available, or [build it from source](#build-from-source). Follow the [installation guide](https://maikuh.github.io/open-captain/docs/getting-started/) for the bootloader steps and your first preset. For Mini 6, Nano 4, Duo, One, or EXP/SW, use the [model-specific RAM trial](https://maikuh.github.io/open-captain/docs/recovery/#build-a-ram-trial).
 
 If you need to reinstall FW5, follow the [stock recovery guide](https://maikuh.github.io/open-captain/docs/recovery/#restore-stock-after-a-persistent-installation).
 
@@ -66,7 +66,7 @@ picotool load -v -x build-rp2040/firmware/open_captain_10s.uf2
 
 ### Optional builds
 
-- **RAM trials** for 10s, Mini 6, Nano 4, Duo, and One use volatile storage. Follow the [copy-and-paste RAM trial builds](https://maikuh.github.io/open-captain/docs/recovery/#build-a-ram-trial) to build and verify the UF2 for your model.
+- **RAM trials** for 10s, Mini 6, Nano 4, Duo, One, and EXP/SW use volatile storage. Follow the [copy-and-paste RAM trial builds](https://maikuh.github.io/open-captain/docs/recovery/#build-a-ram-trial) to build and verify the UF2 for your model.
 - **NiMH charging trial** has a separate build flag and preset. See the [charging trial guide](engineering/firmware-notes.md#charging-trial) and [remaining hardware checks](ROADMAP.md#charging-trial).
 
 ## Contributing

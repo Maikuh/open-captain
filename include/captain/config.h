@@ -15,7 +15,7 @@
 #define MC_NO_PAGE 255u
 
 /* Switch order is 1–5 across the top and A–E across the bottom. */
-enum { MC_KEY_1 = 1u << 0, MC_KEY_2 = 1u << 1, MC_KEY_3 = 1u << 2,
+enum { MC_KEY_1 = 1u << 0, MC_KEY_2 = 1u << 1, MC_KEY_3 = 1u << 2, MC_KEY_4 = 1u << 3,
        MC_KEY_A = 1u << 5, MC_KEY_B = 1u << 6, MC_KEY_C = 1u << 7,
        MC_KEY_E = 1u << 9, MC_ALL_KEYS = (1u << MC_KEYS) - 1u };
 typedef enum { MC_DOWN, MC_HOLD, MC_UP, MC_LONG_UP, MC_EVENTS } McEvent;
@@ -31,7 +31,8 @@ typedef enum { MC_SET, MC_INC, MC_DEC, MC_BANK_INC, MC_BANK_DEC, MC_AUTO,
 typedef enum { MC_HID_SEND, MC_HID_PRESS, MC_HID_RELEASE, MC_HID_TEXT } McHidOp;
 typedef enum { MC_DISPLAY_AUTO, MC_DISPLAY_PROGRAM, MC_DISPLAY_ACTION } McDisplayMode;
 typedef enum { MC_THEME_CLASSIC, MC_THEME_AMBER } McDisplayTheme;
-typedef enum { MC_MENU_ENCODER, MC_MENU_FOUR_SWITCH, MC_MENU_TAP_HOLD } McMenuControls;
+/* Encoder-only boards go back with a long encoder press. */
+typedef enum { MC_MENU_ENCODER, MC_MENU_FOUR_SWITCH, MC_MENU_TAP_HOLD, MC_MENU_ENCODER_ONLY } McMenuControls;
 
 /* Index zero is the end of a list. Payloads are owned by the current page. */
 typedef struct { uint16_t first, last, name; } McList;

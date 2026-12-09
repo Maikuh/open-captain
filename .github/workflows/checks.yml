@@ -82,6 +82,7 @@ jobs:
           - { model: nano4, ram_trial: "ON" }
           - { model: duo, ram_trial: "ON" }
           - { model: one, ram_trial: "ON" }
+          - { model: expsw, ram_trial: "ON" }
           - { model: 10s, ram_trial: "OFF", charge: "ON" }
     env:
       CAPTAIN_MODEL: ${{ matrix.model }}

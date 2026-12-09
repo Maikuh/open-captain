@@ -12,8 +12,15 @@
 
 #include <string.h>
 
+#if MC_BOARD_JACKS
+/* Stock EXP/SW firmware counts steps on GP3 edges. The turning direction is unverified. */
+enum { MIDI_TX = 16, MIDI_RX = 17, PIXELS = 7, ENCODER_PUSH = 4, ENCODER_A = 3, ENCODER_B = 2 };
+enum { PIXEL_COUNT = 3 };
+#else
 enum { MIDI_TX = 16, MIDI_RX = 17, PIXELS = 7, ENCODER_PUSH = 0, ENCODER_A = 2, ENCODER_B = 3 };
 enum { MIDI_ROUTE = 4, RADIO_MODE = 5, CHARGER_ENABLE = 6, SUPPLY_ADC = 26, BATTERY_ADC = 29 };
+enum { PIXEL_COUNT = MC_BOARD_SWITCH_COUNT * 3 };
+#endif
 enum { MIDI_BAUD = 31250, RADIO_CONFIG_BAUD = 9600 };
 enum { ENCODER_EDGES_PER_DETENT = 2 };
 #if CAPTAIN_ENABLE_CHARGE
@@ -38,10 +45,12 @@ static const uint8_t footswitch[] = {1, 25, 9, 10};
 static const uint8_t footswitch[] = {11, 9}; /* Bottom KEY0, then top KEY1. */
 #elif defined(CAPTAIN_BOARD_ONE)
 static const uint8_t footswitch[] = {11};
-#else
+#elif !MC_BOARD_JACKS
 static const uint8_t footswitch[] = {1, 25, 24, 23, 20, 9, 10, 11, 18, 19};
 #endif
+#if !MC_BOARD_JACKS
 _Static_assert(sizeof(footswitch) == MC_BOARD_SWITCH_COUNT, "Incorrect switch pin count");
+#endif
 static uint8_t tx_data[512 + 3 * (MC_PANIC_MESSAGES + MC_RELEASE_RESERVE)];
 static McMidiQueue midi_tx = {.data = tx_data, .capacity = sizeof(tx_data), .stride = 1};
 static uint32_t midi_overruns;
@@ -51,12 +60,17 @@ static uint32_t pixels[MC_KEYS][3];
 static uint32_t menu_dip_changed;
 static bool menu_dip_raw, menu_dip_stable;
 #endif
+#if MC_BOARD_POWER
+static uint32_t last_battery;
+#endif
 #if !MC_BOARD_COMPACT
-static uint32_t last_battery, encoder_changed;
+static uint32_t encoder_changed;
 static unsigned encoder_state;
 static int encoder_accumulator;
 static bool encoder_raw, encoder_stable;
+#endif
 
+#if MC_BOARD_POWER
 static void output(unsigned pin, bool level) {
     gpio_init(pin);
     gpio_put(pin, level);
@@ -76,7 +90,9 @@ static unsigned encoder_position(void) {
 #endif
 
 void mc_board_init(void) {
+#if !MC_BOARD_JACKS
     for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) input(footswitch[i]);
+#endif
 #if MC_BOARD_SEGMENTED
     input(MC_BOARD_MENU_DIP);
 #endif
@@ -84,6 +100,8 @@ void mc_board_init(void) {
     input(ENCODER_PUSH);
     input(ENCODER_A);
     input(ENCODER_B);
+#endif
+#if MC_BOARD_POWER
     output(MIDI_ROUTE, true);
     output(RADIO_MODE, true);
     output(CHARGER_ENABLE, false);
@@ -94,8 +112,10 @@ void mc_board_init(void) {
     gpio_pull_up(MIDI_RX);
 #if !MC_BOARD_COMPACT
     adc_init();
+#if MC_BOARD_POWER
     adc_gpio_init(SUPPLY_ADC);
     adc_gpio_init(BATTERY_ADC);
+#endif
     mc_expression_inputs_init();
 #endif
 
@@ -110,21 +130,27 @@ void mc_board_init(void) {
     pio_sm_set_consecutive_pindirs(pio0, pixel_sm, PIXELS, 1, true);
     pio_sm_init(pio0, pixel_sm, offset, &config);
     pio_sm_set_enabled(pio0, pixel_sm, true);
-    for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT * 3; ++i) pio_sm_put_blocking(pio0, pixel_sm, 0);
+    for (unsigned i = 0; i < PIXEL_COUNT; ++i) pio_sm_put_blocking(pio0, pixel_sm, 0);
 }
 
+#if !MC_BOARD_JACKS
 static unsigned switch_slot(unsigned index) {
     if (MC_BOARD_SEGMENTED) return index;
     const unsigned row_size = MC_BOARD_SWITCH_COUNT / 2u;
     return index < row_size ? index : 5u + index - row_size;
 }
+#endif
 
 uint16_t mc_board_keys(void) {
+#if MC_BOARD_JACKS
+    return mc_jacks_keys();
+#else
     uint16_t keys = 0;
     for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) {
         if (!gpio_get(footswitch[i])) keys |= (uint16_t)(1u << switch_slot(i));
     }
     return keys;
+#endif
 }
 
 bool mc_board_encoder_pressed(void) {
@@ -251,7 +277,7 @@ static bool radio_task(const McView *view, uint32_t now) {
 
 #endif
 
-#if !MC_BOARD_COMPACT
+#if MC_BOARD_POWER
 static uint16_t read_voltage(unsigned gpio) {
     adc_select_input(gpio - 26u);
     (void)adc_read(); /* Discard the first conversion after switching the mux. */
@@ -279,6 +305,9 @@ static void poll_power(McController *mc, uint32_t now) {
 #endif
     mc_controller_power(mc, supply, battery, charging);
 }
+#endif
+
+#if !MC_BOARD_COMPACT
 
 static void poll_encoder(McController *mc, uint32_t now) {
     static const int8_t transition[] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
@@ -350,9 +379,14 @@ void mc_board_poll(McController *mc, uint32_t now) {
         }
         if (midi_tx.panic_pending) mc_midi_queue_panic(&midi_tx);
     }
+#if MC_BOARD_JACKS
+    mc_jacks_apply(mc->view.settings.jacks);
+#endif
 #if !MC_BOARD_COMPACT
     if (!mc->view.calibration_open) poll_encoder(mc, now);
     if (!mc->view.calibration_open) mc_expression_inputs_poll(mc, now);
+#endif
+#if MC_BOARD_POWER
     poll_power(mc, now);
 #elif MC_BOARD_SEGMENTED
     poll_menu_dip(mc, now);
@@ -361,7 +395,7 @@ void mc_board_poll(McController *mc, uint32_t now) {
 
 /* DMA feeds the pixel FIFO so an LED change does not block the loop for about 1 ms. */
 static void show_leds(const uint32_t colors[MC_KEYS][3]) {
-    static uint32_t words[MC_BOARD_SWITCH_COUNT * 3];
+    static uint32_t words[PIXEL_COUNT];
     static int channel = -1;
     if (!memcmp(pixels, colors, sizeof(pixels))) return;
     if (channel < 0) {
@@ -373,6 +407,12 @@ static void show_leds(const uint32_t colors[MC_KEYS][3]) {
     dma_channel_wait_for_finish_blocking((unsigned)channel);
     memcpy(pixels, colors, sizeof(pixels));
     unsigned count = 0;
+#if MC_BOARD_JACKS
+    /* NeoPixel type 6 is RGB order. Pixels follow CH1 and CH2. The third pixel's role is unknown. */
+    static const uint8_t pixel_keys[] = {0, 2};
+    for (unsigned i = 0; i < sizeof(pixel_keys); ++i) words[count++] = (pixels[pixel_keys[i]][0] & 0xffffffu) << 8;
+    words[count++] = 0;
+#else
     for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) {
         const unsigned key = switch_slot(i);
         for (unsigned led = 0; led < 3; ++led) {
@@ -382,6 +422,7 @@ static void show_leds(const uint32_t colors[MC_KEYS][3]) {
             words[count++] = grb << 8;
         }
     }
+#endif
     dma_channel_transfer_from_buffer_now((unsigned)channel, words, count);
 }
 

@@ -513,7 +513,9 @@ static const SettingFile settings_files[MC_SETTING_COUNT] = {
     [MC_SETTING_CLOCK] = {"MCLOCK.BIN", "MCLOCK.TMP", "MCLOCK.BAK", MC_CLOCK_MODE_COUNT},
     [MC_SETTING_TAP_LED] = {"TAPLED.BIN", "TAPLED.TMP", "TAPLED.BAK", MC_TAP_LED_MODE_COUNT},
     [MC_SETTING_TRACK_START] = {"TRKSYNC.BIN", "TRKSYNC.TMP", "TRKSYNC.BAK", MC_TRACK_START_MODE_COUNT},
-    [MC_SETTING_WIRELESS] = {"WIRELESS.BIN", "WIRELESS.TMP", "WIRELESS.BAK", 2}
+    [MC_SETTING_WIRELESS] = {"WIRELESS.BIN", "WIRELESS.TMP", "WIRELESS.BAK", 2},
+    [MC_SETTING_JACK_1] = {"JACK1.BIN", "JACK1.TMP", "JACK1.BAK", MC_JACK_MODE_COUNT},
+    [MC_SETTING_JACK_2] = {"JACK2.BIN", "JACK2.TMP", "JACK2.BAK", MC_JACK_MODE_COUNT}
 };
 
 static bool read_setting(const char *path, unsigned count, unsigned *value) {
@@ -540,7 +542,9 @@ McSettings mc_storage_load_settings(void) {
     return (McSettings){.clock_mode = (McClockMode)load_setting(MC_SETTING_CLOCK),
                         .tap_led = (McTapLedMode)load_setting(MC_SETTING_TAP_LED),
                         .track_start = (McTrackStart)load_setting(MC_SETTING_TRACK_START),
-                        .wireless = load_setting(MC_SETTING_WIRELESS) != 0};
+                        .wireless = load_setting(MC_SETTING_WIRELESS) != 0,
+                        .jacks = {(McJackMode)load_setting(MC_SETTING_JACK_1),
+                                  (McJackMode)load_setting(MC_SETTING_JACK_2)}};
 }
 
 bool mc_storage_save_setting(void *context, McSetting setting, unsigned value) {

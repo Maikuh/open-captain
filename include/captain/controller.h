@@ -13,14 +13,18 @@
 #endif
 #define MC_TRACK_ROWS CAPTAIN_TRACK_ROWS
 
-typedef enum { MC_MENU_PAGE_PICKER, MC_MENU_EXP_CALIBRATION, MC_MENU_USB_SETUP,
+typedef enum { MC_MENU_PAGE_PICKER, MC_MENU_EXP_CALIBRATION, MC_MENU_JACK_1, MC_MENU_JACK_2, MC_MENU_USB_SETUP,
                MC_MENU_MIDI_CLOCK, MC_MENU_TAP_LED, MC_MENU_TRACK_START,
                MC_MENU_WIRELESS, MC_MENU_TRACK_TAKE, MC_MENU_COUNT } McMenuItem;
 typedef enum { MC_SETTING_CLOCK, MC_SETTING_TAP_LED, MC_SETTING_TRACK_START,
-               MC_SETTING_WIRELESS, MC_SETTING_COUNT } McSetting;
+               MC_SETTING_WIRELESS, MC_SETTING_JACK_1, MC_SETTING_JACK_2, MC_SETTING_COUNT } McSetting;
 typedef enum { MC_TAP_LED_DIM, MC_TAP_LED_OFF, MC_TAP_LED_MODE_COUNT } McTapLedMode;
 typedef enum { MC_TRACK_START_IMMEDIATE, MC_TRACK_START_NEXT_BEAT, MC_TRACK_LOOP_1_BAR,
                MC_TRACK_LOOP_2_BARS, MC_TRACK_LOOP_4_BARS, MC_TRACK_START_MODE_COUNT } McTrackStart;
+/* Switch modes come first so the default never drives a jack contact high. */
+typedef enum { MC_JACK_SWITCH, MC_JACK_DUAL_SWITCH, MC_JACK_EXPRESSION, MC_JACK_EXPRESSION_REVERSED,
+               MC_JACK_MODE_COUNT } McJackMode;
+#define MC_JACKS 2u
 typedef enum { MC_TRACK_IDLE, MC_TRACK_PLAYING, MC_TRACK_RECORDING, MC_TRACK_QUEUED, MC_TRACK_ARMED } McTrackState;
 
 typedef struct {
@@ -28,6 +32,7 @@ typedef struct {
     McTapLedMode tap_led;
     McTrackStart track_start;
     bool wireless;
+    McJackMode jacks[MC_JACKS];
 } McSettings;
 
 McSetting mc_menu_setting(McMenuItem item);
@@ -52,6 +57,7 @@ typedef struct {
     bool has_program, tuner_active, page_error, setup_missing, picker_open, picker_valid;
     bool menu_open, calibration_open, setup_requested, setup_sync_failed;
     bool setting_open, setting_save_failed, radio_available, charging, no_expression, track_loop, track_fixed;
+    bool jack_inputs;
     bool track_unsaved;
 } McView;
 
@@ -70,7 +76,7 @@ typedef struct {
     void *context;
     uint16_t active_keys; /* Zero selects the full ten-switch layout. */
     McMenuControls menu_controls;
-    bool radio_available, no_expression;
+    bool radio_available, no_expression, jack_inputs;
     bool (*has_page)(void *context, unsigned page);
     bool (*load_page)(void *context, unsigned page, McPage *target);
     void (*remember_page)(void *context, unsigned page);
@@ -111,6 +117,8 @@ typedef struct {
     int8_t key_effect[MC_KEYS];
     McExpression expressions[2];
     uint8_t expression_position[2], last_exp[2], encoder_value, encoder_pressed;
+    uint32_t encoder_down_at;
+    bool encoder_consumed;
     uint8_t known_cc[16][128];
     McExpressionZone exp_zone[2], exp_cue[2];
     bool exp_acquired[2];

@@ -63,6 +63,9 @@ static void test_clock_settings(void) {
     assert(mc_storage_save_setting(NULL, MC_SETTING_CLOCK, MC_CLOCK_SEND_BOTH));
     assert(mc_storage_save_setting(NULL, MC_SETTING_TAP_LED, MC_TAP_LED_OFF));
     assert(mc_storage_save_setting(NULL, MC_SETTING_TRACK_START, MC_TRACK_START_NEXT_BEAT));
+    assert(mc_storage_load_settings().jacks[0] == MC_JACK_SWITCH);
+    assert(mc_storage_save_setting(NULL, MC_SETTING_JACK_2, MC_JACK_EXPRESSION_REVERSED));
+    assert(!mc_storage_save_setting(NULL, MC_SETTING_JACK_1, MC_JACK_MODE_COUNT));
     mc_storage_unmount();
     assert(mc_storage_load_settings().clock_mode == MC_CLOCK_OFF);
     assert(!mc_storage_save_setting(NULL, MC_SETTING_CLOCK, MC_CLOCK_FOLLOW_USB));
@@ -70,6 +73,8 @@ static void test_clock_settings(void) {
     assert(mc_storage_load_settings().clock_mode == MC_CLOCK_SEND_BOTH);
     assert(mc_storage_load_settings().tap_led == MC_TAP_LED_OFF);
     assert(mc_storage_load_settings().track_start == MC_TRACK_START_NEXT_BEAT);
+    assert(mc_storage_load_settings().jacks[0] == MC_JACK_SWITCH);
+    assert(mc_storage_load_settings().jacks[1] == MC_JACK_EXPRESSION_REVERSED);
     assert(f_rename("TRKSYNC.BIN", "TRKSYNC.BAK") == FR_OK);
     upload("TRKSYNC.BIN", "\x01\x07\xa3");
     assert(mc_storage_load_settings().track_start == MC_TRACK_START_NEXT_BEAT);

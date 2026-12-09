@@ -81,6 +81,27 @@ The RAM trials use the switch GPIO maps from MAX and the matching PySwitch defin
 
 KEY0 is GP11 on both targets. The Duo also uses GP9 for KEY1. The GP7 pixel chain starts with the KEY0 ring. DIP 1 uses GP0 on Duo and GP2 on One. The 3-digit LCD uses UART1 at 9600 baud on GP4/5. Its frame is `A5 <left segments> <middle segments> <right segments> 5A`, transmitted three times at 40 ms intervals. Wired MIDI uses UART0 on GP16/17. The C display driver and DIP menu control use the published board maps. Physical RAM trial and bootloader entry still need verification. [MAX hardware reference](https://github.com/MC-Music-Workshop/midi-captain-max/blob/64c58fced71728423c20baad501078cd7f803ecd/docs/hardware-reference.md#duo2-2-switch)
 
+## EXP/SW board map
+
+The reference was `EXPSWCAPTAIN_FW1.2.uf2`, SHA-256 `6ac8df94162e0b5f8a81a1bf3539c1182b5f15c4094220e686396056467228e5`. REA 7.0.0 verified 1,538 RP2040 UF2 blocks and extracted `0x10000000–0x100601ff`, SHA-256 `99465e99f0272e88496ff9e1bb3a686cdb72f8eba612e2779a5ff42e850c6614`. The Reset vector is `0x100001e2`. Strings show an Arduino-Pico 4.5.4 and Adafruit TinyUSB build with the Feather RP2040 board definition. The image was disassembled with Xcode's `llvm-objdump` for Thumb. Arduino `pinMode`, `digitalWrite`, `digitalRead` and `analogRead` are at `0x1004acc4`, `0x1004ad84`, `0x1004adc8` and `0x1004abe4`.
+
+The device has no footswitches. It has two TRS inputs, a 240 × 240 display, a rotary encoder and three LEDs. The configuration menu replaces SuperMode pages. [Product listing](https://reach.dog/shop/paintaudio/products/midi-captain-nano-4-controller-with-hid-multi-state-cycling-copy)
+
+| Function | Pins | Evidence |
+| --- | --- | --- |
+| CH1 jack tip / ring | GP26 / GP27 | Mode routine at `0x100039f0`. EXP drives one contact high and reads the other on the ADC. A polarity flag swaps them. SW pulls up the tip with the ring low, or both for a two-button switch. |
+| CH2 jack tip / ring | GP29 / GP28 | Same routine, mirrored pin order. |
+| Per-channel input | GP22 (CH1), GP21 (CH2) | Pulled up in `0x100039f0`. `0x10004278` draws the channel value while the pin is low. The manual does not mention them, and [hiper-midicaptain](https://github.com/nicola-lunghi/hiper-midicaptain) lists them as unassigned. Purpose unconfirmed. |
+| Display | ST7789 240 × 240. CS GP13, DC GP12, MOSI GP15, SCK GP14, no reset. GP8 backlight | Static constructor at `0x1003e5f2`, setup at `0x1003e798`. Same pins as the 10s. |
+| Encoder A / B / push | GP3 / GP2 / GP4 | Pulled up at `0x1003e7e4`. Quadrature at `0x10019df4`. Push with hold timing at `0x10023bf8`. |
+| LEDs | 3 pixels, GP7, NeoPixel type 6 (RGB, 800 kHz) | Constructor call at `0x1003e60c`. Same PIO program as the Adafruit NeoPixel ws2812 program. |
+| Wired MIDI | GP16/17 pulled up, 31,250 baud | `0x1003e7fc` and `0x1003e848`. Whether a DIN or TRS MIDI port is fitted is unknown. |
+| GP1 | Pulled up. Its one read at `0x1003e834` is discarded | Probably left over from 10s code. |
+
+USB exposes MIDI ("PaintAudio MIDI"), a HID keyboard ("PaintAudio Keyboard") and, only when GP4 is low at boot, a mass-storage device ("PaintAudio Flash") (`0x10015614`). Settings use Arduino EEPROM emulation: `EEPROM.begin(1024)` and the magic byte `'O'` at address 0 (`0x10015850`). The stock update page enters BOOTSEL with Arduino's 1200-baud touch on the CDC port. The flash size is unknown. The Feather definition assumes 8 MiB. EXP/SW support is a RAM trial only until someone runs `picotool info -a` on a unit and the persistent offsets can be chosen.
+
+The RAM trial sets each jack's mode from the global **CH1 Jack** and **CH2 Jack** menu settings. Switch modes never drive a contact high. Expression modes drive the reference contact at 2 mA. The trial maps the first two pixels to CH1 and CH2, takes GP3 as encoder A, and leaves GP21, GP22 and GP1 unused. Each of these choices is unverified on hardware.
+
 ## Verify locally
 
 Run the host tests from the README. To check the factory pages, set `factory` to the `MIDICAPTAIN 10S FS文件` folder in the extracted bundle.

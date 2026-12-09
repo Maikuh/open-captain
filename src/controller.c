@@ -751,6 +751,7 @@ static void menu_back(McController *mc) {
 
 static void menu_switch(McController *mc, uint16_t key) {
     const McMenuControls controls = mc->view.menu_controls;
+    if (controls == MC_MENU_ENCODER_ONLY) return;
     const uint16_t back = controls == MC_MENU_ENCODER ? MC_KEY_E :
                           controls == MC_MENU_FOUR_SWITCH ? MC_KEY_B : MC_KEY_2;
     if (key == back) {
@@ -898,6 +899,7 @@ void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
     mc->view.radio_available = platform.radio_available;
     mc->view.menu_controls = platform.menu_controls;
     mc->view.no_expression = platform.no_expression;
+    mc->view.jack_inputs = platform.jack_inputs;
     mc->view.track = 1;
     mc->pending_page = MC_NO_PAGE;
     mc->now = now;
@@ -1244,13 +1246,15 @@ void mc_controller_expression(McController *mc, unsigned index, unsigned value) 
 }
 
 unsigned mc_view_menu_count(const McView *view) {
-    return MC_MENU_COUNT - !view->radio_available - view->no_expression - !view->track_unsaved;
+    return MC_MENU_COUNT - !view->radio_available - view->no_expression - !view->track_unsaved -
+           (view->jack_inputs ? 0u : MC_JACKS);
 }
 
 bool mc_view_menu_has_item(const McView *view, McMenuItem item) {
     if (item == MC_MENU_EXP_CALIBRATION) return !view->no_expression;
     if (item == MC_MENU_WIRELESS) return view->radio_available;
     if (item == MC_MENU_TRACK_TAKE) return view->track_unsaved;
+    if (item == MC_MENU_JACK_1 || item == MC_MENU_JACK_2) return view->jack_inputs;
     return item < MC_MENU_COUNT;
 }
 
@@ -1280,6 +1284,8 @@ McSetting mc_menu_setting(McMenuItem item) {
         case MC_MENU_TAP_LED: return MC_SETTING_TAP_LED;
         case MC_MENU_TRACK_START: return MC_SETTING_TRACK_START;
         case MC_MENU_WIRELESS: return MC_SETTING_WIRELESS;
+        case MC_MENU_JACK_1: return MC_SETTING_JACK_1;
+        case MC_MENU_JACK_2: return MC_SETTING_JACK_2;
         default: return MC_SETTING_COUNT;
     }
 }
@@ -1290,6 +1296,8 @@ unsigned mc_setting_value(McSettings settings, McSetting setting) {
         case MC_SETTING_TAP_LED: return (unsigned)settings.tap_led;
         case MC_SETTING_TRACK_START: return (unsigned)settings.track_start;
         case MC_SETTING_WIRELESS: return settings.wireless;
+        case MC_SETTING_JACK_1: return (unsigned)settings.jacks[0];
+        case MC_SETTING_JACK_2: return (unsigned)settings.jacks[1];
         default: return 0;
     }
 }
@@ -1297,7 +1305,8 @@ unsigned mc_setting_value(McSettings settings, McSetting setting) {
 static void edit_setting(McController *mc, McSetting setting, int delta, bool click) {
     static const unsigned counts[] = { [MC_SETTING_CLOCK] = MC_CLOCK_MODE_COUNT,
         [MC_SETTING_TAP_LED] = MC_TAP_LED_MODE_COUNT, [MC_SETTING_TRACK_START] = MC_TRACK_START_MODE_COUNT,
-        [MC_SETTING_WIRELESS] = 2 };
+        [MC_SETTING_WIRELESS] = 2, [MC_SETTING_JACK_1] = MC_JACK_MODE_COUNT,
+        [MC_SETTING_JACK_2] = MC_JACK_MODE_COUNT };
     if ((unsigned)setting >= MC_SETTING_COUNT) return;
     const unsigned count = counts[setting];
     if (delta) {
@@ -1321,6 +1330,8 @@ static void edit_setting(McController *mc, McSetting setting, int delta, bool cl
             case MC_SETTING_TAP_LED: next.tap_led = (McTapLedMode)choice; break;
             case MC_SETTING_TRACK_START: next.track_start = (McTrackStart)choice; break;
             case MC_SETTING_WIRELESS: next.wireless = choice != 0; break;
+            case MC_SETTING_JACK_1: next.jacks[0] = (McJackMode)choice; break;
+            case MC_SETTING_JACK_2: next.jacks[1] = (McJackMode)choice; break;
             default: return;
         }
         mc_controller_set_settings(mc, next);
@@ -1401,8 +1412,31 @@ static bool menu_control(McController *mc, int delta, bool click) {
     return false;
 }
 
+/* Without a back switch, a press in a menu selects on release and goes back once held. */
+static bool encoder_only_click(McController *mc, bool pressed) {
+    enum { BACK_MS = 700 };
+    const bool in_menu = mc->view.menu_open || mc->view.picker_open;
+    if (pressed && !mc->encoder_pressed) {
+        mc->encoder_down_at = mc->now;
+        mc->encoder_consumed = !in_menu;
+        return !in_menu;
+    }
+    if (mc->encoder_consumed) return false;
+    if (pressed) {
+        if (in_menu && mc->now - mc->encoder_down_at >= BACK_MS) {
+            mc->encoder_consumed = true;
+            menu_back(mc);
+        }
+        return false;
+    }
+    if (!mc->encoder_pressed) return false;
+    mc->encoder_consumed = true;
+    return in_menu;
+}
+
 void mc_controller_encoder(McController *mc, int delta, bool pressed) {
-    const bool click = pressed && !mc->encoder_pressed;
+    const bool click = mc->view.menu_controls == MC_MENU_ENCODER_ONLY ? encoder_only_click(mc, pressed) :
+                       pressed && !mc->encoder_pressed;
     mc->encoder_pressed = pressed;
     if (mc->view.calibration_open || menu_control(mc, delta, click)) return;
     const McPage *page = mc->view.page;

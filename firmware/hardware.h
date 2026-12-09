@@ -26,6 +26,11 @@ void mc_expression_inputs_resume(McController *mc,
                                  const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]);
 void mc_expression_inputs_poll(McController *mc, uint32_t now);
 uint16_t mc_board_expression_raw(unsigned input);
+/* A negative pin disables the input until it is routed again. */
+void mc_expression_inputs_route(unsigned input, int pin);
+
+void mc_jacks_apply(const McJackMode modes[MC_JACKS]);
+uint16_t mc_jacks_keys(void);
 
 void mc_display_dark(void);
 void mc_display_init(void);

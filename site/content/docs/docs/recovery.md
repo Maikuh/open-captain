@@ -4,7 +4,7 @@ title: RAM trial and stock recovery
 
 ## Try Open Captain without replacing FW5
 
-The **RAM trial** runs from RP2040 SRAM and uses a 64 KiB setup drive in memory. A complete power cycle discards the trial and boots the installed firmware. The Mini 6, Nano 4, Duo, and One trials are built from community hardware maps and still need physical verification. [RP2040 datasheet §2.8.4](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf#page=144)
+The **RAM trial** runs from RP2040 SRAM and uses a 64 KiB setup drive in memory. A complete power cycle discards the trial and boots the installed firmware. The Mini 6, Nano 4, Duo, and One trials are built from community hardware maps. The EXP/SW trial is built from the stock FW1.2 image. All still need physical verification. [RP2040 datasheet §2.8.4](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf#page=144)
 
 ### Build a RAM trial
 
@@ -68,6 +68,16 @@ cmake --build build-ram-one &&
 python3 scripts/verify-release-uf2.py --ram build-ram-one/firmware/open_captain_one_ram_trial.uf2
 ```
 
+#### EXP/SW Captain
+
+```sh
+cmake -S . -B build-ram-expsw -G Ninja \
+  -DCAPTAIN_RP2040=ON -DCAPTAIN_RAM_TRIAL=ON -DCAPTAIN_ENABLE_CHARGE=OFF -DCAPTAIN_DEVICE=expsw \
+  -DPICO_SDK_PATH="$PICO_SDK_PATH" -DCMAKE_BUILD_TYPE=Release &&
+cmake --build build-ram-expsw &&
+python3 scripts/verify-release-uf2.py --ram build-ram-expsw/firmware/open_captain_expsw_ram_trial.uf2
+```
+
 ### Run the trial
 
 #### Open the boot drive on 10s, Mini 6, or Nano 4
@@ -86,11 +96,15 @@ microcontroller.on_next_reset(microcontroller.RunMode.UF2)
 microcontroller.reset()
 ```
 
+#### Open the boot drive on EXP/SW
+
+Open `MIDICAPTAINBOOT.HTML` from the EXP/SW FW1.2 package in desktop Chrome or Edge. Click **BOOT**, select the **TinyUSB Serial** or **Pico** port, and connect. Wait for **`RPI-RP2`**. Stock keeps its settings in flash, which the RAM trial does not touch.
+
 #### Load and check the RAM trial
 
 1. Copy the verified `*_ram_trial.uf2` for your model to **`RPI-RP2`**. On macOS, drag the file onto the drive in Finder. Wait for **`OPENCP`** to mount. Duo and One show **USb** during setup.
-2. For the first run, use the built-in Programs and Effects pages. Eject `OPENCP` in Finder or Explorer, then hold **E** on the 10s, **B** on Mini 6 and Nano 4, or **KEY0** on Duo and One for about one second. Duo and One show **rdY** after ejecting. The pedal reconnects as a MIDI and HID device.
-3. Tap each switch and check its ring and the outgoing MIDI in the [MIDI Monitor](/monitor/). Open the menu with the rotary knob on 10s, a hold of **B** on Mini 6 and Nano 4, or a hold of **KEY0** on Duo and One. Use **Page Picker** to try Effects and **USB Setup** to check that the drive mounts again.
+2. For the first run, use the built-in Programs and Effects pages. Eject `OPENCP` in Finder or Explorer, then hold **E** on the 10s, **B** on Mini 6 and Nano 4, **KEY0** on Duo and One, or the encoder on EXP/SW for about one second. Duo and One show **rdY** after ejecting. The pedal reconnects as a MIDI and HID device.
+3. Tap each switch and check its ring and the outgoing MIDI in the [MIDI Monitor](/monitor/). Open the menu with the rotary knob on 10s and EXP/SW, a hold of **B** on Mini 6 and Nano 4, or a hold of **KEY0** on Duo and One. On EXP/SW, set the [jack modes](#expsw-controls) before plugging in. Use **Page Picker** to try Effects and **USB Setup** to check that the drive mounts again.
 4. Save any trial presets you want to keep. Turn off or disconnect **all** power sources, including USB, external DC, and batteries, then power on normally. Confirm that the original firmware and setup return.
 
 On the **10s**, eject `OPENCP`, then hold **footswitch 2 + encoder push** for about one second to try [expression calibration](supermode.md#calibrate-an-expression-pedal).
@@ -117,6 +131,21 @@ Hold **KEY0** on a built-in page, or flip **DIP 1** in either direction while pl
 | **Err**, **bSY** | **Err** is a setup or preset error. **bSY** means a Time Engine track must be stopped, or a take saved or discarded, before USB Setup. |
 
 In play, the LCD shows the current tempo when present, the program number, or the page number. In presets, **KEY0** is `[key1]` and the Duo's **KEY1** is `[key2]`. To keep the hold shortcut in a custom preset, assign `long1 = [menu]` under `[key1]` and put the tap action in `short_up1`. DIP 1 remains available while playing any preset.
+
+### EXP/SW controls
+
+Push the encoder to open the menu. Turn it to move, push and release to select, and hold it for 0.7 seconds to go back. **CH1 Jack** and **CH2 Jack** set each input's mode. The modes are saved with the other menu settings and apply to every page.
+
+| Mode | Use for | Preset keys |
+| --- | --- | --- |
+| **Switch** (default) | One-button footswitch on the tip | CH1 is `[key1]`, CH2 is `[key3]` |
+| **Dual switch** | Two-button footswitch on tip and ring | CH1 is `[key1]` and `[key2]`, CH2 is `[key3]` and `[key4]` |
+| **Expression** | Expression pedal with the wiper on the tip | CH1 is EXP1, CH2 is EXP2 |
+| **Exp reversed** | Expression pedal with the wiper on the ring | CH1 is EXP1, CH2 is EXP2 |
+
+Choose the mode that matches the plugged pedal. The expression modes drive one contact high. A footswitch plug connects that contact to ground, so set the jack to a switch mode before plugging in a footswitch. The trial sets that output to the RP2040's weakest 2 mA drive strength.
+
+The first two LEDs follow the `[key1]` and `[key3]` colors. Expression uses the uncalibrated range because calibration still needs footswitch controls. The encoder direction and the role of the third LED are unconfirmed on hardware.
 
 ## Enter BOOTSEL from Open Captain
 

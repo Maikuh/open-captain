@@ -234,6 +234,8 @@ void mc_display_view(const McView *view) {
     static const char *const items[MC_MENU_COUNT] = {
         [MC_MENU_PAGE_PICKER] = "Page Picker",
         [MC_MENU_EXP_CALIBRATION] = "Exp Calibration",
+        [MC_MENU_JACK_1] = "CH1 Jack",
+        [MC_MENU_JACK_2] = "CH2 Jack",
         [MC_MENU_USB_SETUP] = "USB Setup",
         [MC_MENU_MIDI_CLOCK] = "MIDI Clock",
         [MC_MENU_TAP_LED] = "Tap LED",
@@ -245,6 +247,7 @@ void mc_display_view(const McView *view) {
     memset(&frame, 0, sizeof(frame));
     const McPage *page = view->page;
     const bool footswitch_menu = view->menu_controls == MC_MENU_FOUR_SWITCH;
+    const bool encoder_only = view->menu_controls == MC_MENU_ENCODER_ONLY;
     frame.theme = page->display_theme;
     const Palette *palette = &palettes[frame.theme];
     char data[40];
@@ -259,7 +262,8 @@ void mc_display_view(const McView *view) {
         fitted_line(&frame, 179, 2, palette->accent,
                     footswitch_menu ? "1 / 2 to choose" : "Turn knob to choose");
         fitted_line(&frame, 209, 2, palette->secondary,
-                    footswitch_menu ? "A apply  B back" : "Push to apply  E back");
+                    footswitch_menu ? "A apply  B back" :
+                    encoder_only ? "Push to apply  hold back" : "Push to apply  E back");
     } else if (view->setting_open && mc_menu_setting(view->menu_item) < MC_SETTING_COUNT) {
         static const char *const modes[MC_CLOCK_MODE_COUNT] = {
             [MC_CLOCK_OFF] = "Off", [MC_CLOCK_SEND_USB] = "Send USB",
@@ -274,9 +278,14 @@ void mc_display_view(const McView *view) {
             "Immediate", "Next beat", "Loop 1 bar", "Loop 2 bars", "Loop 4 bars"
         };
         static const char *const wireless_modes[] = {"Off", "On"};
+        static const char *const jack_modes[MC_JACK_MODE_COUNT] = {
+            [MC_JACK_SWITCH] = "Switch", [MC_JACK_DUAL_SWITCH] = "Dual switch",
+            [MC_JACK_EXPRESSION] = "Expression", [MC_JACK_EXPRESSION_REVERSED] = "Exp reversed"
+        };
         static const char *const *const setting_options[MC_SETTING_COUNT] = {
             [MC_SETTING_CLOCK] = modes, [MC_SETTING_TAP_LED] = tap_modes, [MC_SETTING_TRACK_START] = track_modes,
-            [MC_SETTING_WIRELESS] = wireless_modes
+            [MC_SETTING_WIRELESS] = wireless_modes, [MC_SETTING_JACK_1] = jack_modes,
+            [MC_SETTING_JACK_2] = jack_modes
         };
         const McSetting setting = mc_menu_setting(view->menu_item);
         const char *const *options = setting == MC_SETTING_CLOCK && view->settings.wireless ?
@@ -294,6 +303,8 @@ void mc_display_view(const McView *view) {
         fitted_line(&frame, 136, 2, palette->secondary, data);
         if (setting == MC_SETTING_WIRELESS)
             fitted_line(&frame, 158, 2, palette->secondary, "Gold / Blue only");
+        if (setting == MC_SETTING_JACK_1 || setting == MC_SETTING_JACK_2)
+            fitted_line(&frame, 158, 2, palette->secondary, "Match the plugged pedal");
         if (view->setting_save_failed) {
             fitted_line(&frame, 179, 2, palette->warning, "Could not save setting");
         } else if (view->setup_missing) {
@@ -303,7 +314,8 @@ void mc_display_view(const McView *view) {
                         footswitch_menu ? "1 / 2 to choose" : "Turn knob to choose");
         }
         fitted_line(&frame, 209, 2, palette->secondary,
-                    footswitch_menu ? "A apply  B back" : "Push to apply  E back");
+                    footswitch_menu ? "A apply  B back" :
+                    encoder_only ? "Push to apply  hold back" : "Push to apply  E back");
     } else if (view->picker_open) {
         fitted_line(&frame, 30, 3, palette->accent, "Page Picker");
         snprintf(data, sizeof(data), "Page %02u%s", view->picker_slot,
@@ -313,7 +325,8 @@ void mc_display_view(const McView *view) {
                     *view->picker_name ? view->picker_name : data);
         fitted_line(&frame, 178, 2, palette->accent,
                     footswitch_menu ? "1 / 2 to browse" : "Turn knob to browse");
-        const char *footer = view->menu_open ? "Push to load  E back" : "Push to load  E cancel";
+        const char *footer = encoder_only ? (view->menu_open ? "Push to load  hold back" : "Push to load  hold cancel") :
+                             view->menu_open ? "Push to load  E back" : "Push to load  E cancel";
         fitted_line(&frame, 208, 2, palette->secondary,
                     footswitch_menu ? "A load  B back" : footer);
     } else if (view->menu_open) {
@@ -337,7 +350,7 @@ void mc_display_view(const McView *view) {
             }
             ++row;
         }
-        const char *back = footswitch_menu ? "B back" : "E back";
+        const char *back = footswitch_menu ? "B back" : encoder_only ? "Hold back" : "E back";
         if (view->menu_item == MC_MENU_USB_SETUP && view->setup_missing) {
             fitted_line(&frame, 187, 2, palette->warning, "No drive: boot 1+E");
             fitted_line(&frame, 210, 2, palette->secondary, back);
@@ -348,12 +361,14 @@ void mc_display_view(const McView *view) {
         } else if (view->menu_item == MC_MENU_USB_SETUP && view->setup_sync_failed) {
             fitted_line(&frame, 187, 2, palette->warning, "Could not save setup drive");
             fitted_line(&frame, 210, 2, palette->secondary,
-                        footswitch_menu ? "A retry  B back" : "Push to retry  E back");
+                        footswitch_menu ? "A retry  B back" :
+                        encoder_only ? "Push to retry  hold back" : "Push to retry  E back");
         } else {
             fitted_line(&frame, 187, 2, palette->accent,
                         footswitch_menu ? "1 / 2 to move" : "Turn knob to move");
             fitted_line(&frame, 210, 2, palette->secondary,
-                        footswitch_menu ? "A select  B back" : "Push to select  E back");
+                        footswitch_menu ? "A select  B back" :
+                        encoder_only ? "Push to select  hold back" : "Push to select  E back");
         }
     } else if (view->tuner_active) {
         frame.tuner = true;
@@ -467,7 +482,8 @@ void mc_display_setup(McSetupScreen screen) {
     static const struct { const char *title, *detail; } screens[] = {
         [MC_SCREEN_USB_SETUP] = {"USB Setup", "Eject OPENCP before playing"},
         [MC_SCREEN_RAM_TRIAL] = {CAPTAIN_DEVICE_LABEL " RAM trial", "Eject OPENCP before playing"},
-        [MC_SCREEN_EJECTED] = {"Drive ejected", MC_BOARD_COMPACT ? "Hold B to play" : "Hold E to play"},
+        [MC_SCREEN_EJECTED] = {"Drive ejected", MC_BOARD_JACKS ? "Hold encoder to play" :
+                                                MC_BOARD_COMPACT ? "Hold B to play" : "Hold E to play"},
         [MC_SCREEN_LOADING] = {"SuperMode", "Loading presets"},
         [MC_SCREEN_FORMAT] = {"Initialize drive", "Hold 1 and E to confirm"},
         [MC_SCREEN_NO_DRIVE] = {"No setup drive", "Power on holding 1 and E for 2 s"},

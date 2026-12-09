@@ -73,7 +73,8 @@ static bool run_setup(McSetupScreen screen, bool allow_calibration) {
         if (ejected) {
             const uint16_t keys = mc_board_keys();
             SetupAction action = SETUP_WAIT;
-            if (keys & MC_BOARD_RESUME_KEY) action = SETUP_PLAY;
+            if ((keys & MC_BOARD_RESUME_KEY) || (MC_BOARD_JACKS && mc_board_encoder_pressed()))
+                action = SETUP_PLAY;
             else if (allow_calibration && calibration_requested(keys, mc_board_encoder_pressed()))
                 action = SETUP_CALIBRATE;
             if (action == SETUP_WAIT) {
@@ -126,21 +127,22 @@ static bool ram_setup(void) {
         mc_display_setup(MC_SCREEN_SETUP_FAILED);
         for (;;) mc_display_poll();
     }
-    return run_setup(MC_SCREEN_RAM_TRIAL, !MC_BOARD_COMPACT);
+    return run_setup(MC_SCREEN_RAM_TRIAL, MC_BOARD_CALIBRATION);
 }
 #endif
 
 static void play(bool configured, unsigned preferred_page, bool was_on_disk, bool calibrate) {
     McExpressionCalibration calibration[MC_EXPRESSION_INPUTS];
     mc_storage_load_calibration(calibration);
-    if (!MC_BOARD_COMPACT && calibrate) mc_calibration_run(calibration, configured, mc_display_poll);
+    if (MC_BOARD_CALIBRATION && calibrate) mc_calibration_run(calibration, configured, mc_display_poll);
     mc_board_prepare_play(calibration);
     mc_storage_init_pages();
     const unsigned page = preferred_page == MC_NO_PAGE ? mc_storage_recall_page() : preferred_page;
     const McPlatform platform = {
         .active_keys = MC_BOARD_ACTIVE_KEYS,
         .menu_controls = MC_BOARD_MENU_CONTROLS,
-        .no_expression = MC_BOARD_COMPACT,
+        .no_expression = !MC_BOARD_CALIBRATION,
+        .jack_inputs = MC_BOARD_JACKS,
         .radio_available = !CAPTAIN_RAM_TRIAL,
         .has_page = mc_storage_page_exists, .load_page = mc_storage_load_page,
         .remember_page = mc_storage_remember_page,
@@ -174,7 +176,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
             controller.view.setup_sync_failed = true;
             controller.dirty = true;
         }
-        if (!MC_BOARD_COMPACT && controller.view.calibration_open) {
+        if (MC_BOARD_CALIBRATION && controller.view.calibration_open) {
             mc_expression_inputs_suspend();
             mc_calibration_run(calibration, configured, poll_performance);
             mc_expression_inputs_resume(&controller, calibration);
@@ -192,7 +194,8 @@ int main(void) {
     const uint16_t boot_keys = mc_board_keys();
     const bool boot_encoder = mc_board_encoder_pressed();
     mc_display_init();
-    if (!MC_BOARD_COMPACT && (boot_keys & MC_KEY_1) && boot_encoder) {
+    const bool bootsel = MC_BOARD_JACKS ? boot_encoder : (boot_keys & MC_KEY_1) && boot_encoder;
+    if (!MC_BOARD_COMPACT && bootsel) {
         mc_display_bootsel();
         reset_usb_boot(0, 0);
     }

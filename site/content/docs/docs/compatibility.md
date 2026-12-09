@@ -18,7 +18,7 @@ The persistent image targets ten-switch Gold, Blue, and STD MIDI Captains.
 | MIDI Captain Nano 4 | ⚠️ | [RAM trial](recovery.md#midi-captain-nano-4) available from source. Hardware testing pending. |
 | MIDI Captain Duo | ⚠️ | [RAM trial](recovery.md#midi-captain-duo) available from source. Hardware testing pending. |
 | MIDI Captain One | ⚠️ | [RAM trial](recovery.md#midi-captain-one) available from source. Hardware testing pending. |
-| EXP/SW Captain | ❔ | Standalone expression and footswitch-to-MIDI converter with its own stock firmware. |
+| EXP/SW Captain | ⚠️ | [RAM trial](recovery.md#expsw-captain) available from source. Hardware testing pending. |
 
 ## Accessories
 

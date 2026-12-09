@@ -7,15 +7,29 @@
 #define MC_BOARD_SEGMENTED 0
 #endif
 
+#if defined(CAPTAIN_BOARD_EXPSW)
+#define MC_BOARD_JACKS 1
+#else
+#define MC_BOARD_JACKS 0
+#endif
+
 #if MC_BOARD_SEGMENTED || defined(CAPTAIN_BOARD_MINI6) || defined(CAPTAIN_BOARD_NANO4)
 #define MC_BOARD_COMPACT 1
 #else
 #define MC_BOARD_COMPACT 0
 #endif
 
+/* The 10s power, radio and charger pins. */
+#define MC_BOARD_POWER (!MC_BOARD_COMPACT && !MC_BOARD_JACKS)
+/* Calibration is driven with footswitches A, B and E. */
+#define MC_BOARD_CALIBRATION (!MC_BOARD_COMPACT && !MC_BOARD_JACKS)
+
 #if MC_BOARD_SEGMENTED
 #define MC_BOARD_MENU_CONTROLS MC_MENU_TAP_HOLD
 enum { MC_BOARD_RESUME_KEY = MC_KEY_1 };
+#elif MC_BOARD_JACKS
+#define MC_BOARD_MENU_CONTROLS MC_MENU_ENCODER_ONLY
+enum { MC_BOARD_RESUME_KEY = 0 }; /* The encoder resumes play. */
 #elif MC_BOARD_COMPACT
 #define MC_BOARD_MENU_CONTROLS MC_MENU_FOUR_SWITCH
 enum { MC_BOARD_RESUME_KEY = MC_KEY_B };
@@ -31,6 +45,9 @@ enum { MC_BOARD_SWITCH_COUNT = 6, MC_BOARD_ACTIVE_KEYS = MC_KEY_1 | MC_KEY_2 | M
 enum { MC_BOARD_SWITCH_COUNT = 4, MC_BOARD_ACTIVE_KEYS = MC_KEY_1 | MC_KEY_2 | MC_KEY_A | MC_KEY_B };
 #elif defined(CAPTAIN_BOARD_DUO)
 enum { MC_BOARD_SWITCH_COUNT = 2, MC_BOARD_ACTIVE_KEYS = MC_KEY_1 | MC_KEY_2, MC_BOARD_MENU_DIP = 0 };
+#elif defined(CAPTAIN_BOARD_EXPSW)
+/* Keys 1–2 are the CH1 tip and ring, keys 3–4 the CH2 tip and ring. */
+enum { MC_BOARD_SWITCH_COUNT = 4, MC_BOARD_ACTIVE_KEYS = MC_KEY_1 | MC_KEY_2 | MC_KEY_3 | MC_KEY_4 };
 #elif defined(CAPTAIN_BOARD_ONE)
 enum { MC_BOARD_SWITCH_COUNT = 1, MC_BOARD_ACTIVE_KEYS = MC_KEY_1, MC_BOARD_MENU_DIP = 2 };
 #else

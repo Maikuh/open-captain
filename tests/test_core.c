@@ -508,9 +508,9 @@ static void key_gesture(uint16_t key, uint32_t duration, uint32_t *now) {
 }
 
 static void test_menu_scroll_window(void) {
-    McView view = {.radio_available = true, .track_unsaved = true};
+    McView view = {.radio_available = true, .track_unsaved = true, .jack_inputs = true};
     assert(mc_view_menu_count(&view) == MC_MENU_COUNT);
-    const unsigned first_rows[MC_MENU_COUNT] = {0, 0, 0, 0, 1, 2, 2, 2};
+    const unsigned first_rows[MC_MENU_COUNT] = {0, 0, 0, 0, 1, 2, 3, 4, 4, 4};
     for (unsigned i = 0; i < MC_MENU_COUNT; ++i) {
         view.menu_item = (McMenuItem)i;
         assert(mc_view_menu_position(&view) == i);
@@ -518,7 +518,7 @@ static void test_menu_scroll_window(void) {
     }
 
     view.no_expression = true;
-    view.track_unsaved = false;
+    view.track_unsaved = view.jack_inputs = false;
     view.menu_item = MC_MENU_USB_SETUP;
     assert(mc_view_menu_position(&view) == 1);
     view.menu_item = MC_MENU_WIRELESS;
@@ -913,11 +913,11 @@ static void test_wireless_menu_and_routes(void) {
     McPlatform platform = {.context = &capture, .load_page = thru_page, .midi = capture_route};
     mc_controller_init(&controller, platform, 0, 0, 0);
     mc_controller_set_settings(&controller, (McSettings){.wireless = true});
-    assert(!controller.view.settings.wireless && mc_view_menu_count(&controller.view) == MC_MENU_WIRELESS);
+    assert(!controller.view.settings.wireless && mc_view_menu_count(&controller.view) == MC_MENU_COUNT - 2 - MC_JACKS);
 
     platform.radio_available = true;
     mc_controller_init(&controller, platform, 0, 0, 0);
-    assert(controller.view.page->wireless && mc_view_menu_count(&controller.view) == MC_MENU_COUNT - 1);
+    assert(controller.view.page->wireless && mc_view_menu_count(&controller.view) == MC_MENU_COUNT - 1 - MC_JACKS);
     assert(mc_view_midi_port(&controller.view) == MC_DIN);
     open_wireless_menu();
     assert(!controller.view.setting_choice);
@@ -1105,7 +1105,62 @@ static bool save_setting(void *context, McSetting setting, unsigned value) {
     if (setting == MC_SETTING_CLOCK) capture->saved.clock_mode = (McClockMode)value;
     else if (setting == MC_SETTING_TAP_LED) capture->saved.tap_led = (McTapLedMode)value;
     else if (setting == MC_SETTING_TRACK_START) capture->saved.track_start = (McTrackStart)value;
+    else if (setting == MC_SETTING_JACK_1) capture->saved.jacks[0] = (McJackMode)value;
+    else if (setting == MC_SETTING_JACK_2) capture->saved.jacks[1] = (McJackMode)value;
     return true;
+}
+
+static void encoder_at(uint32_t now, int delta, bool pressed) {
+    controller.now = now;
+    mc_controller_encoder(&controller, delta, pressed);
+}
+
+static void test_jack_menu_and_encoder_only(void) {
+    ClockFixture fixture = {.writable = true};
+    const McPlatform platform = {.context = &fixture, .load_page = thru_page, .save_setting = save_setting,
+        .active_keys = MC_KEY_1 | MC_KEY_2 | MC_KEY_3 | MC_KEY_4, .menu_controls = MC_MENU_ENCODER_ONLY,
+        .jack_inputs = true};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    assert(controller.view.settings.jacks[0] == MC_JACK_SWITCH);
+    assert(mc_view_menu_has_item(&controller.view, MC_MENU_JACK_2));
+
+    encoder_at(10, 0, true);
+    assert(controller.view.menu_open && controller.view.menu_item == MC_MENU_PAGE_PICKER);
+    encoder_at(20, 0, false);
+    assert(controller.view.menu_open && !controller.view.picker_open);
+    encoder_at(30, 1, false);
+    encoder_at(31, 1, false);
+    assert(controller.view.menu_item == MC_MENU_JACK_1);
+    encoder_at(40, 0, true);
+    assert(!controller.view.setting_open);
+    encoder_at(50, 0, false);
+    assert(controller.view.setting_open && controller.view.setting_choice == MC_JACK_SWITCH);
+    encoder_at(60, 1, false);
+    encoder_at(61, 1, false);
+    encoder_at(70, 0, true);
+    encoder_at(80, 0, false);
+    assert(!controller.view.menu_open && fixture.saved.jacks[0] == MC_JACK_EXPRESSION);
+    assert(controller.view.settings.jacks[0] == MC_JACK_EXPRESSION && controller.view.settings.jacks[1] == MC_JACK_SWITCH);
+
+    encoder_at(100, 0, true);
+    encoder_at(110, 0, false);
+    encoder_at(120, 0, true);
+    encoder_at(819, 0, true);
+    assert(controller.view.menu_open);
+    encoder_at(820, 0, true);
+    assert(!controller.view.menu_open);
+    encoder_at(900, 0, false);
+    assert(!controller.view.menu_open);
+
+    /* Switch inputs cannot back out of the menu on an encoder-only board. */
+    encoder_at(1000, 0, true);
+    encoder_at(1010, 0, false);
+    set_keys(MC_KEY_2, 1100);
+    set_keys(0, 1200);
+    assert(controller.view.menu_open);
+
+    McView view = {0};
+    assert(!mc_view_menu_has_item(&view, MC_MENU_JACK_1));
 }
 
 static bool clock_page(void *context, unsigned page, McPage *target) {
@@ -1762,6 +1817,7 @@ int main(void) {
     test_remote_tempo();
     test_midi_routes();
     test_wireless_menu_and_routes();
+    test_jack_menu_and_encoder_only();
     test_midi_queue_overload();
     test_midi_diagnostics();
     test_clock_timing();
