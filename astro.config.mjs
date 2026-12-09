@@ -34,7 +34,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: "Open Captain",
-      description: "Open-source firmware and MIDI tools for the ten-switch PaintAudio MIDI Captain.",
+      description: "Open-source firmware and MIDI tools for the PaintAudio MIDI Captain family.",
       favicon: "/favicon.png",
       social: [{ icon: "github", label: "GitHub", href: repository }],
       customCss: ["./editor/captain-face.css", "./site/styles/theme.css"],

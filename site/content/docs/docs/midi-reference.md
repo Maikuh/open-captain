@@ -26,19 +26,19 @@ externalmidicontrolch = [16]
 
 ## Switch numbers
 
-Smaller models keep the same numbers for their available switches. **KEY0** on Duo and One is `[key1]`. **KEY1** on Duo is `[key2]`.
+Smaller models keep the same numbers for their available switches. **KEY0** on Duo and One is `[key1]`. **KEY1** on Duo is `[key2]`. On EXP/SW, the CH1 jack is switch 1 (tip) and 2 (ring), and CH2 is 3 and 4.
 
 | Switch | RGB SysEx ID (hex) | Gesture CC | Cycle-step CC | Models |
 | --- | --- | --- | --- | --- |
 | 1 | `01` | 1 | 21 | All |
-| 2 | `02` | 2 | 22 | 10s, Mini 6, Nano 4, Duo |
-| 3 | `03` | 3 | 23 | 10s, Mini 6 |
-| 4 | `04` | 4 | 24 | 10s |
+| 2 | `02` | 2 | 22 | 10s, Lite 8, Mini 6, Nano 4, Duo, EXP/SW |
+| 3 | `03` | 3 | 23 | 10s, Lite 8, Mini 6, EXP/SW |
+| 4 | `04` | 4 | 24 | 10s, Lite 8, EXP/SW |
 | 5 / UP | `05` | 5 | 25 | 10s |
-| A | `06` | 6 | 26 | 10s, Mini 6, Nano 4 |
-| B | `07` | 7 | 27 | 10s, Mini 6, Nano 4 |
-| C | `08` | 8 | 28 | 10s, Mini 6 |
-| D | `09` | 9 | 29 | 10s |
+| A | `06` | 6 | 26 | 10s, Lite 8, Mini 6, Nano 4 |
+| B | `07` | 7 | 27 | 10s, Lite 8, Mini 6, Nano 4 |
+| C | `08` | 8 | 28 | 10s, Lite 8, Mini 6 |
+| D | `09` | 9 | 29 | 10s, Lite 8 |
 | E / DOWN | `0A` | 10 | 30 | 10s |
 
 ## RGB SysEx

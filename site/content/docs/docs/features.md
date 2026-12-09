@@ -23,7 +23,7 @@ Stock comparisons use the ten-switch FW 5.17.1. For hardware testing, see [Compa
 | [Beat-synced track start](supermode.md#start-time-engine-playback-on-a-beat) | ✅ | ❌ | Queue playback for the next beat of sent or received clock. |
 | [Clock-synced Time Engine loops](supermode.md#loop-a-time-engine-track) | ✅ | ❌ | Record and repeat a MIDI phrase over 1, 2, or 4 bars and follow tempo changes. |
 | [Deferred track saves](supermode.md#save-a-take-while-using-midi-clock) | ✅ | ❌ | Hold a completed take in memory while sending clock. |
-| [Wireless MIDI](gold-radio.md) | ✅ | ✅ | Gold and Blue select the radio via Open Captain’s rotary menu or a stock preset setting. |
+| [Wireless MIDI](gold-radio.md) | ✅ | ✅ | Gold and Blue select the radio from Open Captain’s rotary menu. A stock `wireless_2.4g` preset setting is accepted but leaves the choice to the menu. |
 | [Expression inputs](supermode.md#expression-pickup-curves-and-endpoint-actions) | ✅ | ✅ | Open Captain includes calibration, pickup, response curves, and heel/toe commands. |
 | [Display](supermode.md#display-and-expression) | ✅ | ✅ | Preset name, action, program, BPM, and battery status. Open Captain adds themes and [host-supplied labels](supermode.md#host-display-text). |
 

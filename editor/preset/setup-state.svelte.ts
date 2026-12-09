@@ -17,7 +17,7 @@ export interface LoadedSetup {
   unreadable: number;
 }
 
-/** The editor commands that opening a setup drives; they move into `EditorState` with the shell. */
+/** The editor commands that opening a setup drives, supplied by `PresetController`. */
 export interface SetupHost {
   makePage(text: string, slot: number): PageDraft;
   selectPage(slot: number): void;

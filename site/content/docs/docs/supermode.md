@@ -13,7 +13,7 @@ title: SuperMode setup
 
 **Check navigation** previews `[preset][N]`, `[preset][value_inc]`, and `[preset][value_dec]` for every open page. It follows each gesture's command list, skips empty slots, and wraps from 99 to 0 or from 0 to 99. Open all pages you intend to keep on the pedal for a matching preview. Missing destinations are warnings, and you can select a result to jump to its switch and gesture. When you move a page to a new slot, update any direct links to its old number and remove the old file from the setup drive if you no longer use it.
 
-Open pages and recent edits are autosaved in this browser and return after a reload. **Undo** and **Redo** apply across switches and pages in the current editing session. In **Configuration text**, use **Ctrl+Z** or **Command+Z** to undo and add **Shift** to redo. If local storage is unavailable or another tab updates the saved drafts, download your pages to keep your version.
+Open pages and recent edits are autosaved in this browser and return after a reload. **Undo** and **Redo** apply across switches and pages in the current editing session. In **Configuration text**, use **Ctrl+Z** or **Command+Z** to undo and add **Shift** to redo. If browser storage (IndexedDB) is unavailable or another tab updates the saved drafts, download your pages to keep your version.
 
 Under **LED colors**, pick an idle or cycle step preset to set the whole ring. Choose **Custom hex** to enter one RGB value for the ring or up to three bracketed values for individual LEDs.
 
@@ -36,7 +36,7 @@ MIDI Learn preserves message order, channel, and wire numbers. It sends the sequ
 ### Back up or restore a setup
 
 1. With the pedal in [USB Setup](#usb-setup), choose **Open setup → Choose setup folder** in the editor and select `OPENCP`. You can also open a copy of that folder or choose a complete setup ZIP. The `OPENCP.ID` marker identifies an Open Captain setup.
-2. Choose **Download original backup** to save the setup files byte for byte. The ZIP includes preset pages, Time Engine recordings, expression calibration, global settings, and saved page history. The capacity marker stays on its own drive. Choose **Download edited backup** to include changes from the editor. Closing a page leaves its original file in the backup. Moving a page to a new slot moves its file in the edited backup.
+2. Choose **Download original backup** to save the setup files byte for byte. The ZIP includes preset pages, Time Engine recordings, expression calibration, and global menu settings, including the EXP/SW jack modes. Since 0.2.30 the last-page history lives in its own flash sector outside the drive, so backups do not carry it. The capacity marker stays on its own drive. Choose **Download edited backup** to include changes from the editor. Closing a page leaves its original file in the backup. Moving a page to a new slot moves its file in the edited backup.
 3. To restore, open the backup and choose **Compare restore destination**. Select the destination's `OPENCP` drive. The preview lists each file to add, replace, or remove and counts files that already match. **Back up destination** saves the destination before you apply the changes.
 4. Review the preview and remove only the listed files if you want the destination to match the backup. This includes any older calibration slot or global setting that is absent from the backup. Extract **Download restore files**, then copy the individual files into their matching locations on `OPENCP`. Leave the `supersetup` and `timeengine` folders in place. Eject the drive and hold **E** to apply the setup. Resuming from USB Setup tries the previously active page first.
 
@@ -58,7 +58,7 @@ Use separate `send` commands to enter digits in order. For example, `[HID][send]
 
 ## Rotary menu
 
-**Press the rotary knob down** to open **Menu**. Turn one notch per step to highlight an item, then press the knob to open it. Press **E** to go back while browsing the menu. The flash build includes **Wireless MIDI** alongside **Page Picker**, **Exp Calibration**, **USB Setup**, **MIDI Clock**, **Tap LED**, and **Track Start**.
+**Press the rotary knob down** to open **Menu**. Turn one notch per step to highlight an item, then press the knob to open it. Press **E** (**D** on Lite 8) to go back while browsing the menu. The flash build includes **Wireless MIDI** alongside **Page Picker**, **Exp Calibration**, **USB Setup**, **MIDI Clock**, **Tap LED**, and **Track Start**. **Unsaved Take** appears while a [take waits to be saved](#save-a-take-while-using-midi-clock), and EXP/SW adds **CH1 Jack** and **CH2 Jack**.
 
 On the Mini 6 and Nano 4 RAM trials, hold **B** on the built-in pages to open the menu. Tap **1** or **2** to move, **A** to select, and **B** to go back. See the [RAM trial controls](recovery.md#mini-6-and-nano-4-controls) for custom presets.
 
@@ -88,7 +88,7 @@ The [Scene](/examples/page-picker/page0.txt) and [Stomp](/examples/page-picker/p
 2. Copy, update, or remove files on the drive, then eject `OPENCP` using the computer's eject control.
 3. When the pedal shows **Drive ejected**, hold **E** for about one second. If E was already pressed, release it first. Open Captain reloads the presets and USB reconnects in MIDI and HID mode.
 
-The previously active page is reloaded when possible. If that preset was removed or is invalid, the pedal shows **Check setup files** and loads another playable page. The RAM trial keeps changes and calibration in memory until a full power cycle. For the persistent firmware, holding **1** at power-on also opens USB Setup, including for presets with `encoder_press = [midi]`.
+The previously active page is reloaded when possible. If that preset was removed or is invalid, the pedal loads another playable page and shows **Page N line M error** for a rejected line, or **Check setup files** when the file is missing or unreadable. The RAM trial keeps changes and calibration in memory until a full power cycle. For the persistent firmware, holding **1** at power-on also opens USB Setup, including for presets with `encoder_press = [midi]`.
 
 ### MIDI Clock
 

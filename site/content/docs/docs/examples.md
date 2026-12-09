@@ -4,7 +4,7 @@ title: Example presets
 
 Open the files in the [Preset Editor](/editor/) or copy them to `OPENCP/supersetup/` in [USB Setup](supermode.md#usb-setup). Rename each `pageN.txt` to a free slot as needed. Keep navigation targets in sync when you move linked pages.
 
-For a different layout, select **Captain model** in the editor and choose **New starter preset**. Starter presets are available for 10s, Mini 6, Nano 4, Duo, and One, with Program Changes, LED colors, and the pedal's menu shortcut.
+For a different layout, select **Captain model** in the editor and choose **New starter preset**. Starter presets are available for 10s, Lite 8, Mini 6, Nano 4, Duo, One, and EXP/SW, with Program Changes, LED colors, and the pedal's menu shortcut.
 
 | Preset | Files | Use |
 | --- | --- | --- |

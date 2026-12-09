@@ -12,7 +12,7 @@ Host build and tests (no embedded toolchain needed):
 cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-host
 ctest --test-dir build-host --output-on-failure
-ctest --test-dir build-host -R storage --output-on-failure   # one suite: controller, storage, expression_inputs, segment_display, flash_disk
+ctest --test-dir build-host -R storage --output-on-failure   # one suite: controller, storage, expression_inputs, jacks, segment_display, flash_disk
 ./build-host/captain_check examples/*/page*.txt examples/*/supersetup/page*.txt
 ```
 
@@ -37,7 +37,7 @@ picotool save -a captain-backup.bin        # full flash backup, including the OP
 picotool load -v -x build-rp2040/firmware/open_captain_10s.uf2
 ```
 
-Build options: `CAPTAIN_DEVICE` = `10s|mini6|nano4|duo|one` (non-10s requires `-DCAPTAIN_RAM_TRIAL=ON`), `CAPTAIN_RAM_TRIAL` (volatile SRAM drive, `no_flash` binary, `-Os`), `CAPTAIN_ENABLE_CHARGE` (NiMH charging trial, flash builds only), `CAPTAIN_USB_VID/PID` (default test IDs `1209:0001`). CI builds the full matrix in `.github/workflows/checks.yml`.
+Build options: `CAPTAIN_DEVICE` = `10s|lite8|mini6|nano4|duo|one|expsw` (non-10s requires `-DCAPTAIN_RAM_TRIAL=ON`), `CAPTAIN_RAM_TRIAL` (volatile SRAM drive, `no_flash` binary, `-Os`), `CAPTAIN_ENABLE_CHARGE` (NiMH charging trial, flash builds only), `CAPTAIN_USB_VID/PID` (default test IDs `1209:0001`). CI builds the full matrix in `.github/workflows/checks.yml`.
 
 Site and browser tools (Bun version pinned in `package.json`):
 
@@ -48,7 +48,7 @@ bun run typecheck      # tsc -p .
 bun run test           # unit tests in tests/*.ts, run with bun
 bun run build          # static site into build-site/
 bun x --no-install playwright install chromium
-bun run test:browser   # Playwright tests, run with node against build-site/
+bun run test:browser   # Playwright tests, run with Node 22.18+ (type stripping) against build-site/
 ```
 
 Browser tests serve the built `build-site/` (`tests/site-server.ts`), so run `bun run build` after editor changes before `test:browser`. Set `CAPTAIN_SITE_BASE=/open-captain/` for both `build` and `preview` to check subpath links.

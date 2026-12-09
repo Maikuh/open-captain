@@ -163,7 +163,7 @@ The first two LEDs follow the `[key1]` and `[key3]` colors. Expression uses the 
 
 ## Enter BOOTSEL from Open Captain
 
-Use this shortcut on the **10s**.
+Use this shortcut on the **10s**. On an EXP/SW running the trial, holding the encoder while the trial starts also enters BOOTSEL. The other RAM trials have no BOOTSEL shortcut.
 
 1. Eject `OPENCP` if it is mounted and power the pedal fully off.
 2. Hold **footswitch 1** and **press the rotary encoder knob down**. Keep both controls held while powering on.
@@ -215,7 +215,7 @@ picotool load -v -x midi-captain-backup.bin
 Once the UF2 has copied, let the pedal reboot with its switches and encoder released. Note the page name and any warning on screen before power cycling.
 
 - Hold a performance footswitch. Its segment just beneath the header should light, ordered **1–5**, then **A–E**. This tests local input independently of MIDI. If it lights, try a switch with a known assignment and check the MIDI host for its message.
-- **Check setup files** means a preset could not be loaded. The firmware tries other available pages and can run the built-in Programs page. To repair a preset, boot holding **1**, copy the page off `OPENCP`, and run the host checker to find the rejected line.
+- **Check setup files** or **Page N line M error** means a preset could not be loaded. The firmware tries other available pages and can run the built-in Programs page. To repair a preset, boot holding **1**, copy the page off `OPENCP`, and run the host checker to find the rejected line.
 - **No setup drive** at boot, or **No drive: boot 1+E** on the home screen, means the performance build could not mount its Open Captain setup volume. This is expected after installing stock firmware and returning to Open Captain, because the stock UF2 overwrites `OPENCP`. To create a fresh setup volume, power on holding **1 + E** for two seconds, then copy your pages back. Format only after making a backup, since it erases the setup volume.
 
 If a press segment stays dark, record the page name or setup-screen text and whether it is the automatic reboot straight from `RPI-RP2` or a later cold boot.

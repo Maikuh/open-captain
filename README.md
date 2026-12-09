@@ -77,7 +77,7 @@ Portable C lives in `src/`, RP2040 drivers and USB/storage code in `firmware/`, 
 
 ### Tests
 
-The host tests and preset checker work without the embedded toolchain. Use Bun to run the browser-tool tests.
+The host tests and preset checker work without the embedded toolchain. Use Bun to run the browser-tool tests. `test:browser` runs its TypeScript files directly with Node, so it needs Node 22.18 or newer.
 
 ```sh
 cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Debug

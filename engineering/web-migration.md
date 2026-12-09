@@ -1,5 +1,7 @@
 # Web migration: Svelte + Astro Starlight
 
+**Status: complete.** This records the plan and decisions; file names below may predate the final layout.
+
 Plan to move the site from VitePress + vanilla tools to Astro Starlight (docs) and Svelte 5 + TypeScript (Preset Editor, MIDI Monitor). Every phase ships on its own and leaves `main` deployable.
 
 ## Goals
