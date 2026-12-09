@@ -3,6 +3,9 @@
 #include "hardware/flash.h"
 #include "pico/flash.h"
 
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

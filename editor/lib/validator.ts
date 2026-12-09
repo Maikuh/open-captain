@@ -193,7 +193,7 @@ async function createValidator(): Promise<Validator> {
         leds: number, held: number, bpm: number, menu: number, pageError: number, group: number, offset: number,
         theme: number) {
         simulation.view({ slot, name: readText(name), program: programMode ? program : null,
-          action: readText(action), midi: readText(midi), leds: new Uint32Array(memory.buffer, leds, 30),
+          action: readText(action), midi: readText(midi), leds: new Uint32Array(memory.buffer, leds, 30).slice(),
           held, bpm, menu, pageError, group, offset, theme });
       },
     },

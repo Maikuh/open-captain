@@ -39,7 +39,7 @@ export function setupPath(path: string) {
   if (/^(?:supersetup\/page(?:0|[1-9]\d?)|timeengine\/timetrack[1-9]\d?)\.txt$/i.test(path)) {
     return path.toLowerCase();
   }
-  if (/^(?:OPENCP\.ID|(?:STATE|EXPCAL[01])\.BIN|(?:MCLOCK|TAPLED|TRKSYNC|WIRELESS)\.(?:BIN|BAK))$/i.test(path)) {
+  if (/^(?:OPENCP\.ID|(?:STATE|EXPCAL[01])\.BIN|(?:MCLOCK|TAPLED|TRKSYNC|WIRELESS|JACK[12])\.(?:BIN|BAK))$/i.test(path)) {
     return path.toUpperCase();
   }
   return null;
