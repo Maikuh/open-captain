@@ -393,7 +393,7 @@ async function main() {
     const choose = applyDialog.getByRole("button", { name: "Choose OPENCP drive" });
     const apply = applyDialog.getByRole("button", { name: "Back up and apply" });
     await choose.click();
-    await waitText(applyStatus, "exceeds the 64 KiB setup drive");
+    await waitText(applyStatus, "does not fit the 64 KiB setup drive");
     assert.equal(await apply.isVisible(), false);
     await page.evaluate(async () => {
       const root = await window.showDirectoryPicker();
