@@ -11,7 +11,8 @@
     "types": ["bun", "svelte"],
     "strict": true,
     "skipLibCheck": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "erasableSyntaxOnly": true
   },
   "include": ["editor/lib/**/*.ts", "editor/monitor/*.svelte.ts", "editor/preset/*.ts", "tests/*.ts"]
 }

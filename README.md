@@ -109,7 +109,7 @@ CAPTAIN_SITE_BASE=/open-captain/ bun run build
 CAPTAIN_SITE_BASE=/open-captain/ bun run preview
 ```
 
-The first time you set up the repository on GitHub, select **Settings → Pages → Source → GitHub Actions**. Run [Publish Open Captain site](https://github.com/Maikuh/open-captain/actions/workflows/pages.yml) from the Actions tab for the first deployment. Subsequent site-related pushes to `main` publish automatically. The workflow reads the base path and repository URL from GitHub.
+The first time you set up the repository on GitHub, select **Settings → Pages → Source → GitHub Actions**. Run [Publish Open Captain site](https://github.com/Maikuh/open-captain/actions/workflows/pages.yml) from the Actions tab for the first deployment. Afterwards, each push to `main` publishes once its checks pass. The workflow reads the base path and repository URL from GitHub.
 
 ### Publishing a release
 

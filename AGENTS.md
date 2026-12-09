@@ -18,7 +18,7 @@ ctest --test-dir build-host -R storage --output-on-failure   # one suite: contro
 
 `tests/test_core.c` (the `controller` suite) runs every `test_*` function from `main()` with `assert`; there is no per-function filter, so comment out calls in `main()` to isolate one temporarily.
 
-CI also runs the host tests with `-DCMAKE_C_COMPILER=clang -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"` and fuzzes the parser with `-DCAPTAIN_FUZZ=ON` (target `captain_fuzz_setup`, Clang only).
+CI also runs the host tests with `-DCMAKE_C_COMPILER=clang -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"` and fuzzes with `-DCAPTAIN_FUZZ=ON` (targets `captain_fuzz_setup` for page and track files and `captain_fuzz_midi` for controller input, Clang with libFuzzer only). Firmware CI installs the pinned Arm GNU toolchain and Pico SDK commit with `scripts/install-rp2040-toolchain.sh`.
 
 Firmware (needs Pico SDK 2.2.0 with `lib/tinyusb` initialized and the Arm GNU toolchain):
 

@@ -18,6 +18,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      # The browser tests run their TypeScript with Node's type stripping (22.18+).
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
       - name: Test the host build and example presets
         run: |
           cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Debug
@@ -58,16 +62,17 @@ jobs:
           cmake --build build-sanitize --parallel
           ctest --test-dir build-sanitize --output-on-failure
           build-sanitize/captain_check examples/*/page*.txt examples/*/supersetup/page*.txt
-      - name: Fuzz page and track parsing for one minute
+      - name: Fuzz page, track, and MIDI input for one minute each
         run: |
           cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang -DCAPTAIN_FUZZ=ON \
             -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
-          cmake --build build-fuzz --target captain_fuzz_setup --parallel
+          cmake --build build-fuzz --target captain_fuzz_setup captain_fuzz_midi --parallel
           mkdir -p fuzz-corpus
           for page in examples/*/page*.txt examples/*/supersetup/page*.txt; do
             { printf '\0'; cat "$page"; } > "fuzz-corpus/$(echo "$page" | tr / _)"
           done
           build-fuzz/captain_fuzz_setup -max_total_time=60 -max_len=8192 fuzz-corpus
+          build-fuzz/captain_fuzz_midi -max_total_time=60 -max_len=4096
 
   firmware:
     runs-on: ubuntu-24.04
@@ -96,14 +101,13 @@ jobs:
       - name: Install RP2040 build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
-          git clone --depth 1 --branch 2.2.0 https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
-          git -C "$RUNNER_TEMP/pico-sdk" submodule update --init --depth 1 lib/tinyusb
+          sudo apt-get install -y --no-install-recommends ninja-build
+          bash scripts/install-rp2040-toolchain.sh "$RUNNER_TEMP/rp2040"
       - name: Build and verify the firmware image
         run: |
           cmake -S . -B build-rp2040 -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCAPTAIN_RP2040=ON -DCAPTAIN_DEVICE="$CAPTAIN_MODEL" -DCAPTAIN_RAM_TRIAL="$RAM_TRIAL" \
-            -DCAPTAIN_ENABLE_CHARGE="$CHARGE" -DPICO_SDK_PATH="$RUNNER_TEMP/pico-sdk"
+            -DCAPTAIN_ENABLE_CHARGE="$CHARGE" -DPICO_SDK_PATH="$PICO_SDK_PATH"
           cmake --build build-rp2040
           image="build-rp2040/firmware/open_captain_$CAPTAIN_MODEL"
           if [[ $RAM_TRIAL == ON ]]; then

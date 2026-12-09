@@ -57,15 +57,13 @@ jobs:
       - name: Install RP2040 build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
-          git clone --depth 1 --branch 2.2.0 https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
-          git -C "$RUNNER_TEMP/pico-sdk" submodule update --init --depth 1 lib/tinyusb
+          sudo apt-get install -y --no-install-recommends ninja-build
+          bash scripts/install-rp2040-toolchain.sh "$RUNNER_TEMP/rp2040"
 
       - name: Test and build the persistent firmware
         env:
           CAPTAIN_USB_VID: ${{ vars.CAPTAIN_USB_VID }}
           CAPTAIN_USB_PID: ${{ vars.CAPTAIN_USB_PID }}
-          PICO_SDK_PATH: ${{ runner.temp }}/pico-sdk
           PICOTOOL_FETCH_FROM_GIT_PATH: ${{ runner.temp }}/picotool
         run: bash scripts/build-release.sh "$GITHUB_REF_NAME"
 

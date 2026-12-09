@@ -20,10 +20,11 @@ async function main() {
     assert.deepEqual(result, { valid: true, diagnostics: [] }, path);
   }
 
-  for (const [id, switches, menuKey] of <[string, string, string | null][]>[
+  const starters: [string, string, string | null][] = [
     ["10s", "12345ABCDE", null], ["lite8", "1234ABCD", null], ["mini6", "123ABC", "B"], ["nano4", "12AB", "B"],
     ["duo", "21", "1"], ["one", "1", "1"], ["expsw", "1234", null],
-  ]) {
+  ];
+  for (const [id, switches, menuKey] of starters) {
     models.select(id);
     const model = models.current();
     const text = models.starter(model);

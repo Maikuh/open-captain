@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "packageManager": "bun@1.4.4",
+  "engines": { "node": ">=22.18" },
   "scripts": {
     "dev": "bun run --bun astro dev",
     "build": "bun run --bun astro build",
