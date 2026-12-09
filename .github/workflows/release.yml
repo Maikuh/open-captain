@@ -72,7 +72,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           firmware=build-release/firmware/open_captain_10s.uf2
+          trials=(build-release-ram-*/firmware/*_ram_trial.uf2)
           notes_file="$RUNNER_TEMP/release-notes.md"
-          bash scripts/release-notes.sh "$GITHUB_REF_NAME" "$firmware" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" > "$notes_file"
-          gh release create "$GITHUB_REF_NAME" "$firmware" --repo "$GITHUB_REPOSITORY" \
+          bash scripts/release-notes.sh "$GITHUB_REF_NAME" "$firmware" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "${trials[@]}" > "$notes_file"
+          gh release create "$GITHUB_REF_NAME" "$firmware" "${trials[@]}" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$notes_file"

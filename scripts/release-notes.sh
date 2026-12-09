@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Usage: bash scripts/release-notes.sh vMAJOR.MINOR.PATCH FIRMWARE_UF2 REPO_URL
+# Usage: bash scripts/release-notes.sh vMAJOR.MINOR.PATCH FIRMWARE_UF2 REPO_URL [RAM_TRIAL_UF2...]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 tag=$1
 firmware=$2
 repo_url=$3
+trials=("${@:4}")
 docs_url="$repo_url/blob/$tag"
 previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$tag^" 2>/dev/null || true)
 range=${previous:+$previous..}$tag
@@ -22,7 +23,11 @@ section() {
 printf 'Download `%s` and follow the [installation instructions](%s/README.md#installation).\n\n' "${firmware##*/}" "$docs_url"
 printf '### SHA-256\n\n```text\n'
 (cd "$(dirname "$firmware")" && sha256sum "${firmware##*/}")
+for trial in "${trials[@]}"; do (cd "$(dirname "$trial")" && sha256sum "${trial##*/}"); done
 printf '```\n\n'
+if (( ${#trials[@]} )); then
+    printf 'The `*_ram_trial.uf2` files are experimental [RAM trials](%s/site/content/docs/docs/recovery.md#run-the-trial) for each model. They run from RAM until a full power cycle and leave the installed firmware in place.\n\n' "$docs_url"
+fi
 
 section Features '^feat(\(|!|:)'
 section 'Fixes and performance' '^(fix|perf)(\(|!|:)'

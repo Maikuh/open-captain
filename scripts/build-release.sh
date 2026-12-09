@@ -36,3 +36,13 @@ cmake -S . -B build-release -G Ninja \
     -DCAPTAIN_RELEASE_TAG="$release_tag" -DCAPTAIN_USB_VID="$usb_vid" -DCAPTAIN_USB_PID="$usb_pid"
 cmake --build build-release
 python3 scripts/verify-release-uf2.py build-release/firmware/open_captain_10s.uf2
+
+# Experimental RAM trials run from SRAM until power-off, so testers need no toolchain.
+for model in 10s lite8 mini6 nano4 duo one expsw; do
+    cmake -S . -B "build-release-ram-$model" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DPICO_BOARD=pico -DPICO_SDK_PATH="$PICO_SDK_PATH" \
+        -DCAPTAIN_RP2040=ON -DCAPTAIN_DEVICE="$model" -DCAPTAIN_RAM_TRIAL=ON -DCAPTAIN_ENABLE_CHARGE=OFF \
+        -DCAPTAIN_RELEASE_TAG="$release_tag" -DCAPTAIN_USB_VID="$usb_vid" -DCAPTAIN_USB_PID="$usb_pid"
+    cmake --build "build-release-ram-$model"
+    python3 scripts/verify-release-uf2.py --ram "build-release-ram-$model/firmware/open_captain_${model}_ram_trial.uf2"
+done
