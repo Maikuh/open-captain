@@ -3,7 +3,7 @@ import { captainModels, type DeviceModel } from "../lib/models.ts";
 import { setting, type Gesture } from "../lib/page-model.ts";
 import { captainPageText } from "../lib/page-text.ts";
 import type { EditorSession } from "../lib/session-store.ts";
-import { driveCapacity } from "../lib/setup-files.ts";
+import { driveCapacity, setupUsage, volumeDataBytes } from "../lib/setup-files.ts";
 import { captainValidator, validatorUnavailableMessage, type PageLink, type ValidationResult, type Validator }
   from "../lib/validator.ts";
 import { makeZipArchive } from "../lib/zip.ts";
@@ -466,17 +466,17 @@ export class PresetController {
     const entries = state.pageNumbers.map((slot) => ({
       name: "supersetup/" + fileName(slot), bytes: encoder.encode(exportText(this.#pages.get(slot)!.text)),
     }));
-    const size = entries.reduce((total, entry) => total + entry.bytes.length, 0);
+    const usage = setupUsage(entries.map(({ name, bytes }) => [name, bytes]));
     downloadFile("open-captain-pages.zip", makeZipArchive(entries));
     for (const slot of this.#pages.keys()) state.markSaved(slot);
     this.#autosave.schedule();
     // Only the 10s has a persistent drive; the other models run the 64 KiB RAM trial.
-    const capacity = state.model.id === "10s" ? driveCapacity : 64 * 1024;
+    const capacity = state.model.id === "10s" ? 512 : 64;
     const warnings = [
       check.linkWarnings ? "Review the page navigation warnings." : "",
       [...check.results.values()].some((result) => result.diagnostics.some((diagnostic) => diagnostic.modelWarning)) ?
         "Some pages use switches unavailable on " + state.model.name + "." : "",
-      size > capacity ? "The pages exceed the " + capacity / 1024 + " KiB " + state.model.name +
+      usage > volumeDataBytes(capacity) ? "The pages exceed the " + capacity + " KiB " + state.model.name +
         " setup drive. Copy a subset." : "",
     ].filter(Boolean);
     this.#status(["Downloaded " + entries.length + (entries.length === 1 ? " page." : " pages."),

@@ -22,7 +22,7 @@ async function main() {
 
   for (const [id, switches, menuKey] of <[string, string, string | null][]>[
     ["10s", "12345ABCDE", null], ["lite8", "1234ABCD", null], ["mini6", "123ABC", "B"], ["nano4", "12AB", "B"],
-    ["duo", "21", "1"], ["one", "1", "1"],
+    ["duo", "21", "1"], ["one", "1", "1"], ["expsw", "1234", null],
   ]) {
     models.select(id);
     const model = models.current();
@@ -35,6 +35,9 @@ async function main() {
       assert.match(section, /short_up1 = \[1\]\[PC\]/);
     } else assert.match(text, /encoder_press = \[page_picker\]/);
   }
+  assert.equal(models.label(models.current(), "3"), "CH2 tip");
+  assert.ok(models.current().encoderOnly && !models.current().segmented);
+  models.select("one");
   assert.equal(models.label(models.current(), "1"), "KEY0");
   assert.deepEqual(models.unavailableKeys(models.current(), new Map([
     ["globalsetup", 1], ["key1", 3], ["key2", 5], ["keya", 8], ["unknown", 10],
@@ -134,7 +137,7 @@ async function main() {
   assert.notEqual(view.menu, 0);
   lite.gesture(8, 0);
   assert.equal(view.menu, 0);
-  console.log("Firmware validator and simulator checked " + fixtures.length + " presets, six model starters, and gestures.");
+  console.log("Firmware validator and simulator checked " + fixtures.length + " presets, seven model starters, and gestures.");
 }
 
 main().catch((error) => {

@@ -67,10 +67,30 @@ export function decodePage(bytes: Uint8Array) {
   return decoder.decode(bytes).replace(/\r\n?/g, "\n");
 }
 
-export function setupSize(files: Iterable<Uint8Array>) {
-  let total = 0;
-  for (const bytes of files) total += bytes.length;
-  return total;
+// f_mkfs with the firmware's options gives 512-byte clusters: 117 data clusters on the
+// 64 KiB RAM drive and 1,000 on the 512 KiB installed drive.
+const clusterBytes = 512;
+const dataClusters: Record<number, number> = { 64: 117, 512: 1000 };
+
+/** Bytes a setup drive of `capacityKiB` can hold once its FATs and root directory are set aside. */
+export function volumeDataBytes(capacityKiB: number) {
+  return (dataClusters[capacityKiB] ?? Math.floor(capacityKiB * 1024 / clusterBytes)) * clusterBytes;
+}
+
+/** Cluster bytes the files take on the drive, including the folders that hold them. */
+export function setupUsage(files: Iterable<[string, Uint8Array]>) {
+  const clusters = (bytes: number) => Math.ceil(bytes / clusterBytes);
+  // VOLUME.ID and the .fseventsd folder the firmware creates for macOS.
+  let total = 2;
+  const folders = new Map<string, number>([["supersetup", 2], ["timeengine", 2]]);
+  for (const [path, bytes] of files) {
+    total += clusters(bytes.length);
+    const [folder, name] = path.split("/");
+    // One short entry plus long-name entries of 13 characters each.
+    if (name) folders.set(folder, (folders.get(folder) ?? 2) + 1 + Math.ceil(name.length / 13));
+  }
+  for (const entries of folders.values()) total += clusters(entries * 32);
+  return total * clusterBytes;
 }
 
 export async function readSetup(entries: SetupEntry[]): Promise<SetupFiles> {

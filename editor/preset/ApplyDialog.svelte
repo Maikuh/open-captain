@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { decodePage, encodePage, pagePath, readDrive, sameDrive, setupArchive, setupSize, writeFile, writePage,
+  import { decodePage, encodePage, pagePath, readDrive, sameDrive, setupArchive, setupUsage, volumeDataBytes, writeFile, writePage,
     type Bytes, type Drive } from "../lib/setup-files.ts";
   import { exportText, fileName, type EditorState, type Status } from "./editor-state.svelte.ts";
   import { validateEdits, type SetupHost } from "./setup-state.svelte.ts";
@@ -69,7 +69,7 @@
     const kib = drive.capacity || Number(capacity);
     const inventory = new Set(drive.pageHandles.keys());
     const changes: Change[] = [];
-    let size = setupSize(drive.files.values());
+    const prospective = new Map(drive.files);
     for (const slot of editor.pageNumbers) {
       const page = editor.pages.get(slot)!;
       if (page.placeholder) continue;
@@ -84,10 +84,12 @@
         if (text === previous) continue;
       }
       inventory.add(slot);
-      size += bytes.length - (before?.length ?? 0);
+      prospective.set(path, bytes);
       changes.push({ slot, path, before, text, bytes });
     }
-    if (size > kib * 1024) throw new Error("The edited setup exceeds the " + kib + " KiB setup drive.");
+    if (setupUsage(prospective) > volumeDataBytes(kib)) {
+      throw new Error("The edited setup does not fit the " + kib + " KiB setup drive with its filesystem overhead.");
+    }
     await validateEdits(changes.map(({ slot, text }) => [slot, text]), [...inventory]);
     if (!dialog.open) return;
     if (!changes.length) {

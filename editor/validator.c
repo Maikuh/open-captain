@@ -7,6 +7,8 @@
 enum { INPUT_CAPACITY = 512 * 1024 };
 static uint8_t input[INPUT_CAPACITY];
 static uint8_t slots[MC_PAGES];
+/* Separate from `input`, which a simulated page load overwrites. */
+static uint8_t midi_input[MC_MIDI_MAX];
 static McPage page;
 
 typedef struct { size_t offset, length; } Input;
@@ -45,6 +47,9 @@ uint8_t *input_address(void) { return input; }
 
 __attribute__((export_name("input_capacity")))
 size_t input_capacity(void) { return sizeof(input); }
+
+__attribute__((export_name("midi_address")))
+uint8_t *midi_address(void) { return midi_input; }
 
 __attribute__((export_name("slots_address")))
 uint8_t *slots_address(void) { return slots; }
@@ -297,7 +302,7 @@ void simulate_advance(uint32_t elapsed) {
 __attribute__((export_name("simulate_receive")))
 void simulate_receive(unsigned length) {
     if (length > MC_MIDI_MAX) return;
-    for (unsigned i = 0; i < length; ++i) mc_controller_midi(&simulator, MC_USB, input[i]);
+    for (unsigned i = 0; i < length; ++i) mc_controller_midi(&simulator, MC_USB, midi_input[i]);
     simulate_advance(0);
 }
 

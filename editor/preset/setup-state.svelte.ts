@@ -1,4 +1,4 @@
-import { driveCapacity, encodePage, decodePage, markerName, pagePath, setupPageSlot, setupPath, setupSize,
+import { encodePage, decodePage, markerName, pagePath, setupPageSlot, setupPath, setupUsage, volumeDataBytes,
   type Bytes, type SetupFiles } from "../lib/setup-files.ts";
 import { captainValidator, validatorUnavailableMessage } from "../lib/validator.ts";
 import { exportText, fileName, type EditorState, type PageDraft } from "./editor-state.svelte.ts";
@@ -101,7 +101,7 @@ export class SetupState {
     for (const [slot, text] of changes) files.set(pagePath(fileName(slot)), encodePage(text));
     const slots = [...files.keys()].map(setupPageSlot).filter((slot) => slot !== null);
     await validateEdits(changes, slots);
-    if (setupSize(files.values()) > driveCapacity) throw new Error("The edited setup exceeds 512 KiB.");
+    if (setupUsage(files) > volumeDataBytes(512)) throw new Error("The edited setup does not fit the 512 KiB setup drive.");
     return files;
   }
 

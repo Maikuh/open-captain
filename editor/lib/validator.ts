@@ -100,6 +100,7 @@ interface ValidatorExports {
   memory: WebAssembly.Memory;
   input_address(): number;
   input_capacity(): number;
+  midi_address(): number;
   slots_address(): number;
   validate_page(length: number): number;
   check_page_links(current?: number): void;
@@ -200,7 +201,7 @@ async function createValidator(): Promise<Validator> {
     // libc snprintf uses an in-memory stream. The unused OS file paths are disabled.
     wasi_snapshot_preview1: { fd_write: noFileAccess, fd_seek: noFileAccess, fd_close: noFileAccess },
   });
-  const { memory, input_address, input_capacity, slots_address, validate_page, check_page_links, read_page,
+  const { memory, input_address, input_capacity, midi_address, slots_address, validate_page, check_page_links, read_page,
     simulate_start, simulate_advance, simulate_gesture, simulate_receive } = instance.exports as unknown as ValidatorExports;
   function readBytes(address: number, length: number) {
     return decoder.decode(new Uint8Array(memory.buffer, address, length));
@@ -281,7 +282,7 @@ async function createValidator(): Promise<Validator> {
       advance: simulate_advance,
       receive(bytes) {
         if (bytes.length > 64) throw new RangeError("Send one MIDI message of up to 64 bytes.");
-        new Uint8Array(memory.buffer, input_address(), bytes.length).set(bytes);
+        new Uint8Array(memory.buffer, midi_address(), bytes.length).set(bytes);
         simulate_receive(bytes.length);
       },
     };

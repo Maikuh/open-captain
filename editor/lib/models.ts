@@ -9,23 +9,26 @@ export interface DeviceModel {
   /** Display names for switches the device labels differently, such as KEY0. */
   labels?: Record<string, string>;
   keys: string[];
+  /** Three-digit LCD instead of the color screen. */
   segmented: boolean;
+  /** The encoder is the only menu control (McMenuControls MC_MENU_ENCODER_ONLY). */
+  encoderOnly?: boolean;
 }
 
 export const captainModels = (() => {
   // Slots follow the firmware's switch indices, including gaps on smaller models.
   const keyOrder = "12345ABCDE";
   const segmentLabels = { 1: "KEY0", 2: "KEY1" };
+  const jackLabels = { 1: "CH1 tip", 2: "CH1 ring", 3: "CH2 tip", 4: "CH2 ring" };
   const models: DeviceModel[] = [
     { id: "10s", name: "10s (Gold, Blue, STD)", rows: ["12345", "ABCDE"] },
     { id: "lite8", name: "Lite 8", rows: ["1234", "ABCD"], backKey: "D" },
     { id: "mini6", name: "Mini 6", rows: ["123", "ABC"], menuKey: "B" },
     { id: "nano4", name: "Nano 4", rows: ["12", "AB"], menuKey: "B" },
-    { id: "duo", name: "Duo", rows: ["2", "1"], menuKey: "1", labels: segmentLabels },
-    { id: "one", name: "One", rows: ["1"], menuKey: "1", labels: segmentLabels },
-  ].map((model) => ({
-    ...model, keys: [...model.rows.join("")], segmented: Boolean(model.labels),
-  }));
+    { id: "duo", name: "Duo", rows: ["2", "1"], menuKey: "1", labels: segmentLabels, segmented: true },
+    { id: "one", name: "One", rows: ["1"], menuKey: "1", labels: segmentLabels, segmented: true },
+    { id: "expsw", name: "EXP/SW", rows: ["12", "34"], labels: jackLabels, encoderOnly: true },
+  ].map((model) => ({ segmented: false, ...model, keys: [...model.rows.join("")] }));
   const storageKey = "open-captain-device-model";
   const listeners = new Set<(model: DeviceModel) => void>();
   const find = (id: string | null) => models.find((model) => model.id === id);
