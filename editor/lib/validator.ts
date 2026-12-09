@@ -92,7 +92,8 @@ export interface Validator {
   /** Builds the editor's page model, or null when the text exceeds the parser's buffer. */
   read(text: string): PageModel | null;
   simulate(slot: number, pages: Iterable<[number, string]>, activeKeys: number, menuControls: number,
-    midi: (port: number, bytes: Uint8Array) => void, view: (view: SimulationView) => void): Simulation;
+    midi: (port: number, bytes: Uint8Array) => void, view: (view: SimulationView) => void,
+    backKey?: number): Simulation;
 }
 
 interface ValidatorExports {
@@ -103,7 +104,7 @@ interface ValidatorExports {
   validate_page(length: number): number;
   check_page_links(current?: number): void;
   read_page(length: number): number;
-  simulate_start(slot: number, activeKeys: number, menuControls: number): void;
+  simulate_start(slot: number, activeKeys: number, menuControls: number, backKey: number): void;
   simulate_advance(elapsed: number): void;
   simulate_gesture(key: number, gesture: number): void;
   simulate_receive(length: number): void;
@@ -272,9 +273,9 @@ async function createValidator(): Promise<Validator> {
     return { valid, sections, lines: settings, settings: model.settings, keys: model.keys, expression };
   };
 
-  validate.simulate = (slot, pages, activeKeys, menuControls, midi, view) => {
+  validate.simulate = (slot, pages, activeKeys, menuControls, midi, view, backKey = 0) => {
     simulation = { pages: new Map(Array.from(pages, ([slot, text]) => [slot, encoder.encode(text)])), midi, view };
-    simulate_start(slot, activeKeys, menuControls);
+    simulate_start(slot, activeKeys, menuControls, backKey);
     return {
       gesture: simulate_gesture,
       advance: simulate_advance,

@@ -102,6 +102,28 @@ USB exposes MIDI ("PaintAudio MIDI"), a HID keyboard ("PaintAudio Keyboard") and
 
 The RAM trial sets each jack's mode from the global **CH1 Jack** and **CH2 Jack** menu settings. Switch modes never drive a contact high. Expression modes drive the reference contact at 2 mA. The trial maps the first two pixels to CH1 and CH2, takes GP3 as encoder A, and leaves GP21, GP22 and GP1 unused. Each of these choices is unverified on hardware.
 
+## Lite 8 board map
+
+The reference was `MIDICaptainLite_FW5.17.2.uf2`, SHA-256 `f906e499fdb8683dc2e717790d527d1795b34bc21a8fb4aa4678eac47ecb0485`. Its 5,503 UF2 blocks extract to `0x10000000–0x10157eff`, SHA-256 `99a13cce588ec12be56e474d7c6ce668041cad464db4b0ca11565dcecc351b3e`. The Reset vector is `0x100001e2`. It uses the same Arduino-Pico 4.5.4 and Adafruit TinyUSB Feather RP2040 build as EXP/SW and 10s FW5.17.1. The Arduino GPIO helpers match EXP/SW byte for byte at `pinMode` `0x10050dc0`, `digitalWrite` `0x10050e80`, `digitalRead` `0x10050ec4` and `analogRead` `0x10050ce0`. Functions were decompiled with Kuna 1.1011 as a raw `ARM:LE:32:Cortex:default` Thumb image at base `0x10000000`. Call sites were found with `llvm-objdump`.
+
+The hardware matches the 10s except that there are eight switches. Stock pages use `[key1]`–`[key4]` and `[keyA]`–`[keyD]`.
+
+| Function | Pins | Evidence |
+| --- | --- | --- |
+| Switches 1–4, A–D | GP1, 25, 24, 23, 9, 10, 11, 18, pulled up | Setup at `0x100428f8`. Scan at `0x1000718c`. The 10s order without GP20 (top right) and GP19 (E). |
+| Encoder push / A / B | GP0 / GP2 / GP3, pulled up | Push at `0x10007138`. Quadrature at `0x1002aed0`. Same as the 10s. |
+| Expression 1 / 2 | GP27 / GP28 ADC, sampled while GP22 / GP21 read low | `0x100138d0`. GP21/22 are pulled down at `0x100429a0`. 10s FW5.17.1 configures GP21/22 the same way at `0x10042f48`, so they look like jack-detect contacts. |
+| Display | ST7789 240 × 240 on SPI1. SCK GP14, MOSI GP15, CS GP13, DC GP12. GP8 PWM backlight | `0x1000a5fc` and `0x1000a5a4`. `init(240, 240)`, rotation 2. Same as the 10s. |
+| GP19 | Output, driven high 10 ms before the display is initialized | `0x10042aba`. On the 10s GP19 is switch E. Probably display or LED power. Unconfirmed. |
+| LEDs | 24 pixels on GP7, NeoPixel type 6 | Constructor call at `0x1002db38`. The 10s calls the same constructor with 30 pixels and type 6, so Lite should use the 10s colour order. The order of pixels per switch is unverified. |
+| Wireless | GP4/5, 9,600 baud configuration, 31,250 baud MIDI, 17-byte checksum | `0x10042834` and `0x1002ddc6`. Same as the 10s routine. |
+| Battery and charging | GP26 supply, GP29 battery, GP6 charge enable | `0x10008f88`. GP6 is written low at boot. Stock pages carry `BATTERY_CHARGE`. |
+| Wired MIDI | UART0 on GP16/17 | `0x100428f8`. |
+
+Stock mounts a 4 MiB Arduino filesystem at flash offset `0x400000` (`0x1002db2c`). It also links the Feather defaults, `0x103ff000–0x107ff000` for the filesystem and `0x107ff000` for EEPROM (`0x1004c41c`). An offset of `0x400000` aliases over the firmware on any chip under 8 MiB, so a Lite 8 has at least 8 MiB of flash. Recovery uses the same 1200-baud `MIDICAPTAINBOOT.HTML` page as the other FW5 models.
+
+The RAM trial reuses the 10s drivers with switches 1–4 and A–D. D takes over E's role as the back and resume switch, because the Lite 8 has no E. The trial drives GP19 high 10 ms before the display starts and leaves GP21/22 unused. It uses the 10s LED order, including the swapped side pixels on the bottom row. None of this is verified on hardware.
+
 ## Verify locally
 
 Run the host tests from the README. To check the factory pages, set `factory` to the `MIDICAPTAIN 10S FS文件` folder in the extracted bundle.

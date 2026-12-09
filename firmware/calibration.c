@@ -54,30 +54,30 @@ static bool save(unsigned input, McExpressionCalibration replacement,
     memcpy(next, calibration, sizeof(next));
     next[input] = replacement;
     if (!mc_storage_save_calibration(next)) {
-        show(input, "SAVE FAILED", "Check setup drive", "A MENU  E PLAY");
+        show(input, "SAVE FAILED", "Check setup drive", "A MENU  " MC_BOARD_BACK_LABEL " PLAY");
     } else {
         calibration[input] = replacement;
         if (mc_expression_calibrated(replacement))
-            show(input, "SAVED", "Heel 0%  Toe 100%", "A MENU  E PLAY");
-        else show(input, "RESET", "Using default range", "A MENU  E PLAY");
+            show(input, "SAVED", "Heel 0%  Toe 100%", "A MENU  " MC_BOARD_BACK_LABEL " PLAY");
+        else show(input, "RESET", "Using default range", "A MENU  " MC_BOARD_BACK_LABEL " PLAY");
     }
-    return wait_control(MC_KEY_A | MC_KEY_E, service) == MC_KEY_E;
+    return wait_control(MC_KEY_A | MC_BOARD_BACK_KEY, service) == MC_BOARD_BACK_KEY;
 }
 
 static bool calibrate(unsigned input, McExpressionCalibration calibration[MC_EXPRESSION_INPUTS],
                       void (*service)(void)) {
     McExpressionCalibration next = {0};
     const bool can_reset = mc_expression_calibrated(calibration[input]);
-    const uint16_t actions = MC_KEY_A | MC_KEY_E | (can_reset ? MC_KEY_B : 0);
-    const char *const heel_keys = can_reset ? "A CAPTURE  B RESET  E BACK" : "A CAPTURE  E BACK";
+    const uint16_t actions = MC_KEY_A | MC_BOARD_BACK_KEY | (can_reset ? MC_KEY_B : 0);
+    const char *const heel_keys = can_reset ? "A CAPTURE  B RESET  " MC_BOARD_BACK_LABEL " BACK" : "A CAPTURE  " MC_BOARD_BACK_LABEL " BACK";
     const char *prompt = "Set pedal to heel";
     for (;;) {
         show(input, "HEEL", prompt, heel_keys);
         const uint16_t key = wait_control(actions, service);
-        if (key == MC_KEY_E) return false;
+        if (key == MC_BOARD_BACK_KEY) return false;
         if (key == MC_KEY_B) {
-            show(input, "RESET", "Clear saved range", "A CONFIRM  E BACK");
-            if (wait_control(MC_KEY_A | MC_KEY_E, service) == MC_KEY_A)
+            show(input, "RESET", "Clear saved range", "A CONFIRM  " MC_BOARD_BACK_LABEL " BACK");
+            if (wait_control(MC_KEY_A | MC_BOARD_BACK_KEY, service) == MC_KEY_A)
                 return save(input, next, calibration, service);
             prompt = "Set pedal to heel";
         } else if (capture(input, &next.heel, service)) break;
@@ -86,8 +86,8 @@ static bool calibrate(unsigned input, McExpressionCalibration calibration[MC_EXP
 
     prompt = "Set pedal to toe";
     for (;;) {
-        show(input, "TOE", prompt, "A CAPTURE  E BACK");
-        if (wait_control(MC_KEY_A | MC_KEY_E, service) == MC_KEY_E) return false;
+        show(input, "TOE", prompt, "A CAPTURE  " MC_BOARD_BACK_LABEL " BACK");
+        if (wait_control(MC_KEY_A | MC_BOARD_BACK_KEY, service) == MC_BOARD_BACK_KEY) return false;
         if (!capture(input, &next.toe, service)) {
             prompt = "Hold pedal still";
             continue;
@@ -100,13 +100,13 @@ static bool calibrate(unsigned input, McExpressionCalibration calibration[MC_EXP
 void mc_calibration_run(McExpressionCalibration calibration[MC_EXPRESSION_INPUTS], bool writable,
                         void (*service)(void)) {
     if (!writable) {
-        mc_display_calibration("Setup drive needed", "Hold 1 and E at boot", "E PLAY");
-        (void)wait_control(MC_KEY_E, service);
+        mc_display_calibration("Setup drive needed", "Hold 1 and " MC_BOARD_BACK_LABEL " at boot", MC_BOARD_BACK_LABEL " PLAY");
+        (void)wait_control(MC_BOARD_BACK_KEY, service);
         return;
     }
     for (;;) {
-        mc_display_calibration("Calibrate pedal", "1 EXP 1   2 EXP 2", "E PLAY");
-        const uint16_t key = wait_control(MC_KEY_1 | MC_KEY_2 | MC_KEY_E, service);
-        if (key == MC_KEY_E || calibrate(key == MC_KEY_2 ? 1u : 0u, calibration, service)) return;
+        mc_display_calibration("Calibrate pedal", "1 EXP 1   2 EXP 2", MC_BOARD_BACK_LABEL " PLAY");
+        const uint16_t key = wait_control(MC_KEY_1 | MC_KEY_2 | MC_BOARD_BACK_KEY, service);
+        if (key == MC_BOARD_BACK_KEY || calibrate(key == MC_KEY_2 ? 1u : 0u, calibration, service)) return;
     }
 }

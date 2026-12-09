@@ -16,7 +16,7 @@
 
 /* Switch order is 1–5 across the top and A–E across the bottom. */
 enum { MC_KEY_1 = 1u << 0, MC_KEY_2 = 1u << 1, MC_KEY_3 = 1u << 2, MC_KEY_4 = 1u << 3,
-       MC_KEY_A = 1u << 5, MC_KEY_B = 1u << 6, MC_KEY_C = 1u << 7,
+       MC_KEY_A = 1u << 5, MC_KEY_B = 1u << 6, MC_KEY_C = 1u << 7, MC_KEY_D = 1u << 8,
        MC_KEY_E = 1u << 9, MC_ALL_KEYS = (1u << MC_KEYS) - 1u };
 typedef enum { MC_DOWN, MC_HOLD, MC_UP, MC_LONG_UP, MC_EVENTS } McEvent;
 typedef enum { MC_NORMAL, MC_TAP, MC_SELECT, MC_SELECT1, MC_SELECT2,

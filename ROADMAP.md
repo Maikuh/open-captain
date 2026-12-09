@@ -11,8 +11,9 @@ In the USB-only check with the battery bay empty, the owner reported GP26 at 5.0
 
 ## Controller ports
 
-- [ ] Test the [Mini 6, Nano 4, Duo, One, and EXP/SW RAM trials](site/content/docs/docs/recovery.md#run-the-trial) on physical units. Confirm flash layout and recovery before enabling persistent builds.
-- [ ] Reverse-engineer Lite 8 stock FW5 to map the switches, LEDs, display, flash layout, and recovery path.
+- [ ] Test the [Lite 8, Mini 6, Nano 4, Duo, One, and EXP/SW RAM trials](site/content/docs/docs/recovery.md#run-the-trial) on physical units. Confirm flash layout and recovery before enabling persistent builds.
+- [x] Reverse-engineer Lite 8 stock FW5 to map the switches, LEDs, display, flash layout, and recovery path.
+- [ ] On a Lite 8, confirm the LED order in each ring and what GP19 powers. The flash is at least 8 MiB, so a persistent build can follow a successful RAM trial.
 - [x] Reverse-engineer EXP/SW Captain stock FW1.2 to identify its processor, expression and switch inputs, MIDI, storage, and recovery path.
 - [ ] On an EXP/SW unit, record the flash size with `picotool info -a`, the encoder direction, the third LED's role, and what GP21 and GP22 sense.
 - [ ] Drive expression calibration from the encoder so EXP/SW can calibrate.

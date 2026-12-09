@@ -13,7 +13,7 @@ The persistent image targets ten-switch Gold, Blue, and STD MIDI Captains.
 | MIDI Captain Gold (10-switch) | ✅ | SuperMode, USB MIDI, USB Setup, and rollback to stock tested. |
 | MIDI Captain Blue (10-switch) | ⚠️ | Shared ten-switch build. Hardware testing pending. |
 | MIDI Captain STD (10-switch, black) | ⚠️ | Shared ten-switch build. Hardware testing pending. |
-| MIDI Captain Lite 8 | ❔ | Eight-switch layout. |
+| MIDI Captain Lite 8 | ⚠️ | [RAM trial](recovery.md#midi-captain-lite-8) available from source. Hardware testing pending. |
 | MIDI Captain Mini 6 | ⚠️ | [RAM trial](recovery.md#midi-captain-mini-6) available from source. Hardware testing pending. |
 | MIDI Captain Nano 4 | ⚠️ | [RAM trial](recovery.md#midi-captain-nano-4) available from source. Hardware testing pending. |
 | MIDI Captain Duo | ⚠️ | [RAM trial](recovery.md#midi-captain-duo) available from source. Hardware testing pending. |

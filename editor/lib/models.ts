@@ -4,6 +4,8 @@ export interface DeviceModel {
   rows: string[];
   /** Switch that opens the menu on models without a rotary encoder. */
   menuKey?: string;
+  /** Switch that goes back in the encoder menu, when it is not E. */
+  backKey?: string;
   /** Display names for switches the device labels differently, such as KEY0. */
   labels?: Record<string, string>;
   keys: string[];
@@ -16,6 +18,7 @@ export const captainModels = (() => {
   const segmentLabels = { 1: "KEY0", 2: "KEY1" };
   const models: DeviceModel[] = [
     { id: "10s", name: "10s (Gold, Blue, STD)", rows: ["12345", "ABCDE"] },
+    { id: "lite8", name: "Lite 8", rows: ["1234", "ABCD"], backKey: "D" },
     { id: "mini6", name: "Mini 6", rows: ["123", "ABC"], menuKey: "B" },
     { id: "nano4", name: "Nano 4", rows: ["12", "AB"], menuKey: "B" },
     { id: "duo", name: "Duo", rows: ["2", "1"], menuKey: "1", labels: segmentLabels },

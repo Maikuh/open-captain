@@ -62,7 +62,7 @@ Use separate `send` commands to enter digits in order. For example, `[HID][send]
 
 On the Mini 6 and Nano 4 RAM trials, hold **B** on the built-in pages to open the menu. Tap **1** or **2** to move, **A** to select, and **B** to go back. See the [RAM trial controls](recovery.md#mini-6-and-nano-4-controls) for custom presets.
 
-For Duo and One, see the [KEY0 menu controls and LCD labels](recovery.md#duo-and-one-controls). For EXP/SW, see the [encoder menu and jack modes](recovery.md#expsw-controls).
+On the Lite 8 RAM trial, **D** replaces **E**. See the [Lite 8 controls](recovery.md#lite-8-controls). For Duo and One, see the [KEY0 menu controls and LCD labels](recovery.md#duo-and-one-controls). For EXP/SW, see the [encoder menu and jack modes](recovery.md#expsw-controls).
 
 If you use the knob press to send the configured MIDI toggle, set `encoder_press = [midi]` in `[GlobalSetup]`, or choose **MIDI toggle** under **MIDI settings → Knob press**. Choose **Menu** to restore menu access. The setting for **Menu** is `encoder_press = [page_picker]`, so existing presets keep working. Turning the knob during performance still sends the configured encoder CC.
 

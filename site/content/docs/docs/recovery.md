@@ -4,7 +4,7 @@ title: RAM trial and stock recovery
 
 ## Try Open Captain without replacing FW5
 
-The **RAM trial** runs from RP2040 SRAM and uses a 64 KiB setup drive in memory. A complete power cycle discards the trial and boots the installed firmware. The Mini 6, Nano 4, Duo, and One trials are built from community hardware maps. The EXP/SW trial is built from the stock FW1.2 image. All still need physical verification. [RP2040 datasheet §2.8.4](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf#page=144)
+The **RAM trial** runs from RP2040 SRAM and uses a 64 KiB setup drive in memory. A complete power cycle discards the trial and boots the installed firmware. The Mini 6, Nano 4, Duo, and One trials are built from community hardware maps. The Lite 8 and EXP/SW trials are built from the stock FW5.17.2 and FW1.2 images. All still need physical verification. [RP2040 datasheet §2.8.4](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf#page=144)
 
 ### Build a RAM trial
 
@@ -26,6 +26,16 @@ cmake -S . -B build-ram-10s -G Ninja \
   -DPICO_SDK_PATH="$PICO_SDK_PATH" -DCMAKE_BUILD_TYPE=Release &&
 cmake --build build-ram-10s &&
 python3 scripts/verify-release-uf2.py --ram build-ram-10s/firmware/open_captain_10s_ram_trial.uf2
+```
+
+#### MIDI Captain Lite 8
+
+```sh
+cmake -S . -B build-ram-lite8 -G Ninja \
+  -DCAPTAIN_RP2040=ON -DCAPTAIN_RAM_TRIAL=ON -DCAPTAIN_ENABLE_CHARGE=OFF -DCAPTAIN_DEVICE=lite8 \
+  -DPICO_SDK_PATH="$PICO_SDK_PATH" -DCMAKE_BUILD_TYPE=Release &&
+cmake --build build-ram-lite8 &&
+python3 scripts/verify-release-uf2.py --ram build-ram-lite8/firmware/open_captain_lite8_ram_trial.uf2
 ```
 
 #### MIDI Captain Mini 6
@@ -80,7 +90,7 @@ python3 scripts/verify-release-uf2.py --ram build-ram-expsw/firmware/open_captai
 
 ### Run the trial
 
-#### Open the boot drive on 10s, Mini 6, or Nano 4
+#### Open the boot drive on 10s, Lite 8, Mini 6, or Nano 4
 
 1. On stock FW5, hold **1** at power-on to mount the stock setup drive. Back up its entire contents and keep the factory UF2 for your exact model.
 2. Open `MIDICAPTAINBOOT.HTML` from the matching PaintAudio FW5 package in desktop Chrome or Edge. Click **BOOT**, select the pedal's serial port, and connect. Wait for **`RPI-RP2`**. [PaintAudio downloads and update instructions](https://paintaudio.com/pages/surports)
@@ -103,11 +113,15 @@ Open `MIDICAPTAINBOOT.HTML` from the EXP/SW FW1.2 package in desktop Chrome or E
 #### Load and check the RAM trial
 
 1. Copy the verified `*_ram_trial.uf2` for your model to **`RPI-RP2`**. On macOS, drag the file onto the drive in Finder. Wait for **`OPENCP`** to mount. Duo and One show **USb** during setup.
-2. For the first run, use the built-in Programs and Effects pages. Eject `OPENCP` in Finder or Explorer, then hold **E** on the 10s, **B** on Mini 6 and Nano 4, **KEY0** on Duo and One, or the encoder on EXP/SW for about one second. Duo and One show **rdY** after ejecting. The pedal reconnects as a MIDI and HID device.
-3. Tap each switch and check its ring and the outgoing MIDI in the [MIDI Monitor](/monitor/). Open the menu with the rotary knob on 10s and EXP/SW, a hold of **B** on Mini 6 and Nano 4, or a hold of **KEY0** on Duo and One. On EXP/SW, set the [jack modes](#expsw-controls) before plugging in. Use **Page Picker** to try Effects and **USB Setup** to check that the drive mounts again.
+2. For the first run, use the built-in Programs and Effects pages. Eject `OPENCP` in Finder or Explorer, then hold **E** on the 10s, **D** on Lite 8, **B** on Mini 6 and Nano 4, **KEY0** on Duo and One, or the encoder on EXP/SW for about one second. Duo and One show **rdY** after ejecting. The pedal reconnects as a MIDI and HID device.
+3. Tap each switch and check its ring and the outgoing MIDI in the [MIDI Monitor](/monitor/). Open the menu with the rotary knob on 10s, Lite 8, and EXP/SW, a hold of **B** on Mini 6 and Nano 4, or a hold of **KEY0** on Duo and One. On EXP/SW, set the [jack modes](#expsw-controls) before plugging in. Use **Page Picker** to try Effects and **USB Setup** to check that the drive mounts again.
 4. Save any trial presets you want to keep. Turn off or disconnect **all** power sources, including USB, external DC, and batteries, then power on normally. Confirm that the original firmware and setup return.
 
-On the **10s**, eject `OPENCP`, then hold **footswitch 2 + encoder push** for about one second to try [expression calibration](supermode.md#calibrate-an-expression-pedal).
+On the **10s** and **Lite 8**, eject `OPENCP`, then hold **footswitch 2 + encoder push** for about one second to try [expression calibration](supermode.md#calibrate-an-expression-pedal).
+
+### Lite 8 controls
+
+The Lite 8 has switches **1–4** on top and **A–D** below. It works like the 10s, except that **D** does the job of the 10s's **E**: it goes back in the menu, leaves expression calibration, and returns to play after ejecting `OPENCP`. Select the Lite 8 switch labels in the editor and MIDI Monitor. The 10s presets' `[key5]` and `[keyE]` have no switch on the Lite 8. The LED order within each ring, and the role of GP19, which stock drives high before starting the display, are unconfirmed on hardware.
 
 ### Mini 6 and Nano 4 controls
 

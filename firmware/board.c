@@ -45,6 +45,9 @@ static const uint8_t footswitch[] = {1, 25, 9, 10};
 static const uint8_t footswitch[] = {11, 9}; /* Bottom KEY0, then top KEY1. */
 #elif defined(CAPTAIN_BOARD_ONE)
 static const uint8_t footswitch[] = {11};
+#elif defined(CAPTAIN_BOARD_LITE8)
+static const uint8_t footswitch[] = {1, 25, 24, 23, 9, 10, 11, 18};
+enum { DISPLAY_ENABLE = 19 }; /* Stock drives it high before the display starts; its role is unconfirmed. */
 #elif !MC_BOARD_JACKS
 static const uint8_t footswitch[] = {1, 25, 24, 23, 20, 9, 10, 11, 18, 19};
 #endif
@@ -105,6 +108,10 @@ void mc_board_init(void) {
     output(MIDI_ROUTE, true);
     output(RADIO_MODE, true);
     output(CHARGER_ENABLE, false);
+#endif
+#if defined(CAPTAIN_BOARD_LITE8)
+    output(DISPLAY_ENABLE, true);
+    sleep_ms(10);
 #endif
     uart_init(uart0, MIDI_BAUD);
     gpio_set_function(MIDI_TX, GPIO_FUNC_UART);

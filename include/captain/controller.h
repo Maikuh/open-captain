@@ -76,6 +76,7 @@ typedef struct {
     void *context;
     uint16_t active_keys; /* Zero selects the full ten-switch layout. */
     McMenuControls menu_controls;
+    uint16_t back_key; /* Encoder-menu back switch. Zero selects E. */
     bool radio_available, no_expression, jack_inputs;
     bool (*has_page)(void *context, unsigned page);
     bool (*load_page)(void *context, unsigned page, McPage *target);

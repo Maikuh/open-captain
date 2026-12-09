@@ -85,11 +85,12 @@
       log = [];
       model = preview;
       const mask = preview.keys.reduce((value, key) => value | (1 << captainModels.keyOrder.indexOf(key)), 0);
-      const menuControls = preview.segmented ? 2 : preview.id === "10s" ? 0 : 1;
+      const menuControls = preview.segmented ? 2 : preview.menuKey ? 1 : 0;
+      const backKey = preview.backKey ? 1 << captainModels.keyOrder.indexOf(preview.backKey) : 0;
       simulation = validate.simulate(editor.activeSlot, drafts, mask, menuControls, (port, bytes) => {
         log.push((port === 0 ? "USB" : "DIN") + " · " + describeMidi(bytes) + " · " + hexBytes(bytes));
         if (log.length > logLimit) log.shift();
-      }, (next) => { view = next; });
+      }, (next) => { view = next; }, backKey);
       status = "Running " + preview.name + " from page " + editor.activeSlot + ".";
       resume();
     } finally {

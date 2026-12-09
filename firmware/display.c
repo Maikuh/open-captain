@@ -263,7 +263,7 @@ void mc_display_view(const McView *view) {
                     footswitch_menu ? "1 / 2 to choose" : "Turn knob to choose");
         fitted_line(&frame, 209, 2, palette->secondary,
                     footswitch_menu ? "A apply  B back" :
-                    encoder_only ? "Push to apply  hold back" : "Push to apply  E back");
+                    encoder_only ? "Push to apply  hold back" : "Push to apply  " MC_BOARD_BACK_LABEL " back");
     } else if (view->setting_open && mc_menu_setting(view->menu_item) < MC_SETTING_COUNT) {
         static const char *const modes[MC_CLOCK_MODE_COUNT] = {
             [MC_CLOCK_OFF] = "Off", [MC_CLOCK_SEND_USB] = "Send USB",
@@ -315,7 +315,7 @@ void mc_display_view(const McView *view) {
         }
         fitted_line(&frame, 209, 2, palette->secondary,
                     footswitch_menu ? "A apply  B back" :
-                    encoder_only ? "Push to apply  hold back" : "Push to apply  E back");
+                    encoder_only ? "Push to apply  hold back" : "Push to apply  " MC_BOARD_BACK_LABEL " back");
     } else if (view->picker_open) {
         fitted_line(&frame, 30, 3, palette->accent, "Page Picker");
         snprintf(data, sizeof(data), "Page %02u%s", view->picker_slot,
@@ -326,7 +326,7 @@ void mc_display_view(const McView *view) {
         fitted_line(&frame, 178, 2, palette->accent,
                     footswitch_menu ? "1 / 2 to browse" : "Turn knob to browse");
         const char *footer = encoder_only ? (view->menu_open ? "Push to load  hold back" : "Push to load  hold cancel") :
-                             view->menu_open ? "Push to load  E back" : "Push to load  E cancel";
+                             view->menu_open ? "Push to load  " MC_BOARD_BACK_LABEL " back" : "Push to load  " MC_BOARD_BACK_LABEL " cancel";
         fitted_line(&frame, 208, 2, palette->secondary,
                     footswitch_menu ? "A load  B back" : footer);
     } else if (view->menu_open) {
@@ -350,9 +350,9 @@ void mc_display_view(const McView *view) {
             }
             ++row;
         }
-        const char *back = footswitch_menu ? "B back" : encoder_only ? "Hold back" : "E back";
+        const char *back = footswitch_menu ? "B back" : encoder_only ? "Hold back" : MC_BOARD_BACK_LABEL " back";
         if (view->menu_item == MC_MENU_USB_SETUP && view->setup_missing) {
-            fitted_line(&frame, 187, 2, palette->warning, "No drive: boot 1+E");
+            fitted_line(&frame, 187, 2, palette->warning, "No drive: boot 1+" MC_BOARD_BACK_LABEL);
             fitted_line(&frame, 210, 2, palette->secondary, back);
         } else if (view->menu_item == MC_MENU_USB_SETUP && (view->track_state || view->track_unsaved)) {
             fitted_line(&frame, 187, 2, palette->warning,
@@ -362,13 +362,13 @@ void mc_display_view(const McView *view) {
             fitted_line(&frame, 187, 2, palette->warning, "Could not save setup drive");
             fitted_line(&frame, 210, 2, palette->secondary,
                         footswitch_menu ? "A retry  B back" :
-                        encoder_only ? "Push to retry  hold back" : "Push to retry  E back");
+                        encoder_only ? "Push to retry  hold back" : "Push to retry  " MC_BOARD_BACK_LABEL " back");
         } else {
             fitted_line(&frame, 187, 2, palette->accent,
                         footswitch_menu ? "1 / 2 to move" : "Turn knob to move");
             fitted_line(&frame, 210, 2, palette->secondary,
                         footswitch_menu ? "A select  B back" :
-                        encoder_only ? "Push to select  hold back" : "Push to select  E back");
+                        encoder_only ? "Push to select  hold back" : "Push to select  " MC_BOARD_BACK_LABEL " back");
         }
     } else if (view->tuner_active) {
         frame.tuner = true;
@@ -464,7 +464,7 @@ void mc_display_view(const McView *view) {
             line(&frame, footer_y, footer_scale, palette->warning, "Check setup files");
         } else if (view->setup_missing) {
             line(&frame, footer_y, footer_scale, palette->warning,
-                 footer_scale > 1 ? "No drive: boot 1+E" : "No setup drive: hold 1+E at power-on");
+                 footer_scale > 1 ? "No drive: boot 1+" MC_BOARD_BACK_LABEL : "No setup drive: hold 1+" MC_BOARD_BACK_LABEL " at power-on");
         } else if (page->debug_power) {
             const unsigned supply = (view->supply_mv + 50u) / 100u;
             const unsigned battery = (view->battery_mv + 50u) / 100u;
@@ -483,10 +483,10 @@ void mc_display_setup(McSetupScreen screen) {
         [MC_SCREEN_USB_SETUP] = {"USB Setup", "Eject OPENCP before playing"},
         [MC_SCREEN_RAM_TRIAL] = {CAPTAIN_DEVICE_LABEL " RAM trial", "Eject OPENCP before playing"},
         [MC_SCREEN_EJECTED] = {"Drive ejected", MC_BOARD_JACKS ? "Hold encoder to play" :
-                                                MC_BOARD_COMPACT ? "Hold B to play" : "Hold E to play"},
+                                                MC_BOARD_COMPACT ? "Hold B to play" : "Hold " MC_BOARD_BACK_LABEL " to play"},
         [MC_SCREEN_LOADING] = {"SuperMode", "Loading presets"},
-        [MC_SCREEN_FORMAT] = {"Initialize drive", "Hold 1 and E to confirm"},
-        [MC_SCREEN_NO_DRIVE] = {"No setup drive", "Power on holding 1 and E for 2 s"},
+        [MC_SCREEN_FORMAT] = {"Initialize drive", "Hold 1 and " MC_BOARD_BACK_LABEL " to confirm"},
+        [MC_SCREEN_NO_DRIVE] = {"No setup drive", "Power on holding 1 and " MC_BOARD_BACK_LABEL " for 2 s"},
         [MC_SCREEN_SETUP_FAILED] = {"Setup failed", "Power cycle to return to stock"},
         [MC_SCREEN_BOOTSEL] = {"BOOTSEL", ""},
     };

@@ -68,7 +68,7 @@ async function main() {
   assert(validate, "The firmware validator failed to load.");
   const files = presets(join(root, "examples"));
   for (const path of files) checkParity(relative(root, path), readFileSync(path, "utf8"), validate);
-  const ids = ["10s", "mini6", "nano4", "duo", "one"];
+  const ids = ["10s", "lite8", "mini6", "nano4", "duo", "one"];
   for (const id of ids) {
     models.select(id);
     checkParity(id + " starter", models.starter(models.current()), validate);

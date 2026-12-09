@@ -78,6 +78,7 @@ jobs:
         include:
           - { model: 10s, ram_trial: "OFF" }
           - { model: 10s, ram_trial: "ON" }
+          - { model: lite8, ram_trial: "ON" }
           - { model: mini6, ram_trial: "ON" }
           - { model: nano4, ram_trial: "ON" }
           - { model: duo, ram_trial: "ON" }

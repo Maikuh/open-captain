@@ -21,7 +21,7 @@ async function main() {
   }
 
   for (const [id, switches, menuKey] of <[string, string, string | null][]>[
-    ["10s", "12345ABCDE", null], ["mini6", "123ABC", "B"], ["nano4", "12AB", "B"],
+    ["10s", "12345ABCDE", null], ["lite8", "1234ABCD", null], ["mini6", "123ABC", "B"], ["nano4", "12AB", "B"],
     ["duo", "21", "1"], ["one", "1", "1"],
   ]) {
     models.select(id);
@@ -126,7 +126,15 @@ async function main() {
   sim.gesture(0, 3);
   assert.equal(view.name, "Stomps");
   assert.deepEqual(sent.at(-1), [1, 0xb0, 32, 1]);
-  console.log("Firmware validator and simulator checked " + fixtures.length + " presets, five model starters, and gestures.");
+  // The Lite 8 has no E, so D goes back in its encoder menu.
+  const lite = validate.simulate(0, new Map([[0, "[GlobalSetup]\npage_name=[Lite]\n[key1]\nlong1=[menu]\n[keyD]\nshort_dw1=[1][CC][80][127]"]]),
+    (1 << 0) | (1 << 8), 0, () => {}, (next) => { view = next; }, 1 << 8);
+  lite.gesture(0, 2);
+  lite.gesture(0, 3);
+  assert.notEqual(view.menu, 0);
+  lite.gesture(8, 0);
+  assert.equal(view.menu, 0);
+  console.log("Firmware validator and simulator checked " + fixtures.length + " presets, six model starters, and gestures.");
 }
 
 main().catch((error) => {

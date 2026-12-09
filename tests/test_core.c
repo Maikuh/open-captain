@@ -1163,6 +1163,22 @@ static void test_jack_menu_and_encoder_only(void) {
     assert(!mc_view_menu_has_item(&view, MC_MENU_JACK_1));
 }
 
+static void test_board_back_key(void) {
+    ClockFixture fixture = {0};
+    const McPlatform platform = {.context = &fixture, .load_page = thru_page, .back_key = MC_KEY_D,
+        .active_keys = MC_KEY_1 | MC_KEY_2 | MC_KEY_3 | MC_KEY_4 | MC_KEY_A | MC_KEY_B | MC_KEY_C | MC_KEY_D};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    encoder_at(10, 0, true);
+    encoder_at(20, 0, false);
+    assert(controller.view.menu_open);
+    set_keys(MC_KEY_E, 100);
+    set_keys(0, 200);
+    assert(controller.view.menu_open);
+    set_keys(MC_KEY_D, 300);
+    set_keys(0, 400);
+    assert(!controller.view.menu_open);
+}
+
 static bool clock_page(void *context, unsigned page, McPage *target) {
     (void)context;
     return page < 2 && load_text(target,
@@ -1818,6 +1834,7 @@ int main(void) {
     test_midi_routes();
     test_wireless_menu_and_routes();
     test_jack_menu_and_encoder_only();
+    test_board_back_key();
     test_midi_queue_overload();
     test_midi_diagnostics();
     test_clock_timing();

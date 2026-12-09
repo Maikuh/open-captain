@@ -103,10 +103,10 @@ static void show_no_drive(void) {
 }
 
 static void boot_setup(bool configured, uint16_t boot_keys) {
-    if (!configured && (boot_keys & MC_KEY_E)) {
+    if (!configured && (boot_keys & MC_BOARD_BACK_KEY)) {
         mc_display_setup(MC_SCREEN_FORMAT);
         const uint32_t start = to_ms_since_boot(get_absolute_time());
-        while ((mc_board_keys() & (MC_KEY_1 | MC_KEY_E)) == (MC_KEY_1 | MC_KEY_E)) {
+        while ((mc_board_keys() & (MC_KEY_1 | MC_BOARD_BACK_KEY)) == (MC_KEY_1 | MC_BOARD_BACK_KEY)) {
             mc_display_poll();
             if (to_ms_since_boot(get_absolute_time()) - start >= 2000) {
                 configured = mc_storage_format();
@@ -141,6 +141,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
     const McPlatform platform = {
         .active_keys = MC_BOARD_ACTIVE_KEYS,
         .menu_controls = MC_BOARD_MENU_CONTROLS,
+        .back_key = MC_BOARD_BACK_KEY,
         .no_expression = !MC_BOARD_CALIBRATION,
         .jack_inputs = MC_BOARD_JACKS,
         .radio_available = !CAPTAIN_RAM_TRIAL,

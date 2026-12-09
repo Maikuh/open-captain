@@ -752,7 +752,7 @@ static void menu_back(McController *mc) {
 static void menu_switch(McController *mc, uint16_t key) {
     const McMenuControls controls = mc->view.menu_controls;
     if (controls == MC_MENU_ENCODER_ONLY) return;
-    const uint16_t back = controls == MC_MENU_ENCODER ? MC_KEY_E :
+    const uint16_t back = controls == MC_MENU_ENCODER ? mc->platform.back_key :
                           controls == MC_MENU_FOUR_SWITCH ? MC_KEY_B : MC_KEY_2;
     if (key == back) {
         menu_back(mc);
@@ -896,6 +896,7 @@ void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
     memset(mc, 0, sizeof(*mc));
     mc->platform = platform;
     if (!mc->platform.active_keys) mc->platform.active_keys = MC_ALL_KEYS;
+    if (!mc->platform.back_key) mc->platform.back_key = MC_KEY_E;
     mc->view.radio_available = platform.radio_available;
     mc->view.menu_controls = platform.menu_controls;
     mc->view.no_expression = platform.no_expression;
