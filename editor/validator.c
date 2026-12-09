@@ -175,7 +175,7 @@ static void model_settings(void) {
     for (size_t i = 0; i < sizeof(numbers) / sizeof(numbers[0]); ++i) setting_number(numbers[i].name, numbers[i].value);
     const struct { const char *name; bool value; } switches[] = {
         {"midithrough", page.through}, {"externalmidicontrol", page.external},
-        {"ledselectlowlight", page.dim_selection}, {"wireless_2.4g", page.wireless},
+        {"ledselectlowlight", page.dim_selection},
         {"battery_charge", page.battery_charge}, {"kemper_player", page.kemper_player},
         {"display_battery", page.display_battery}, {"display_expression", page.display_expression},
         {"debug_power", page.debug_power},

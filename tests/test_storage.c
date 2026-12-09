@@ -139,11 +139,9 @@ int main(void) {
     assert(!mc_storage_page_exists(NULL, 9));
     upload("supersetup/page7.txt", "[GlobalSetup]\npage_name=[Bad]\ndisplay_mode=[label]\n");
     mc_storage_init_pages();
-    unsigned error_page;
-    assert(!mc_storage_load_page(NULL, 7, &page) && mc_storage_page_error_line(&error_page) == 3 && error_page == 7);
-    assert(mc_storage_load_page(NULL, 8, &page) && mc_storage_page_error_line(&error_page) == 3);
+    assert(!mc_storage_load_page(NULL, 7, &page) && page.error_line == 3);
     upload("supersetup/page7.txt", "[GlobalSetup]\npage_name=[Good]\n");
-    assert(mc_storage_load_page(NULL, 7, &page) && !mc_storage_page_error_line(&error_page));
+    assert(mc_storage_load_page(NULL, 7, &page) && !page.error_line);
     assert(f_unlink("supersetup/page7.txt") == FR_OK && f_unlink("supersetup/page09.txt") == FR_OK);
     mc_storage_init_pages();
     /* v0.1: mode byte, five saved pages, XOR checksum. */

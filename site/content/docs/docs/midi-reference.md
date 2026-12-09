@@ -125,7 +125,7 @@ Each counter is an unsigned 32-bit value encoded in five 7-bit bytes, least sign
 
 ## Kemper Player feedback
 
-On pages with `kemper_player = [on]`, the [Kemper Player integration](supermode.md#kemper-profiler-player) accepts CC32 for bank and Program Change for rig selection on any MIDI channel. In the Player SysEx messages below, `a` and `b` can be any 7-bit values. `hi` and `lo` form a 14-bit value with the high seven bits first.
+On pages with `kemper_player = [on]`, the [Kemper Player integration](supermode.md#kemper-profiler-player) accepts CC32 for bank and Program Change for rig selection on the channels the page sends Program Changes on, or on any channel when the page sends none. In the Player SysEx messages below, `a` and `b` can be any 7-bit values. `hi` and `lo` form a 14-bit value with the high seven bits first.
 
 | Feedback | Accepted SysEx (hex) |
 | --- | --- |

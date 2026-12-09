@@ -42,6 +42,7 @@ typedef struct {
     const McPage *page;
     unsigned page_index, program, bank;
     unsigned track, bpm, battery_mv, supply_mv;
+    unsigned page_error_slot, page_error_line; /* Line 0: missing or unreadable file. */
     McTrackState track_state;
     uint32_t leds[MC_KEYS][3];
     char action[32], remote_name[32], host_text[32], tuner[12];
@@ -116,6 +117,7 @@ typedef struct {
     McClock clock;
     McKemper kemper;
     int8_t key_effect[MC_KEYS];
+    uint16_t pc_channels; /* Channels the page sends Program Change on. */
     McExpression expressions[2];
     uint8_t expression_position[2], last_exp[2], encoder_value, encoder_pressed;
     uint32_t encoder_down_at;

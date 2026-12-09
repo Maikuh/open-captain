@@ -455,10 +455,8 @@ void mc_display_view(const McView *view) {
         }
         const unsigned footer_y = frame.expression_bar ? 227 : 217;
         const unsigned footer_scale = frame.expression_bar || frame.battery_icon ? 1 : 2;
-        unsigned error_page;
-        const unsigned error_line = mc_storage_page_error_line(&error_page);
-        if (view->page_error && error_line) {
-            snprintf(data, sizeof(data), "Page %u line %u error", error_page, error_line);
+        if (view->page_error && view->page_error_line) {
+            snprintf(data, sizeof(data), "Page %u line %u error", view->page_error_slot, view->page_error_line);
             line(&frame, footer_y, footer_scale, palette->warning, data);
         } else if (view->page_error) {
             line(&frame, footer_y, footer_scale, palette->warning, "Check setup files");

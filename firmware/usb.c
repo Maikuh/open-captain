@@ -169,10 +169,15 @@ static void merge(uint8_t keys[6], const uint8_t incoming[6], bool release) {
 static unsigned hid_room(void) {
     unsigned room = (report_read + HID_QUEUE - report_write - 1u) % HID_QUEUE;
     if (room == HID_QUEUE - 1u) hid_progress_ms = to_ms_since_boot(get_absolute_time());
-    /* A host that stops polling HID must not hold up the MIDI jobs queued behind it. */
+    /* A host that stops polling HID must not hold up the MIDI jobs queued behind it. Keep one
+       report per device with the held state, so dropped releases cannot leave keys stuck. */
     else if (to_ms_since_boot(get_absolute_time()) - hid_progress_ms >= HID_STALL_MS) {
         report_read = report_write;
-        room = HID_QUEUE - 1u;
+        keyboard(held_mods, held_keys);
+        mouse(held_mouse);
+        consumer(held_consumer);
+        hid_progress_ms = to_ms_since_boot(get_absolute_time());
+        room = (report_read + HID_QUEUE - report_write - 1u) % HID_QUEUE;
     }
     return room;
 }

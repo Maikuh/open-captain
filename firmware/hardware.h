@@ -64,8 +64,6 @@ void mc_storage_init_pages(void);
 bool mc_storage_page_on_disk(unsigned page);
 bool mc_storage_page_exists(void *context, unsigned page);
 bool mc_storage_load_page(void *context, unsigned page, McPage *target);
-/* Line of the first error in the last page that failed to parse, or 0. */
-unsigned mc_storage_page_error_line(unsigned *page);
 void mc_storage_remember_page(void *context, unsigned page);
 unsigned mc_storage_recall_page(void);
 void mc_storage_poll(uint32_t now);

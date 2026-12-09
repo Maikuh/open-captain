@@ -46,6 +46,11 @@ static bool number(const char *text, unsigned max, unsigned *value) {
     return true;
 }
 
+static bool decimal(const char *text, unsigned max, unsigned *value) {
+    for (const char *c = text; c && *c; ++c) if (!isdigit((unsigned char)*c)) return false;
+    return number(text, max, value);
+}
+
 static bool boolean(const char *text, bool *value) {
     if (same(text, "on") || same(text, "1")) *value = true;
     else if (same(text, "off") || same(text, "0")) *value = false;
@@ -239,10 +244,10 @@ static bool hid_command(McPage *page, Tokens *tokens, McCommand *command) {
         } else if (!usage && digit >= '0' && digit <= '9') {
             /* USB HID places the main keyboard's 0 after 1-9. */
             usage = digit == '0' ? 0x27u : 0x1eu + (unsigned)(digit - '1');
-        } else if (!usage && (arg[0] == 'f' || arg[0] == 'F') && number(arg + 1, 12, &n) && n) {
+        } else if (!usage && (arg[0] == 'f' || arg[0] == 'F') && decimal(arg + 1, 12, &n) && n) {
             usage = 57 + n;
         } else if (!usage && length == 4 && !strncasecmp(arg, "pn_", 3) &&
-                   number(arg + 3, 9, &n) && n) {
+                   decimal(arg + 3, 9, &n) && n) {
             usage = 88 + n;
         }
         if (!usage || used == 6) return false;
@@ -366,7 +371,7 @@ static Field global_settings(McPage *page, const char *key, char *value, const v
     McExpression *exp = expression ? &page->expression[key[3] - '1'] : NULL;
     McList *list = exp && same(key + 5, "heel") ? &exp->heel : exp && same(key + 5, "toe") ? &exp->toe : NULL;
     unsigned n;
-    if (!list && !strncmp(key, "pc_group_", 9) && number(key + 9, 9, &n)) list = &page->pc_groups[n];
+    if (!list && !strncmp(key, "pc_group_", 9) && decimal(key + 9, 9, &n)) list = &page->pc_groups[n];
     if (list) {
         *target = list;
         return commands(page, list, value);
@@ -387,7 +392,6 @@ static Field global_settings(McPage *page, const char *key, char *value, const v
         {"midithrough", offsetof(McPage, through), 0},
         {"externalmidicontrol", offsetof(McPage, external), 0},
         {"ledselectlowlight", offsetof(McPage, dim_selection), 0},
-        {"wireless_2.4g", offsetof(McPage, wireless), 0},
         PAGE_FIELD(battery_charge, 0), PAGE_FIELD(kemper_player, 0),
         PAGE_FIELD(display_battery, 0), PAGE_FIELD(display_expression, 0), PAGE_FIELD(debug_power, 0)
     };
@@ -428,6 +432,11 @@ static Field global_settings(McPage *page, const char *key, char *value, const v
     for (unsigned i = 0; i < COUNT_OF(switches); ++i) {
         if (same(key, switches[i].name))
             return boolean(first, (bool *)((char *)page + switches[i].offset)) ? VALID : INVALID;
+    }
+    if (same(key, "wireless_2.4g")) {
+        /* Stock pages pick the radio here; Open Captain keeps that choice in the menu. */
+        bool ignored;
+        return boolean(first, &ignored) ? VALID : INVALID;
     }
     if (same(key, "page_name")) {
         snprintf(page->name, sizeof(page->name), "%s", first);
@@ -589,7 +598,7 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
         }
         return INVALID;
     }
-    if (!strncmp(name, "ledcolor", 8) && number(name + 8, MC_STEPS, &n)) {
+    if (!strncmp(name, "ledcolor", 8) && decimal(name + 8, MC_STEPS, &n)) {
         unsigned color;
         *target = key->colors[n];
         if (!strncmp(first, "0x0x", 4)) first += 2;
@@ -601,7 +610,7 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
             key->colors[n][i] = color;
         }
         key->color_set |= (uint16_t)(1u << n);
-        return tokens.bad ? INVALID : VALID;
+        return next_token(&tokens) || tokens.bad ? INVALID : VALID;
     }
     return UNKNOWN;
 }
@@ -660,9 +669,11 @@ bool mc_page_parse_observed(McPage *page, McReadByte read, void *context,
     McParseIssue line_issue = 0;
     unsigned feedback_lines[MC_KEYS] = {0}, tap_line = 0;
     memset(report, 0, sizeof(*report));
+    page->error_line = 0;
     do {
         c = read(context);
         if (c == -2) {
+            if (!report->errors) page->error_line = report->line + 1u;
             ++report->errors;
             if (!report->message[0]) snprintf(report->message, sizeof(report->message), "Input read failed");
             report_issue(observe, context, report->line + 1, MC_PARSE_READ_ERROR, NULL, section);
@@ -691,6 +702,7 @@ bool mc_page_parse_observed(McPage *page, McReadByte read, void *context,
             if (!report->errors) {
                 snprintf(report->message, sizeof(report->message), "Line %u: invalid setting or capacity exceeded",
                          report->line);
+                page->error_line = report->line;
             }
             ++report->errors;
         }
@@ -705,14 +717,18 @@ bool mc_page_parse_observed(McPage *page, McReadByte read, void *context,
     for (unsigned i = 0; i < MC_KEYS; ++i) {
         const McKeyConfig *key = &page->keys[i];
         if (key->feedback.count <= key->steps) continue;
-        if (!report->errors)
+        if (!report->errors) {
             snprintf(report->message, sizeof(report->message), "Line %u: feedback exceeds keytimes", feedback_lines[i]);
+            page->error_line = feedback_lines[i];
+        }
         ++report->errors;
         report_issue(observe, context, feedback_lines[i], MC_PARSE_INVALID_SETTING, "feedback", (int)i);
     }
     if (tap_line && page->tap_min >= page->tap_max) {
-        if (!report->errors)
+        if (!report->errors) {
             snprintf(report->message, sizeof(report->message), "Line %u: tapcountMIN must be below tapcountMAX", tap_line);
+            page->error_line = tap_line;
+        }
         ++report->errors;
         report_issue(observe, context, tap_line, MC_PARSE_INVALID_SETTING, "tapcountmax", -1);
     }

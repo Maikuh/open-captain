@@ -11,6 +11,9 @@
 #define STATE_PATH "STATE.BIN"
 
 static FATFS filesystem;
+/* File operations run one at a time on core zero and never nest. Static buffers keep a
+   FIL (with its 512-byte sector buffer) and line buffers off the 4 KiB stack. */
+static FIL file;
 static bool valid;
 static uint8_t pages[MC_PAGES];
 static uint8_t tracks[MC_TRACKS + 1];
@@ -21,7 +24,6 @@ static uint32_t history_changed, storage_now;
 static const char page_directory[] = "supersetup";
 
 static bool open_marker(void) {
-    FIL file;
     char marker[7] = {0};
     UINT count = 0;
     if (f_open(&file, "OPENCP.ID", FA_READ) != FR_OK) return false;
@@ -42,7 +44,6 @@ void mc_storage_unmount(void) {
 }
 
 static bool write_file(const char *path, const void *data, unsigned size) {
-    FIL file;
     UINT wrote;
     if (f_open(&file, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return false;
     const FRESULT result = f_write(&file, data, size, &wrote);
@@ -67,7 +68,7 @@ void mc_storage_hide_host_metadata(void) {
 
 bool mc_storage_format(void) {
     static const MKFS_PARM options = {.fmt = FM_FAT | FM_SFD, .n_fat = 2, .n_root = 128};
-    uint8_t work[MC_DISK_BLOCK_SIZE];
+    static uint8_t work[MC_DISK_BLOCK_SIZE];
     mc_storage_unmount();
     if (!mc_disk_blocks() || f_mkfs("", &options, work, sizeof(work)) != FR_OK ||
         f_mount(&filesystem, "", 1) != FR_OK) return false;
@@ -116,7 +117,6 @@ static bool valid_calibration(McExpressionCalibration calibration) {
 }
 
 static bool read_calibration(unsigned slot, uint8_t *record) {
-    FIL file;
     UINT size = 0;
     if (f_open(&file, calibration_path[slot], FA_READ) != FR_OK) return false;
     const FRESULT result = f_read(&file, record, CAL_RECORD_BYTES + 1u, &size);
@@ -206,7 +206,6 @@ void mc_storage_init_pages(void) {
         return;
     }
     /* Before 0.2.30 the history lived in STATE.BIN on the drive. */
-    FIL file;
     if (f_open(&file, STATE_PATH, FA_READ) == FR_OK) {
         /* v0.1 records stored the SuperMode page at the same byte offset. */
         uint8_t state[8];
@@ -244,11 +243,7 @@ static int read_byte(void *context) {
     return r->block[r->used++];
 }
 
-static unsigned error_page, error_line;
-
-static bool parse_path(const char *path, McPage *target, unsigned *line) {
-    /* File operations are serial on core zero. Keep these buffers off its stack. */
-    static FIL file;
+static bool parse_path(const char *path, McPage *target) {
     static Reader reader;
     if (f_open(&file, path, FA_READ) != FR_OK) return false;
     reader.file = &file;
@@ -256,13 +251,7 @@ static bool parse_path(const char *path, McPage *target, unsigned *line) {
     McParseReport report;
     const bool parsed = mc_page_parse(target, read_byte, &reader, &report);
     f_close(&file);
-    *line = report.line;
     return parsed;
-}
-
-unsigned mc_storage_page_error_line(unsigned *page) {
-    *page = error_page;
-    return error_line;
 }
 
 bool mc_storage_load_page(void *context, unsigned page, McPage *target) {
@@ -274,16 +263,7 @@ bool mc_storage_load_page(void *context, unsigned page, McPage *target) {
     char path[32];
     snprintf(path, sizeof(path), "%s/page%u.txt", page_directory, page);
     mc_page_defaults(target);
-    unsigned line = 0;
-    const bool parsed = parse_path(path, target, &line);
-    if (!parsed) {
-        error_page = page;
-        error_line = line;
-    } else if (page == error_page) error_line = 0;
-#if CAPTAIN_RAM_TRIAL
-    target->wireless = false;
-#endif
-    return parsed;
+    return parse_path(path, target);
 }
 
 unsigned mc_storage_recall_page(void) {
@@ -427,7 +407,7 @@ static bool legacy_midi(char *const *fields, unsigned left, unsigned *read, uint
 static bool parse_track_row(char *line, uint32_t *at, McTrackRow *rows, unsigned capacity,
                             unsigned *used, bool *ended) {
     char *state;
-    char *fields[MC_MIDI_MAX + 8];
+    static char *fields[MC_MIDI_MAX + 8];
     unsigned count = 0;
     for (char *token = strtok_r(line, "[] \t", &state); token; token = strtok_r(NULL, "[] \t", &state)) {
         if (count == sizeof(fields) / sizeof(fields[0])) return false;
@@ -466,11 +446,11 @@ static bool parse_track_row(char *line, uint32_t *at, McTrackRow *rows, unsigned
 bool mc_storage_load_track(void *context, unsigned track, McTrackRow *rows, unsigned *length) {
     (void)context;
     if (!mc_storage_track_exists(NULL, track)) return false;
-    char path[48], line[512];
+    static char path[48], line[512];
+    static Reader reader;
     track_path(path, track, "txt");
-    FIL file;
     if (f_open(&file, path, FA_READ) != FR_OK) return false;
-    Reader reader = {.file = &file};
+    reader = (Reader){.file = &file};
     uint32_t at = 0;
     unsigned used = 0;
     bool okay = true, ended = false;
@@ -519,7 +499,6 @@ static const SettingFile settings_files[MC_SETTING_COUNT] = {
 };
 
 static bool read_setting(const char *path, unsigned count, unsigned *value) {
-    FIL file;
     uint8_t record[4];
     UINT size;
     if (f_open(&file, path, FA_READ) != FR_OK) return false;
@@ -560,11 +539,10 @@ bool mc_storage_save_track(void *context, unsigned track, const McTrackRow *rows
                            unsigned length, uint32_t duration) {
     (void)context;
     if (!valid || !track || track > MC_TRACKS || length >= MC_TRACK_ROWS || duration > 86400000u) return false;
-    char path[48], temp[48], backup[48], line[4 * MC_MIDI_MAX + 48];
+    static char path[48], temp[48], backup[48], line[4 * MC_MIDI_MAX + 48];
     track_path(path, track, "txt");
     track_path(temp, track, "tmp");
     track_path(backup, track, "bak");
-    FIL file;
     if (f_open(&file, temp, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return false;
     uint32_t last = 0;
     bool okay = true;

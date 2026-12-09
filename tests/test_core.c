@@ -185,6 +185,28 @@ static void test_remote_and_page(void) {
     input(invalid_page, sizeof(invalid_page));
     poll(2, 100);
     assert(fixture.view.page_error && fixture.view.page_index == 1);
+    assert(fixture.view.page_error_slot == 2 && fixture.view.page_error_line == 2);
+}
+
+static void test_parser_strictness(void) {
+    static McPage page;
+    McParseReport report;
+    const char *const rejected[] = {
+        "[key1]\nshort_dw1=[HID][send][f0x5][END]\n",
+        "[key1]\nshort_dw1=[HID][send][PN_0x1][END]\n",
+        "[key1]\nledcolor1=[0x112233][0x112233][0x112233][0x112233]\n",
+        "[GlobalSetup]\nwireless_2.4g=[maybe]\n",
+        "[GlobalSetup]\ntapcountmin=[300]\n",
+    };
+    for (unsigned i = 0; i < sizeof(rejected) / sizeof(rejected[0]); ++i) {
+        const char *text = rejected[i];
+        mc_page_defaults(&page);
+        assert(!mc_page_parse(&page, string_byte, &text, &report) && page.error_line == 2);
+    }
+    const char *text = "[GlobalSetup]\nwireless_2.4g=[on]\npc_group_0x3=[1][PC][1][-]\n[key1]\nledcolor0xa=[0x112233]\n";
+    mc_page_defaults(&page);
+    assert(mc_page_parse(&page, string_byte, &text, &report) && report.unknown == 2 && !page.error_line);
+    assert(!page.pc_groups[3].first && !page.keys[0].color_set);
 }
 
 static void test_values_and_track(void) {
@@ -284,6 +306,58 @@ static void test_player_preset(void) {
     input(rig_name, sizeof(rig_name));
     poll(1, 6000);
     assert(!fixture.view.remote_name[0] && fixture.midi_count == 2);
+}
+
+static bool kemper_pc_page(void *context, unsigned number, McPage *page) {
+    (void)context;
+    (void)number;
+    return load_text(page, "[GlobalSetup]\nkemper_player=[on]\n[key1]\nshort_dw1=[1][PC][3][-]\n");
+}
+
+static void test_kemper_channel(void) {
+    memset(&fixture, 0, sizeof(fixture));
+    const McPlatform platform = {.context = &fixture, .has_page = page_exists, .load_page = kemper_pc_page,
+        .midi = midi, .show = show};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    poll(0, 0);
+    const uint8_t other_gear[] = {0xc4, 9};
+    input(other_gear, sizeof(other_gear));
+    poll(0, 1);
+    assert(!controller.kemper.rig_known);
+    const uint8_t bank[] = {0xb0, 32, 1}, rig[] = {0xc0, 2};
+    input(bank, sizeof(bank));
+    input(rig, sizeof(rig));
+    poll(0, 2);
+    assert(controller.kemper.rig == 130 && fixture.view.program == 130);
+}
+
+static unsigned saved_rows;
+
+static bool save_full_track(void *context, unsigned track, const McTrackRow *rows, unsigned length,
+                            uint32_t duration) {
+    (void)context;
+    (void)rows;
+    assert(track == 1 && duration >= 1);
+    saved_rows = length;
+    return true;
+}
+
+static void test_track_full(void) {
+    memset(&fixture, 0, sizeof(fixture));
+    saved_rows = 0;
+    const McPlatform platform = {.context = &fixture, .has_page = page_exists, .load_page = page_load,
+        .midi = midi, .show = show, .save_track = save_full_track};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    const uint8_t record[] = {0xbf, 18, 127};
+    input(record, sizeof(record));
+    assert(controller.view.track_state == MC_TRACK_RECORDING);
+    for (unsigned i = 0; i < MC_TRACK_ROWS; ++i) {
+        fixture.midi_count = 0;
+        mc_controller_expression(&controller, 0, i % 2 ? 127 : 0);
+        poll(0, 1 + i);
+    }
+    assert(controller.view.track_state == MC_TRACK_IDLE && saved_rows == MC_TRACK_ROWS - 1u);
+    assert(!strcmp(controller.view.action, "Track full: saved"));
 }
 
 static void test_hid_number_row(void) {
@@ -917,7 +991,7 @@ static void test_wireless_menu_and_routes(void) {
 
     platform.radio_available = true;
     mc_controller_init(&controller, platform, 0, 0, 0);
-    assert(controller.view.page->wireless && mc_view_menu_count(&controller.view) == MC_MENU_COUNT - 1 - MC_JACKS);
+    assert(mc_view_menu_count(&controller.view) == MC_MENU_COUNT - 1 - MC_JACKS);
     assert(mc_view_midi_port(&controller.view) == MC_DIN);
     open_wireless_menu();
     assert(!controller.view.setting_choice);
@@ -1819,6 +1893,9 @@ int main(void) {
     test_usb_packets();
     test_kemper();
     test_player_preset();
+    test_kemper_channel();
+    test_parser_strictness();
+    test_track_full();
     test_hid_number_row();
     test_display_settings();
     test_page_picker();

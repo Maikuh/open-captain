@@ -14,10 +14,14 @@ static bool reached(uint32_t now, uint32_t deadline) {
     return (uint32_t)(now - deadline) < UINT32_C(0x80000000);
 }
 
+static void finish_recording(McController *mc, uint32_t duration);
+
+/* The last row is kept for the end marker that a saved track carries. */
 static void remember_recording(McController *mc, const uint8_t *bytes, unsigned length) {
     if (mc->view.track_state != MC_TRACK_RECORDING) return;
     if (mc->track_size == MC_TRACK_ROWS - 1u) {
-        snprintf(mc->view.action, sizeof(mc->view.action), "Track full");
+        finish_recording(mc, mc->view.track_fixed ? mc->loop_record_duration : mc->now - mc->track_started);
+        if (!mc->view.track_unsaved) snprintf(mc->view.action, sizeof(mc->view.action), "Track full: saved");
         mc->dirty = true;
         return;
     }
@@ -329,14 +333,31 @@ static int key_effect(const McPage *page, unsigned index) {
 static void set_page(McController *mc, McPage *page) {
     mc->view.page = page;
     for (unsigned i = 0; i < MC_KEYS; ++i) mc->key_effect[i] = (int8_t)key_effect(page, i);
+    mc->pc_channels = 0;
+    for (unsigned i = 1; i < page->command_count; ++i) {
+        const McCommand *command = &page->commands[i];
+        if (command->opcode == MC_CMD_PC) mc->pc_channels |= (uint16_t)(1u << (command->channel - 1u));
+    }
+}
+
+/* Bank and program feedback counts only on channels the page sends Program Change on. */
+static bool kemper_channel(const McController *mc, const uint8_t *bytes, unsigned length) {
+    const unsigned kind = bytes[0] & 0xf0u;
+    if (!mc->pc_channels || !((length == 3 && kind == 0xb0u) || (length == 2 && kind == 0xc0u))) return true;
+    return (mc->pc_channels & (1u << (bytes[0] & 0x0fu))) != 0;
 }
 
 static bool choose_page(McController *mc, unsigned page) {
     if (page >= MC_PAGES) return false;
     const unsigned slot = mc->page_slot ^ 1u;
     McPage *candidate = &mc->pages[slot];
+    candidate->error_line = 0;
     if (!mc->platform.load_page ||
-        !mc->platform.load_page(mc->platform.context, page, candidate)) return false;
+        !mc->platform.load_page(mc->platform.context, page, candidate)) {
+        mc->view.page_error_slot = page;
+        mc->view.page_error_line = candidate->error_line;
+        return false;
+    }
 
     const McPage *previous = mc->view.page;
     if (previous && mc->view.settings.wireless &&
@@ -1168,7 +1189,8 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
             }
         }
     }
-    if (mc->view.page->kemper_player && mc_kemper_receive(&mc->kemper, bytes, length, mc->now)) {
+    if (mc->view.page->kemper_player && kemper_channel(mc, bytes, length) &&
+        mc_kemper_receive(&mc->kemper, bytes, length, mc->now)) {
         show_kemper(mc);
         /* Bank and program changes may be for other gear, so they still pass through. */
         if (bytes[0] == 0xf0) return;
