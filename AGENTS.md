@@ -29,6 +29,14 @@ cmake --build build-rp2040
 python3 scripts/verify-release-uf2.py build-rp2040/firmware/open_captain_10s.uf2   # --ram for RAM trials
 ```
 
+To flash a pedal in BOOTSEL (10s: hold footswitch 1 + rotary knob press at power-on), prefer `picotool` over copying to `RPI-RP2`. The drive does not mount on every host. The firmware has no picotool reset interface, so `-f` won't work and a person has to enter BOOTSEL. Flashing overwrites the user's device, so ask before loading.
+
+```sh
+picotool info -a
+picotool save -a captain-backup.bin        # full flash backup, including the OPENCP setup volume
+picotool load -v -x build-rp2040/firmware/open_captain_10s.uf2
+```
+
 Build options: `CAPTAIN_DEVICE` = `10s|mini6|nano4|duo|one` (non-10s requires `-DCAPTAIN_RAM_TRIAL=ON`), `CAPTAIN_RAM_TRIAL` (volatile SRAM drive, `no_flash` binary, `-Os`), `CAPTAIN_ENABLE_CHARGE` (NiMH charging trial, flash builds only), `CAPTAIN_USB_VID/PID` (default test IDs `1209:0001`). CI builds the full matrix in `.github/workflows/checks.yml`.
 
 Site and browser tools (Bun version pinned in `package.json`):

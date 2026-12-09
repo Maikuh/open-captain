@@ -50,6 +50,20 @@ cmake --build build-rp2040
 
 The firmware is `build-rp2040/firmware/open_captain_10s.uf2`. If the compiler is outside your `PATH`, set `PICO_TOOLCHAIN_PATH` to its installation directory. Local builds default to the private test USB IDs `1209:0001`. For distribution, set `CAPTAIN_USB_VID` and `CAPTAIN_USB_PID` to an assigned pair. [pid.codes test PID](https://pid.codes/1209/0001/)
 
+### Flash with picotool
+
+`picotool` talks to the RP2040 boot ROM over USB, so you can skip dragging the UF2 onto the `RPI-RP2` drive. This also works when the drive never mounts. Install it with `brew install picotool` on macOS or your distribution's package. On Linux, install its udev rules or run it with `sudo`. [picotool](https://github.com/raspberrypi/picotool)
+
+Put the pedal in BOOTSEL first. On a 10s running Open Captain, hold **footswitch 1 + rotary knob press** at power-on. Otherwise, follow the [installation guide](https://maikuh.github.io/open-captain/docs/getting-started/). Open Captain doesn't expose picotool's reset interface, so `picotool -f` can't reboot a running pedal into BOOTSEL.
+
+```sh
+picotool info -a                                    # confirm the pedal is connected in BOOTSEL
+picotool save -a captain-backup.bin                 # back up all of flash: firmware and setup drive
+picotool load -v -x build-rp2040/firmware/open_captain_10s.uf2
+```
+
+`-v` verifies the write and `-x` reboots into the new firmware. A RAM trial UF2 loads the same way and runs from RAM without touching flash. To restore the backup, enter BOOTSEL and run `picotool load -v -x captain-backup.bin`. BIN files load at `0x10000000` by default.
+
 ### Optional builds
 
 - **RAM trials** for 10s, Mini 6, Nano 4, Duo, and One use volatile storage. Follow the [copy-and-paste RAM trial builds](https://maikuh.github.io/open-captain/docs/recovery/#build-a-ram-trial) to build and verify the UF2 for your model.
