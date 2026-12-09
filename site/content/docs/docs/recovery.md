@@ -128,6 +128,45 @@ Use this shortcut on the **10s**.
 
 Use this shortcut for an Open Captain update or stock rollback. Footswitch **1** by itself opens the configuration drive. After ejecting `OPENCP`, hold **E** to return to SuperMode. PaintAudio's HTML updater uses the stock firmware's USB serial interface.
 
+## Install and back up with picotool
+
+`picotool` is Raspberry Pi's command-line loader. It talks to the RP2040 boot ROM over USB, so it works even when the `RPI-RP2` drive never appears on your computer. It can also save the pedal's entire flash before you install, which makes going back to stock a single command. [picotool](https://github.com/raspberrypi/picotool)
+
+### Set up picotool
+
+- **macOS:** `brew install picotool`.
+- **Linux:** install your distribution's `picotool` package. Add its udev rules, or run the commands with `sudo`.
+- **Windows:** install the driver once. Put the pedal in BOOTSEL, run [Zadig](https://zadig.akeo.ie), select **RP2 Boot (Interface 1)**, choose **WinUSB**, and click **Install Driver**.
+
+### Load firmware
+
+1. Put the pedal in BOOTSEL. From stock FW5, use the [boot drive steps for your model](#run-the-trial). From Open Captain on a 10s, use [footswitch 1 + encoder push at power-on](#enter-bootsel-from-open-captain). The pedal is ready even if `RPI-RP2` never mounts. Open Captain can't be rebooted into BOOTSEL with `picotool -f`, so always enter it on the pedal.
+2. Check that picotool sees the pedal. If it reports that no device in BOOTSEL mode was found, power off and enter BOOTSEL again.
+
+   ```sh
+   picotool info -a
+   ```
+
+3. Before your first install, save the whole flash. From stock FW5, this captures the factory firmware and its setup drive together. Keep the file with your other backups.
+
+   ```sh
+   picotool save -a midi-captain-backup.bin
+   ```
+
+4. Load the UF2. `-v` checks the written data and `-x` restarts the pedal into it. A `*_ram_trial.uf2` loads the same way and runs from memory without changing flash.
+
+   ```sh
+   picotool load -v -x open_captain_10s.uf2
+   ```
+
+### Restore a flash backup
+
+Copy any pages, recordings, and calibration you want to keep off `OPENCP` first. The backup replaces the whole flash, including the setup drive. Restore only a backup taken from the same pedal. Enter BOOTSEL, then run:
+
+```sh
+picotool load -v -x midi-captain-backup.bin
+```
+
 ## Check the first boot after an update
 
 Once the UF2 has copied, let the pedal reboot with its switches and encoder released. Note the page name and any warning on screen before power cycling.
@@ -148,7 +187,7 @@ The stock FW5 HTML updater and CircuitPython serial console can both open the bo
 
 ## Restore stock after a persistent installation
 
-The persistent `open_captain_10s.uf2` writes the boot and application image to flash. Recovery requires access to `RPI-RP2`, the correct factory UF2, and your configuration backup.
+The persistent `open_captain_10s.uf2` writes the boot and application image to flash. Recovery requires access to `RPI-RP2`, the correct factory UF2, and your configuration backup. If you saved a full flash backup with picotool before installing, [restore it](#restore-a-flash-backup) instead.
 
 1. Copy any Open Captain pages, recordings, and calibration files you want to keep off `OPENCP`. Retain the original PaintAudio backup separately.
 2. Enter `RPI-RP2` using [footswitch 1 + encoder push at power-on](#enter-bootsel-from-open-captain), or use the physical BOOTSEL path. Copy the original **`MIDICaptain10S_FW5.17.1.uf2`** from your factory bundle to the boot drive and let the device reboot.
