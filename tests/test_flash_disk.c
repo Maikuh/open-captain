@@ -13,9 +13,15 @@
 /* 1 MiB of NOR flash: programming clears bits, erasing sets a sector. */
 char __flash_binary_end[0x100000];
 static unsigned erases, programs;
+static bool fed;
+
+void watchdog_update(void) { fed = true; }
 
 void flash_range_erase(uint32_t offset, size_t count) {
     assert(offset % FLASH_SECTOR_SIZE == 0 && count % FLASH_SECTOR_SIZE == 0);
+    /* The play loop's watchdog must be fed before every potentially slow erase. */
+    assert(fed);
+    fed = false;
     memset(__flash_binary_end + offset, 0xff, count);
     erases += (unsigned)(count / FLASH_SECTOR_SIZE);
 }

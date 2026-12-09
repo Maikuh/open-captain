@@ -2,6 +2,7 @@
 #include "captain/state_log.h"
 #include "hardware/flash.h"
 #include "hardware/regs/addressmap.h"
+#include "hardware/watchdog.h"
 #include "pico/flash.h"
 #include "pico/stdlib.h"
 
@@ -38,6 +39,9 @@ static void program_cache(void *unused) {
 
 bool mc_disk_sync(void) {
     if (!cache_dirty) return true;
+    /* A large track save erases many sectors in one call from the play loop. Each erase
+       can take 400 ms, so feed the watchdog per sector rather than once per loop. */
+    watchdog_update();
     if (flash_safe_execute(program_cache, NULL, 1000) != PICO_OK) return false;
     const void *address = (const void *)(XIP_BASE + DISK_START + cache_base);
     if (memcmp(address, flash_cache, sizeof(flash_cache))) return false;
@@ -118,6 +122,7 @@ bool mc_disk_state_store(uint8_t page) {
     if (write.erase) memset(write.page, 0xff, sizeof(write.page));
     else memcpy(write.page, state_log() + write.offset, sizeof(write.page));
     mc_state_log_record(write.page + (free - write.offset), page);
+    watchdog_update();
     if (flash_safe_execute(program_state, &write, 1000) != PICO_OK) return false;
     return mc_state_log_last(state_log()) == page;
 }
