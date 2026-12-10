@@ -24,7 +24,10 @@ def main():
                 "-std=c11", "-Wall", "-Wextra", "-Wpedantic", "-Oz",
                 "-nostartfiles", "-Wl,--no-entry", "-Wl,--strip-all",
                 "-I", root / "include",
-                *(root / "src" / name for name in ("config.c", "controller.c", "clock.c", "midi.c", "kemper.c")),
+                *(root / "src" / name for name in (
+                    "config.c", "controller.c", "controller_expression.c", "controller_feedback.c",
+                    "controller_menu.c", "controller_track.c", "clock.c", "midi.c", "kemper.c",
+                )),
                 editor / "validator.c", "-o", binary,
             ],
             check=True,

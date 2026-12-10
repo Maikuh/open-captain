@@ -1,0 +1,47 @@
+#ifndef CAPTAIN_CONTROLLER_INTERNAL_H
+#define CAPTAIN_CONTROLLER_INTERNAL_H
+
+/* Shared between the controller units; not part of the public controller API. */
+
+#include "captain/controller.h"
+
+static inline int clamp(int value, int low, int high) {
+    if (value < low) return low;
+    return value > high ? high : value;
+}
+
+/* controller.c: switches, command queue, pages, MIDI output, LEDs. */
+void ctl_out(McController *mc, const uint8_t *bytes, unsigned length);
+void ctl_cc_out(McController *mc, unsigned channel, unsigned number, unsigned value);
+void ctl_queue(McController *mc, unsigned command);
+void ctl_action(McController *mc, unsigned index, McEvent event);
+void ctl_select_scene(McController *mc, unsigned index);
+void ctl_request_page(McController *mc, McValueOp op, unsigned value);
+void ctl_disarm_keys(McController *mc);
+
+/* controller_track.c: Time Engine tracks, loops, and MIDI clock. */
+void ctl_remember_recording(McController *mc, const uint8_t *bytes, unsigned length);
+void ctl_stop_track(McController *mc);
+void ctl_requeue_loop(McController *mc);
+bool ctl_write_take(McController *mc);
+void ctl_track_action(McController *mc, McValueOp op, unsigned value);
+void ctl_track_panic(McController *mc);
+void ctl_play_track(McController *mc);
+void ctl_capture_clock_pulse(McController *mc);
+McPort ctl_clock_input(const McController *mc);
+void ctl_local_tap(McController *mc, uint32_t elapsed_ms);
+
+/* controller_menu.c: menu, page picker, settings editor, encoder. */
+void ctl_open_menu(McController *mc);
+void ctl_picker_open(McController *mc);
+void ctl_menu_switch(McController *mc, uint16_t key);
+void ctl_menu_tap_hold(McController *mc, uint32_t duration);
+
+/* controller_feedback.c: incoming MIDI, key feedback, host text, Kemper. */
+void ctl_show_kemper(McController *mc);
+void ctl_kemper_poll(McController *mc, uint32_t now);
+
+/* controller_expression.c: expression pedals and pickup. */
+void ctl_reset_expression(McController *mc, unsigned index);
+
+#endif

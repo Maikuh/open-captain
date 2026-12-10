@@ -57,7 +57,7 @@ Browser tests serve the built `build-site/` (`tests/site-server.ts`), so run `bu
 
 ### Three layers share one parser and controller
 
-- `src/` + `include/captain/` — portable C11 core (`captain_core`), compiled with `-Wall -Wextra -Wpedantic`. `config.c` parses SuperMode page files into `McPage` (fixed-size command lists indexed by `uint16_t`, index 0 = end of list). `controller.c` is the whole runtime state machine: switch gestures, menu, page picker, MIDI feedback, clock, Time Engine tracks, expression, Kemper Player feedback.
+- `src/` + `include/captain/` — portable C11 core (`captain_core`), compiled with `-Wall -Wextra -Wpedantic`. `config.c` parses SuperMode page files into `McPage` (fixed-size command lists indexed by `uint16_t`, index 0 = end of list). `controller*.c` is the runtime state machine: `controller.c` holds switch gestures, the command queue, pages, and LEDs; `controller_menu.c` the menu, page picker, settings editor, and encoder; `controller_track.c` Time Engine tracks and MIDI clock; `controller_feedback.c` incoming MIDI, key feedback, and Kemper Player; `controller_expression.c` expression pedals. `src/controller_internal.h` is their private shared interface.
 - `firmware/` — RP2040 platform: board GPIO, PIO pixels, ST7789 display (`display.c`) or the Duo/One 3-digit LCD (`segment_display.c`), TinyUSB MIDI/HID/MSC (`usb.c`), FatFs setup volume (`storage.c` over `flash_disk.c` or `ram_disk.c`). `board_profile.h` and the `CAPTAIN_BOARD_*` defines select per-model pin maps and active keys.
 - `editor/` — browser tools. The same C parser and controller are compiled to WASM and drive the editor's validation, page model, and device simulator.
 
@@ -69,9 +69,9 @@ Some `firmware/*.c` files (storage, ram_disk, flash_disk, expression_inputs, seg
 
 ### Firmware-to-editor WASM bridge
 
-`editor/build-validator.py` compiles `src/{config,controller,clock,midi,kemper}.c` plus `editor/validator.c` with WASI SDK 25.0 and embeds the result as base64 in the generated `editor/lib/validator-wasm.ts`. `validator.c` exposes exports and calls `editor.*` imports that `editor/lib/validator.ts` implements.
+`editor/build-validator.py` compiles `src/{config,controller*,clock,midi,kemper}.c` plus `editor/validator.c` with WASI SDK 25.0 and embeds the result as base64 in the generated `editor/lib/validator-wasm.ts`. `validator.c` exposes exports and calls `editor.*` imports that `editor/lib/validator.ts` implements.
 
-After changing any of those C sources or their headers, regenerate it:
+After changing any of those C sources or their headers (adding a controller unit also means adding it to `build-validator.py` and `captain_core` in `CMakeLists.txt`), regenerate it:
 
 ```sh
 python3 editor/build-validator.py /path/to/wasi-sdk-25.0
