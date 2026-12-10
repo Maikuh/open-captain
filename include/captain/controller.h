@@ -16,6 +16,7 @@
 typedef enum { MC_MENU_PAGE_PICKER, MC_MENU_EXP_CALIBRATION, MC_MENU_JACK_1, MC_MENU_JACK_2, MC_MENU_USB_SETUP,
                MC_MENU_MIDI_CLOCK, MC_MENU_TAP_LED, MC_MENU_TRACK_START,
                MC_MENU_WIRELESS, MC_MENU_TRACK_TAKE, MC_MENU_COUNT } McMenuItem;
+/* Each value is a field index in the saved settings record: append new settings, never reorder. */
 typedef enum { MC_SETTING_CLOCK, MC_SETTING_TAP_LED, MC_SETTING_TRACK_START,
                MC_SETTING_WIRELESS, MC_SETTING_JACK_1, MC_SETTING_JACK_2, MC_SETTING_COUNT } McSetting;
 typedef enum { MC_TAP_LED_DIM, MC_TAP_LED_OFF, MC_TAP_LED_MODE_COUNT } McTapLedMode;

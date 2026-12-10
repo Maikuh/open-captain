@@ -56,6 +56,36 @@ static void test_calibration(void) {
     assert(!loaded[0].heel && !loaded[0].toe && loaded[1].heel == 3890 && loaded[1].toe == 640);
 }
 
+static bool exists(const char *path) {
+    FILINFO info;
+    return f_stat(path, &info) == FR_OK;
+}
+
+static void upload_bytes(const char *path, const uint8_t *bytes, unsigned size) {
+    FIL file;
+    UINT wrote;
+    assert(f_open(&file, path, FA_CREATE_ALWAYS | FA_WRITE) == FR_OK);
+    assert(f_write(&file, bytes, size, &wrote) == FR_OK && wrote == size);
+    assert(f_close(&file) == FR_OK);
+}
+
+static uint32_t crc32(const uint8_t *data, unsigned size) {
+    uint32_t crc = UINT32_MAX;
+    for (unsigned i = 0; i < size; ++i) {
+        crc ^= data[i];
+        for (unsigned bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ (crc & 1u ? 0xedb88320u : 0u);
+    }
+    return ~crc;
+}
+
+static void upload_settings(const char *path, const uint8_t *values, unsigned fields) {
+    uint8_t record[64] = {'O', 'C', 'S', 1, (uint8_t)fields};
+    memcpy(record + 5, values, fields);
+    const uint32_t crc = crc32(record, 5 + fields);
+    for (unsigned i = 0; i < 4; ++i) record[5 + fields + i] = (uint8_t)(crc >> (8 * i));
+    upload_bytes(path, record, 9 + fields);
+}
+
 static void test_clock_settings(void) {
     assert(mc_storage_load_settings().clock_mode == MC_CLOCK_OFF);
     assert(mc_storage_load_settings().tap_led == MC_TAP_LED_DIM);
@@ -66,6 +96,7 @@ static void test_clock_settings(void) {
     assert(mc_storage_load_settings().jacks[0] == MC_JACK_SWITCH);
     assert(mc_storage_save_setting(NULL, MC_SETTING_JACK_2, MC_JACK_EXPRESSION_REVERSED));
     assert(!mc_storage_save_setting(NULL, MC_SETTING_JACK_1, MC_JACK_MODE_COUNT));
+    assert(exists("SETTINGS.BIN") && !exists("SETTINGS.BAK") && !exists("SETTINGS.TMP"));
     mc_storage_unmount();
     assert(mc_storage_load_settings().clock_mode == MC_CLOCK_OFF);
     assert(!mc_storage_save_setting(NULL, MC_SETTING_CLOCK, MC_CLOCK_FOLLOW_USB));
@@ -75,15 +106,16 @@ static void test_clock_settings(void) {
     assert(mc_storage_load_settings().track_start == MC_TRACK_START_NEXT_BEAT);
     assert(mc_storage_load_settings().jacks[0] == MC_JACK_SWITCH);
     assert(mc_storage_load_settings().jacks[1] == MC_JACK_EXPRESSION_REVERSED);
-    assert(f_rename("TRKSYNC.BIN", "TRKSYNC.BAK") == FR_OK);
-    upload("TRKSYNC.BIN", "\x01\x07\xa3");
+
+    /* A replace interrupted after the rename leaves a damaged record next to its backup. */
+    assert(f_rename("SETTINGS.BIN", "SETTINGS.BAK") == FR_OK);
+    upload("SETTINGS.BIN", "OCS\x01\x06garbage");
     assert(mc_storage_load_settings().track_start == MC_TRACK_START_NEXT_BEAT);
     assert(mc_storage_save_setting(NULL, MC_SETTING_TRACK_START, MC_TRACK_LOOP_4_BARS));
     assert(mc_storage_load_settings().track_start == MC_TRACK_LOOP_4_BARS);
-
-    assert(f_rename("MCLOCK.BIN", "MCLOCK.BAK") == FR_OK);
-    upload("MCLOCK.BIN", "\x01\x06\xa2");
     assert(mc_storage_load_settings().clock_mode == MC_CLOCK_SEND_BOTH);
+    assert(!exists("SETTINGS.BAK"));
+
     assert(mc_storage_save_setting(NULL, MC_SETTING_CLOCK, MC_CLOCK_FOLLOW_USB));
     assert(mc_storage_load_settings().clock_mode == MC_CLOCK_FOLLOW_USB);
     assert(mc_storage_save_setting(NULL, MC_SETTING_CLOCK, MC_CLOCK_OFF));
@@ -94,15 +126,54 @@ static void test_clock_settings(void) {
     assert(mc_storage_load_settings().tap_led == MC_TAP_LED_DIM);
 }
 
+static void test_settings_record_versions(void) {
+    /* An older record without the jack fields, then a newer one with an extra field. */
+    const uint8_t older[] = {MC_CLOCK_FOLLOW_USB, MC_TAP_LED_OFF, MC_TRACK_LOOP_2_BARS, 1};
+    upload_settings("SETTINGS.BIN", older, sizeof(older));
+    McSettings settings = mc_storage_load_settings();
+    assert(settings.clock_mode == MC_CLOCK_FOLLOW_USB && settings.tap_led == MC_TAP_LED_OFF);
+    assert(settings.track_start == MC_TRACK_LOOP_2_BARS && settings.wireless);
+    assert(settings.jacks[0] == MC_JACK_SWITCH && settings.jacks[1] == MC_JACK_SWITCH);
+    const uint8_t newer[] = {MC_CLOCK_SEND_USB, 0, 0, 0, MC_JACK_EXPRESSION, 99, 7};
+    upload_settings("SETTINGS.BIN", newer, sizeof(newer));
+    settings = mc_storage_load_settings();
+    assert(settings.clock_mode == MC_CLOCK_SEND_USB && !settings.wireless);
+    assert(settings.jacks[0] == MC_JACK_EXPRESSION && settings.jacks[1] == MC_JACK_SWITCH);
+    assert(f_unlink("SETTINGS.BIN") == FR_OK);
+}
+
+static void test_legacy_settings(void) {
+    upload("MCLOCK.BIN", "\x01\x03\xa7");
+    upload("TAPLED.BIN", "\x01\x01\xa5");
+    upload("TRKSYNC.BIN", "\x01\x07\xa3");
+    upload("TRKSYNC.BAK", "\x01\x04\xa0");
+    upload("WIRELESS.BAK", "\x01\x01\xa5");
+    upload("JACK2.BIN", "\x01\x02\xa6");
+    McSettings settings = mc_storage_load_settings();
+    assert(settings.clock_mode == MC_CLOCK_SEND_BOTH && settings.tap_led == MC_TAP_LED_OFF);
+    assert(settings.track_start == MC_TRACK_LOOP_4_BARS && settings.wireless);
+    assert(settings.jacks[0] == MC_JACK_SWITCH && settings.jacks[1] == MC_JACK_EXPRESSION);
+
+    /* The first save carries every old value into SETTINGS.BIN and drops the old files. */
+    assert(mc_storage_save_setting(NULL, MC_SETTING_JACK_1, MC_JACK_DUAL_SWITCH));
+    static const char *const legacy[] = {"MCLOCK.BIN", "TAPLED.BIN", "TRKSYNC.BIN", "TRKSYNC.BAK",
+                                         "WIRELESS.BAK", "JACK2.BIN"};
+    for (unsigned i = 0; i < sizeof(legacy) / sizeof(legacy[0]); ++i) assert(!exists(legacy[i]));
+    mc_storage_unmount();
+    assert(mc_storage_mount());
+    settings = mc_storage_load_settings();
+    assert(settings.clock_mode == MC_CLOCK_SEND_BOTH && settings.tap_led == MC_TAP_LED_OFF);
+    assert(settings.track_start == MC_TRACK_LOOP_4_BARS && settings.wireless);
+    assert(settings.jacks[0] == MC_JACK_DUAL_SWITCH && settings.jacks[1] == MC_JACK_EXPRESSION);
+    assert(f_unlink("SETTINGS.BIN") == FR_OK);
+}
+
 static void test_wireless_setting(void) {
     assert(!mc_storage_load_settings().wireless);
     assert(mc_storage_save_setting(NULL, MC_SETTING_WIRELESS, 1));
     mc_storage_unmount();
     assert(!mc_storage_load_settings().wireless);
     assert(mc_storage_mount());
-    assert(mc_storage_load_settings().wireless);
-    assert(f_rename("WIRELESS.BIN", "WIRELESS.BAK") == FR_OK);
-    upload("WIRELESS.BIN", "\x01\x07\xa3");
     assert(mc_storage_load_settings().wireless);
     assert(mc_storage_save_setting(NULL, MC_SETTING_WIRELESS, 0));
     mc_storage_unmount();
@@ -158,6 +229,8 @@ int main(void) {
     assert(f_stat(".fseventsd/no_log", &hidden) == FR_OK && f_stat(".metadata_never_index", &hidden) == FR_OK);
     test_calibration();
     test_clock_settings();
+    test_settings_record_versions();
+    test_legacy_settings();
     test_wireless_setting();
     mc_storage_init_pages();
     assert(mc_storage_recall_page() == 0 && mc_storage_page_exists(NULL, 8));

@@ -98,9 +98,9 @@ static void write_le(uint8_t *bytes, unsigned count, uint32_t value) {
     for (unsigned i = 0; i < count; ++i) bytes[i] = (uint8_t)(value >> (i * 8u));
 }
 
-static uint32_t calibration_crc(const uint8_t *data) {
+static uint32_t crc32(const uint8_t *data, unsigned size) {
     uint32_t crc = UINT32_MAX;
-    for (unsigned i = 0; i < CAL_CHECKSUM; ++i) {
+    for (unsigned i = 0; i < size; ++i) {
         crc ^= data[i];
         for (unsigned bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ (crc & 1u ? 0xedb88320u : 0u);
     }
@@ -122,7 +122,7 @@ static bool read_calibration(unsigned slot, uint8_t *record) {
     const FRESULT result = f_read(&file, record, CAL_RECORD_BYTES + 1u, &size);
     if (f_close(&file) != FR_OK || result != FR_OK || size != CAL_RECORD_BYTES) return false;
     if (memcmp(record, calibration_magic, sizeof(calibration_magic)) ||
-        read_le(record + CAL_CHECKSUM, 4) != calibration_crc(record)) return false;
+        read_le(record + CAL_CHECKSUM, 4) != crc32(record, CAL_CHECKSUM)) return false;
     for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) {
         if (!valid_calibration(calibration_at(record, i))) return false;
     }
@@ -165,7 +165,7 @@ bool mc_storage_save_calibration(const McExpressionCalibration calibration[MC_EX
                               CAL_CHECKSUM - CAL_ENDPOINTS)) return mc_disk_sync();
     const uint32_t sequence = latest < 0 ? 0 : read_le(records[latest] + CAL_SEQUENCE, 4) + 1u;
     write_le(record + CAL_SEQUENCE, 4, sequence);
-    write_le(record + CAL_CHECKSUM, 4, calibration_crc(record));
+    write_le(record + CAL_CHECKSUM, 4, crc32(record, CAL_CHECKSUM));
     return write_file(calibration_path[latest == 0 ? 1 : 0], record, sizeof(record)) && mc_disk_sync();
 }
 
@@ -488,17 +488,47 @@ static bool replace(const char *temp, const char *path, const char *backup) {
     return mc_disk_sync();
 }
 
-typedef struct { const char *path, *temp, *backup; unsigned count; } SettingFile;
-static const SettingFile settings_files[MC_SETTING_COUNT] = {
-    [MC_SETTING_CLOCK] = {"MCLOCK.BIN", "MCLOCK.TMP", "MCLOCK.BAK", MC_CLOCK_MODE_COUNT},
-    [MC_SETTING_TAP_LED] = {"TAPLED.BIN", "TAPLED.TMP", "TAPLED.BAK", MC_TAP_LED_MODE_COUNT},
-    [MC_SETTING_TRACK_START] = {"TRKSYNC.BIN", "TRKSYNC.TMP", "TRKSYNC.BAK", MC_TRACK_START_MODE_COUNT},
-    [MC_SETTING_WIRELESS] = {"WIRELESS.BIN", "WIRELESS.TMP", "WIRELESS.BAK", 2},
-    [MC_SETTING_JACK_1] = {"JACK1.BIN", "JACK1.TMP", "JACK1.BAK", MC_JACK_MODE_COUNT},
-    [MC_SETTING_JACK_2] = {"JACK2.BIN", "JACK2.TMP", "JACK2.BAK", MC_JACK_MODE_COUNT}
+/* One record holds every menu setting: magic, field count, one byte per McSetting, CRC32.
+   A newer firmware may append fields; fields missing from an older record read as 0. */
+enum { SETTINGS_HEADER = 5, SETTINGS_MAX_FIELDS = 32 };
+static const uint8_t settings_magic[] = {'O', 'C', 'S', 1};
+static const char settings_path[] = "SETTINGS.BIN", settings_temp[] = "SETTINGS.TMP",
+                  settings_backup[] = "SETTINGS.BAK";
+static const uint8_t setting_counts[MC_SETTING_COUNT] = {
+    [MC_SETTING_CLOCK] = MC_CLOCK_MODE_COUNT, [MC_SETTING_TAP_LED] = MC_TAP_LED_MODE_COUNT,
+    [MC_SETTING_TRACK_START] = MC_TRACK_START_MODE_COUNT, [MC_SETTING_WIRELESS] = 2,
+    [MC_SETTING_JACK_1] = MC_JACK_MODE_COUNT, [MC_SETTING_JACK_2] = MC_JACK_MODE_COUNT
 };
 
-static bool read_setting(const char *path, unsigned count, unsigned *value) {
+static bool read_settings(const char *path, uint8_t values[MC_SETTING_COUNT]) {
+    uint8_t record[SETTINGS_HEADER + SETTINGS_MAX_FIELDS + 4 + 1];
+    UINT size;
+    if (f_open(&file, path, FA_READ) != FR_OK) return false;
+    const FRESULT read = f_read(&file, record, sizeof(record), &size);
+    f_close(&file);
+    if (read != FR_OK || size < SETTINGS_HEADER + 4u ||
+        memcmp(record, settings_magic, sizeof(settings_magic))) return false;
+    const unsigned fields = record[4];
+    if (fields > SETTINGS_MAX_FIELDS || size != SETTINGS_HEADER + fields + 4u ||
+        read_le(record + size - 4u, 4) != crc32(record, size - 4u)) return false;
+    for (unsigned i = 0; i < MC_SETTING_COUNT; ++i) {
+        const uint8_t value = i < fields ? record[SETTINGS_HEADER + i] : 0;
+        values[i] = value < setting_counts[i] ? value : 0;
+    }
+    return true;
+}
+
+/* Before the combined record, each setting had its own file and backup. */
+static const char *const legacy_setting_name[MC_SETTING_COUNT] = {
+    [MC_SETTING_CLOCK] = "MCLOCK", [MC_SETTING_TAP_LED] = "TAPLED", [MC_SETTING_TRACK_START] = "TRKSYNC",
+    [MC_SETTING_WIRELESS] = "WIRELESS", [MC_SETTING_JACK_1] = "JACK1", [MC_SETTING_JACK_2] = "JACK2"
+};
+
+static void legacy_setting_path(char path[16], McSetting setting, const char *extension) {
+    snprintf(path, 16, "%s.%s", legacy_setting_name[setting], extension);
+}
+
+static bool read_legacy_setting(const char *path, unsigned count, uint8_t *value) {
     uint8_t record[4];
     UINT size;
     if (f_open(&file, path, FA_READ) != FR_OK) return false;
@@ -510,29 +540,58 @@ static bool read_setting(const char *path, unsigned count, unsigned *value) {
     return true;
 }
 
-static unsigned load_setting(McSetting setting) {
-    const SettingFile *file = &settings_files[setting];
-    unsigned value = 0;
-    if (valid && !read_setting(file->path, file->count, &value)) read_setting(file->backup, file->count, &value);
-    return value;
+static void read_legacy_settings(uint8_t values[MC_SETTING_COUNT]) {
+    for (unsigned i = 0; i < MC_SETTING_COUNT; ++i) {
+        char path[16], backup[16];
+        legacy_setting_path(path, (McSetting)i, "BIN");
+        legacy_setting_path(backup, (McSetting)i, "BAK");
+        values[i] = 0;
+        if (!read_legacy_setting(path, setting_counts[i], &values[i]))
+            read_legacy_setting(backup, setting_counts[i], &values[i]);
+    }
+}
+
+static void remove_legacy_settings(void) {
+    for (unsigned i = 0; i < MC_SETTING_COUNT; ++i) {
+        static const char *const extensions[] = {"BIN", "BAK", "TMP"};
+        for (unsigned e = 0; e < 3; ++e) {
+            char path[16];
+            legacy_setting_path(path, (McSetting)i, extensions[e]);
+            f_unlink(path);
+        }
+    }
+}
+
+static void load_setting_values(uint8_t values[MC_SETTING_COUNT]) {
+    memset(values, 0, MC_SETTING_COUNT);
+    if (!valid || read_settings(settings_path, values) || read_settings(settings_backup, values)) return;
+    read_legacy_settings(values);
 }
 
 McSettings mc_storage_load_settings(void) {
-    return (McSettings){.clock_mode = (McClockMode)load_setting(MC_SETTING_CLOCK),
-                        .tap_led = (McTapLedMode)load_setting(MC_SETTING_TAP_LED),
-                        .track_start = (McTrackStart)load_setting(MC_SETTING_TRACK_START),
-                        .wireless = load_setting(MC_SETTING_WIRELESS) != 0,
-                        .jacks = {(McJackMode)load_setting(MC_SETTING_JACK_1),
-                                  (McJackMode)load_setting(MC_SETTING_JACK_2)}};
+    uint8_t values[MC_SETTING_COUNT];
+    load_setting_values(values);
+    return (McSettings){.clock_mode = (McClockMode)values[MC_SETTING_CLOCK],
+                        .tap_led = (McTapLedMode)values[MC_SETTING_TAP_LED],
+                        .track_start = (McTrackStart)values[MC_SETTING_TRACK_START],
+                        .wireless = values[MC_SETTING_WIRELESS] != 0,
+                        .jacks = {(McJackMode)values[MC_SETTING_JACK_1],
+                                  (McJackMode)values[MC_SETTING_JACK_2]}};
 }
 
 bool mc_storage_save_setting(void *context, McSetting setting, unsigned value) {
     (void)context;
-    if (!valid || (unsigned)setting >= MC_SETTING_COUNT) return false;
-    const SettingFile *file = &settings_files[setting];
-    if (value >= file->count) return false;
-    const uint8_t record[] = {1, (uint8_t)value, (uint8_t)(0xa5u ^ 1u ^ value)};
-    return write_file(file->temp, record, sizeof(record)) && replace(file->temp, file->path, file->backup);
+    if (!valid || (unsigned)setting >= MC_SETTING_COUNT || value >= setting_counts[setting]) return false;
+    uint8_t record[SETTINGS_HEADER + MC_SETTING_COUNT + 4];
+    memcpy(record, settings_magic, sizeof(settings_magic));
+    record[4] = MC_SETTING_COUNT;
+    load_setting_values(record + SETTINGS_HEADER);
+    record[SETTINGS_HEADER + setting] = (uint8_t)value;
+    write_le(record + sizeof(record) - 4u, 4, crc32(record, sizeof(record) - 4u));
+    if (!write_file(settings_temp, record, sizeof(record)) ||
+        !replace(settings_temp, settings_path, settings_backup)) return false;
+    remove_legacy_settings();
+    return mc_disk_sync();
 }
 
 bool mc_storage_save_track(void *context, unsigned track, const McTrackRow *rows,

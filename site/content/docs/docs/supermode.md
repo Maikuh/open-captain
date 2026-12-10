@@ -108,7 +108,7 @@ While sending clock, Open Captain defers routine last-page writes to avoid a fla
 
 ### Start Time Engine playback on a beat
 
-Choose **Menu → Track Start → Next beat** and press the knob to apply it across all presets. **Immediate** is the default. With MIDI Clock set to **Off**, a track starts immediately in either setting. The setting saves to `TRKSYNC.BIN` on the setup drive.
+Choose **Menu → Track Start → Next beat** and press the knob to apply it across all presets. **Immediate** is the default. With MIDI Clock set to **Off**, a track starts immediately in either setting. The setting saves to `SETTINGS.BIN` on the setup drive, with the other menu settings.
 
 In **Send**, playback starts on the next beat of the outgoing clock. In **Follow**, it uses the selected input and waits if the source goes silent. The first pulse after MIDI Start sets the beat, then each beat spans 24 pulses. When a source sends only timing pulses, its first pulse sets the phase. The display shows when a track is queued. Use the Time Engine Stop action or external control CC17 with value 127 to cancel. Changing the clock mode or track start setting also cancels a queued launch.
 
@@ -136,7 +136,7 @@ To save, switch **MIDI Clock** to **Off**, **Follow USB**, or **Follow DIN** whe
 
 On Gold or Blue, choose **Menu → Wireless MIDI → On** to send and receive through the built-in radio. **RF** indicates that the radio route is selected. Choose **Off** to return to DIN. USB MIDI remains available in both modes.
 
-The installed firmware saves your choice in `WIRELESS.BIN` on the setup drive. Wireless defaults to **Off** and stays off on STD setups unless enabled in the menu or restored from a backup. The active preset supplies `wireless_id` and `wireless_db`. An imported `wireless_2.4g` setting leaves the route choice to the menu. See the [MIDI Mate pairing and verification steps](gold-radio.md).
+The installed firmware saves your choice in `SETTINGS.BIN` on the setup drive. Wireless defaults to **Off** and stays off on STD setups unless enabled in the menu or restored from a backup. The active preset supplies `wireless_id` and `wireless_db`. An imported `wireless_2.4g` setting leaves the route choice to the menu. See the [MIDI Mate pairing and verification steps](gold-radio.md).
 
 ## Outgoing MIDI on the display
 
