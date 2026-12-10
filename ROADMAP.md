@@ -17,3 +17,7 @@ In the USB-only check with the battery bay empty, the owner reported GP26 at 5.0
 - [x] Reverse-engineer EXP/SW Captain stock FW1.2 to identify its processor, expression and switch inputs, MIDI, storage, and recovery path.
 - [ ] On an EXP/SW unit, record the flash size with `picotool info -a`, the encoder direction, the third LED's role, and what GP21 and GP22 sense.
 - [ ] Drive expression calibration from the encoder so EXP/SW can calibrate.
+
+## DIN MIDI input
+
+- [ ] Verify the DMA ring for DIN MIDI receive on hardware: send a numbered CC burst at the DIN input during page changes and a settings save, check for missing values, and confirm the [MIDI diagnostics](site/content/docs/docs/supermode.md#midi-diagnostics) overrun count stays at zero. Repeat on the Gold after switching back from wireless.

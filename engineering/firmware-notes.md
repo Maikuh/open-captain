@@ -152,3 +152,4 @@ Still open on hardware:
 - A first-boot failure seen once on 0.2.4 cleared on reboot. Its cause is unconfirmed.
 - Expression probe response, rotary one-notch operation, physical USB and DIN clock timing, the tap LED pulse, and the 0.2.17 Time Engine and 0.2.19 wireless routing.
 - Charging, as listed in the [roadmap](../ROADMAP.md#charging-trial).
+- DIN MIDI input now arrives through a DMA ring (UART0 RX into a 1 KiB ring of DR words, about 80 ms of continuous input) instead of polling the 32-byte FIFO. It builds for every target but is untested on a pedal. Repeat the DIN CC burst from the check list during a display redraw and a settings save, and confirm the overrun counter stays at zero.

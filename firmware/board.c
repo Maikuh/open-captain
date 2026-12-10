@@ -57,6 +57,13 @@ _Static_assert(sizeof(footswitch) == MC_BOARD_SWITCH_COUNT, "Incorrect switch pi
 static uint8_t tx_data[512 + 3 * (MC_PANIC_MESSAGES + MC_RELEASE_RESERVE)];
 static McMidiQueue midi_tx = {.data = tx_data, .capacity = sizeof(tx_data), .stride = 1};
 static uint32_t midi_overruns;
+/* DMA copies whole DR words so the FE/PE/BE/OE flags reach the parser, and the 32-byte
+   hardware FIFO no longer has to outlast a display redraw or flash erase (~80 ms of input). */
+enum { MIDI_RX_RING_BITS = 10, MIDI_RX_RING_WORDS = (1u << MIDI_RX_RING_BITS) / sizeof(uint32_t) };
+#define MIDI_RX_TRANSFERS 0xffffffffu
+static uint32_t midi_rx_ring[MIDI_RX_RING_WORDS] __attribute__((aligned(1u << MIDI_RX_RING_BITS)));
+static unsigned midi_rx_dma;
+static uint32_t midi_rx_armed_at, midi_rx_consumed;
 static unsigned pixel_sm;
 static uint32_t pixels[MC_KEYS][3];
 #if MC_BOARD_SEGMENTED
@@ -92,6 +99,41 @@ static unsigned encoder_position(void) {
 }
 #endif
 
+/* Total words written. write_addr gives the ring position. transfer_count adds the laps
+   and can run one transfer ahead of write_addr, so it is snapped to that position. */
+static uint32_t midi_rx_written(void) {
+    const uint32_t counted = midi_rx_armed_at + (MIDI_RX_TRANSFERS - dma_hw->ch[midi_rx_dma].transfer_count);
+    const uint32_t index = (dma_hw->ch[midi_rx_dma].write_addr - (uintptr_t)midi_rx_ring) / sizeof(uint32_t);
+    const uint32_t ahead = (counted - index) % MIDI_RX_RING_WORDS;
+    return ahead < MIDI_RX_RING_WORDS / 2u ? counted - ahead : counted + (MIDI_RX_RING_WORDS - ahead);
+}
+
+static void midi_rx_start(void) {
+    midi_rx_dma = (unsigned)dma_claim_unused_channel(true);
+    dma_channel_config config = dma_channel_get_default_config(midi_rx_dma);
+    channel_config_set_transfer_data_size(&config, DMA_SIZE_32);
+    channel_config_set_read_increment(&config, false);
+    channel_config_set_write_increment(&config, true);
+    channel_config_set_ring(&config, true, MIDI_RX_RING_BITS);
+    channel_config_set_dreq(&config, uart_get_dreq_num(uart0, false));
+    hw_set_bits(&uart_get_hw(uart0)->dmacr, UART_UARTDMACR_RXDMAE_BITS);
+    dma_channel_configure(midi_rx_dma, &config, midi_rx_ring, &uart_get_hw(uart0)->dr,
+                          dma_encode_transfer_count(MIDI_RX_TRANSFERS), true);
+}
+
+/* RP2040 has no endless DMA mode. The count lasts ~16 days at full MIDI rate, and the
+   UART FIFO holds input until the channel is re-armed where it stopped. */
+static void midi_rx_rearm(void) {
+    if (dma_channel_is_busy(midi_rx_dma)) return;
+    midi_rx_armed_at += MIDI_RX_TRANSFERS;
+    dma_channel_set_trans_count(midi_rx_dma, dma_encode_transfer_count(MIDI_RX_TRANSFERS), true);
+}
+
+static void midi_rx_discard(void) {
+    midi_rx_consumed = midi_rx_written();
+    uart_get_hw(uart0)->rsr = 0;
+}
+
 void mc_board_init(void) {
 #if !MC_BOARD_JACKS
     for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) input(footswitch[i]);
@@ -117,6 +159,7 @@ void mc_board_init(void) {
     gpio_set_function(MIDI_TX, GPIO_FUNC_UART);
     gpio_set_function(MIDI_RX, GPIO_FUNC_UART);
     gpio_pull_up(MIDI_RX);
+    midi_rx_start();
 #if !MC_BOARD_COMPACT
     adc_init();
 #if MC_BOARD_POWER
@@ -186,8 +229,7 @@ void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSI
     mc_board_sync_encoder();
     mc_expression_inputs_prepare(calibration);
 #endif
-    while (uart_is_readable(uart0)) (void)uart_getc(uart0);
-    uart_get_hw(uart0)->rsr = 0;
+    midi_rx_discard();
 }
 
 static void sync_midi_output(const McView *view) {
@@ -234,8 +276,7 @@ static bool radio_task(const McView *view, uint32_t now) {
             gpio_put(RADIO_MODE, true);
             gpio_put(MIDI_ROUTE, true);
             uart_set_baudrate(uart0, MIDI_BAUD);
-            while (uart_is_readable(uart0)) (void)uart_getc(uart0);
-            uart_get_hw(uart0)->rsr = 0;
+            midi_rx_discard();
             radio = WIRED;
         }
         return true;
@@ -267,8 +308,7 @@ static bool radio_task(const McView *view, uint32_t now) {
             break;
         case RADIO_SEND:
             if (now - radio_at >= 100) {
-                while (uart_is_readable(uart0)) (void)uart_getc(uart0);
-                uart_get_hw(uart0)->rsr = 0;
+                midi_rx_discard();
                 gpio_put(RADIO_MODE, true);
                 uart_set_baudrate(uart0, MIDI_BAUD);
                 radio_at = now;
@@ -360,25 +400,26 @@ void mc_board_poll(McController *mc, uint32_t now) {
 #endif
     if (ready) {
         const McPort port = mc_view_midi_port(&mc->view);
-        uart_hw_t *uart = uart_get_hw(uart0);
-        unsigned budget = 64;
-        while (budget && uart_is_readable(uart0) && !(uart->rsr & UART_UARTRSR_OE_BITS)) {
-            --budget;
-            const uint32_t sample = uart->dr;
+        midi_rx_rearm();
+        const uint32_t written = midi_rx_written();
+        if (written - midi_rx_consumed > MIDI_RX_RING_WORDS) {
+            /* The gap can split a running-status message. Resume at a fresh status byte. */
+            ++midi_overruns;
+            midi_rx_consumed = written;
+            mc_controller_midi_reset(mc, port);
+        }
+        for (unsigned budget = 64; budget && midi_rx_consumed != written; --budget) {
+            const uint32_t sample = midi_rx_ring[midi_rx_consumed++ % MIDI_RX_RING_WORDS];
+            if (sample & UART_UARTDR_OE_BITS) {
+                /* The FIFO was full, so bytes after this one were lost. */
+                ++midi_overruns;
+                mc_controller_midi_reset(mc, port);
+            }
             if (sample & (UART_UARTDR_FE_BITS | UART_UARTDR_PE_BITS | UART_UARTDR_BE_BITS))
                 mc_controller_midi_reset(mc, port);
             else mc_controller_midi(mc, port, (uint8_t)sample);
         }
-        if (uart->rsr & UART_UARTRSR_OE_BITS) {
-            ++midi_overruns;
-            uart->rsr = 0;
-            /* The gap can split a running-status message. Resume at a fresh status byte. */
-            while (budget && uart_is_readable(uart0)) {
-                --budget;
-                (void)uart->dr;
-            }
-            mc_controller_midi_reset(mc, port);
-        }
+        uart_hw_t *uart = uart_get_hw(uart0);
         const uint8_t *next;
         while (uart_is_writable(uart0) && (next = mc_midi_queue_front(&midi_tx))) {
             uart->dr = *next;

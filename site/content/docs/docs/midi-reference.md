@@ -118,7 +118,7 @@ Send `F0 7D 4F 43 01 F7` over USB. The reply on USB is 26 bytes and starts with 
 | --- | --- |
 | 1 | USB output messages dropped |
 | 2 | DIN or wireless output messages dropped |
-| 3 | UART receive overrun events |
+| 3 | UART receive overrun events, counting a full UART FIFO or a lapped DMA receive ring |
 | 4 | Longest interval between performance-loop polls, in microseconds |
 
 Each counter is an unsigned 32-bit value encoded in five 7-bit bytes, least significant group first. For example, `01 01 00 00 00` decodes to 129. Counters accumulate from power-on. The MIDI Monitor’s **Open Captain MIDI diagnostics** option decodes the reply.
