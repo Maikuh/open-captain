@@ -134,7 +134,9 @@ picotool info -a build-ram-10s/firmware/open_captain_10s_ram_trial.uf2
 picotool info -a build-rp2040/firmware/open_captain_10s.uf2
 ```
 
-The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff`, keeps page history in the sector at `0x07f000`, and refuses access if the executable overlaps either. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
+The RAM trial does not include the flash storage driver. The persistent build links from `0x10000000` and includes the Pico SDK boot stage. It bounds setup-drive access to flash offsets `0x080000–0x0fffff`, keeps page history in the sector at `0x07f000`, keeps a write journal at `0x07c000–0x07efff`, and refuses access if the executable overlaps any of them.
+
+Each 4 KiB drive sector is rewritten through that journal, so a power cut leaves the old or the new contents. The driver copies the new contents into one of two rotating slots at `0x07d000` and `0x07e000`, then appends a checksummed commit record to the log sector at `0x07c000`, then erases and programs the target, and then marks the record done. On the first drive access after boot, it finishes any committed record that is not marked done. A sync costs two erases instead of one, and the log sector is erased once every 128 syncs. The host test cuts power before and halfway through every erase and program of a sync, and of the replay that follows. This protection has not been checked on hardware. The matching stock UF2 covers the setup-drive range, so save those pages separately before rolling back.
 
 ## Hardware results
 

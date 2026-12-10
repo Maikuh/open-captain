@@ -9,6 +9,10 @@ Verify charging on hardware before enabling it in the standard build.
 
 In the USB-only check with the battery bay empty, the owner reported GP26 at 5.0 V and GP29 at 0.3 V with `battery_charge` both on and off. The GP29 reading is below the 1.90 V minimum for starting a charge.
 
+## Setup drive
+
+- [ ] On a 10s, write files to the setup drive and cut power during the write several times. Confirm that the drive mounts each time and that every file holds its old or new contents. The host test covers this with simulated power cuts described in the [firmware notes](engineering/firmware-notes.md).
+
 ## Controller ports
 
 - [ ] Test the [Lite 8, Mini 6, Nano 4, Duo, One, and EXP/SW RAM trials](site/content/docs/docs/recovery.md#run-the-trial) on physical units. Confirm flash layout and recovery before enabling persistent builds.

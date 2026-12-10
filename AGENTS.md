@@ -65,7 +65,7 @@ The core never touches hardware. `McPlatform` (in `controller.h`) is a callback 
 
 Some `firmware/*.c` files (storage, ram_disk, flash_disk, expression_inputs, segment_display) also build on the host against stub Pico headers in `tests/hal/`. The storage tests and fuzzer use the RAM-backed FAT volume.
 
-`main.c` alternates between `play()` (performance loop under a watchdog) and `run_setup()` (USB mass-storage `OPENCP` drive). The setup drive holds `supersetup/pageN.txt` (up to 100 pages) and `timeengine/timetrackN.txt`. The persistent build keeps the setup volume at flash offsets `0x080000–0x0fffff` and page history at `0x07f000`. `verify-release-uf2.py` fails if the image overlaps them.
+`main.c` alternates between `play()` (performance loop under a watchdog) and `run_setup()` (USB mass-storage `OPENCP` drive). The setup drive holds `supersetup/pageN.txt` (up to 100 pages) and `timeengine/timetrackN.txt`. The persistent build keeps the setup volume at flash offsets `0x080000–0x0fffff` page history at `0x07f000`, and a write journal at `0x07c000–0x07efff` that makes each sector rewrite power-safe. `verify-release-uf2.py` fails if the image overlaps them.
 
 ### Firmware-to-editor WASM bridge
 
