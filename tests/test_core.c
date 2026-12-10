@@ -89,19 +89,15 @@ static bool hid(void *context, McHidOp op, const uint8_t *data, unsigned length)
 
 static void show(void *context, const McView *view) { ((Fixture *)context)->view = *view; }
 
-static bool load_track(void *context, unsigned track, McTrackRow *rows, unsigned *length) {
+static bool load_track(void *context, unsigned number, McTrack *track) {
     (void)context;
-    assert(track == 1 && *length >= 2);
-    rows[0] = (McTrackRow){.at = 5, .size = 3, .bytes = {0xb0, 7, 99}};
-    rows[1] = (McTrackRow){.at = 10};
-    *length = 2;
-    return true;
+    assert(number == 1 && !track->length);
+    return mc_track_append(track, 5, (const uint8_t[]){0xb0, 7, 99}, 3) && mc_track_append(track, 10, NULL, 0);
 }
 
-static bool save_track(void *context, unsigned track, const McTrackRow *rows,
-                       unsigned length, uint32_t duration) {
-    assert(track == 1 && length == 1 && duration > 0);
-    assert(rows[0].at == 0 && rows[0].size == 3 && rows[0].bytes[1] == 70);
+static bool save_track(void *context, unsigned number, const McTrack *track, uint32_t duration) {
+    assert(number == 1 && track->length == 1 && duration > 0);
+    assert(track->rows[0].at == 0 && track->rows[0].size == 3 && mc_track_bytes(track, 0)[1] == 70);
     Fixture *fixture = context;
     if (fixture->fail_track_save) return false;
     ++fixture->tracks_saved;
@@ -333,12 +329,10 @@ static void test_kemper_channel(void) {
 
 static unsigned saved_rows;
 
-static bool save_full_track(void *context, unsigned track, const McTrackRow *rows, unsigned length,
-                            uint32_t duration) {
+static bool save_full_track(void *context, unsigned number, const McTrack *track, uint32_t duration) {
     (void)context;
-    (void)rows;
-    assert(track == 1 && duration >= 1);
-    saved_rows = length;
+    assert(number == 1 && duration >= 1);
+    saved_rows = track->length;
     return true;
 }
 
@@ -1463,14 +1457,55 @@ static void test_track_clock_start(void) {
     assert(fixture.midi_count == 2 && fixture.midi[1][2] == 99);
 }
 
-static bool load_loop_track(void *context, unsigned track, McTrackRow *rows, unsigned *length) {
+static void ignore_midi(void *context, McPort port, const uint8_t *bytes, unsigned length) {
     (void)context;
-    assert(track == 1 && *length >= 3);
-    rows[0] = (McTrackRow){.at = 0, .size = 3, .bytes = {0x90, 60, 100}};
-    rows[1] = (McTrackRow){.at = 500, .size = 3, .bytes = {0xb0, 7, 99}};
-    rows[2] = (McTrackRow){.at = 2000};
-    *length = 3;
-    return true;
+    (void)port;
+    (void)bytes;
+    (void)length;
+}
+
+static bool long_sysex_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    static char text[512];
+    int used = snprintf(text, sizeof(text), "[GlobalSetup]\nexternalmidicontrol=[on]\nexternalmidicontrolch=[16]\n"
+                        "[key1]\nshort_dw1=[SysEx]");
+    for (unsigned i = 0; i < MC_MIDI_MAX - 2u; ++i) used += snprintf(text + used, sizeof(text) - (size_t)used, "[1]");
+    snprintf(text + used, sizeof(text) - (size_t)used, "[END]\n");
+    return page == 0 && load_text(target, text);
+}
+
+static void test_track_pool(void) {
+    McTrack track;
+    mc_track_clear(&track);
+    uint8_t sysex[MC_MIDI_MAX] = {0xf0, [MC_MIDI_MAX - 1] = 0xf7};
+    for (unsigned i = 0; i < MC_TRACK_POOL / MC_MIDI_MAX; ++i) assert(mc_track_append(&track, i, sysex, sizeof(sysex)));
+    assert(!mc_track_append(&track, 99, sysex, 4) && track.pool_used == MC_TRACK_POOL);
+    assert(mc_track_append(&track, 99, sysex, 3) && mc_track_bytes(&track, track.length - 1)[0] == 0xf0);
+    assert(!mc_track_append(&track, 99, sysex, MC_MIDI_MAX + 1u));
+    assert(mc_track_bytes(&track, 1)[MC_MIDI_MAX - 1] == 0xf7);
+
+    /* A recording of long messages stops when the pool fills, before the rows do. */
+    memset(&fixture, 0, sizeof(fixture));
+    saved_rows = 0;
+    const McPlatform platform = {.context = &fixture, .load_page = long_sysex_page, .midi = ignore_midi,
+        .save_track = save_full_track};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    const uint8_t record[] = {0xbf, 18, 127};
+    input(record, sizeof(record));
+    assert(controller.view.track_state == MC_TRACK_RECORDING);
+    for (unsigned i = 0; controller.view.track_state == MC_TRACK_RECORDING && i < MC_TRACK_ROWS; ++i) {
+        set_keys(1, 100 + i * 40);
+        set_keys(0, 120 + i * 40);
+    }
+    assert(controller.view.track_state == MC_TRACK_IDLE && saved_rows == MC_TRACK_POOL / MC_MIDI_MAX);
+    assert(!strcmp(controller.view.action, "Track full: saved"));
+}
+
+static bool load_loop_track(void *context, unsigned number, McTrack *track) {
+    (void)context;
+    assert(number == 1);
+    return mc_track_append(track, 0, (const uint8_t[]){0x90, 60, 100}, 3) &&
+           mc_track_append(track, 500, (const uint8_t[]){0xb0, 7, 99}, 3) && mc_track_append(track, 2000, NULL, 0);
 }
 
 static void loop_clock_pulse(uint32_t *at, uint32_t period) {
@@ -1487,11 +1522,10 @@ static bool loop_record_page(void *context, unsigned page, McPage *target) {
         "[key1]\nshort_dw1=[timeengine][record_loop]\n[key2]\nshort_dw1=[1][CC][20][42]\n");
 }
 
-static bool save_fixed_take(void *context, unsigned track, const McTrackRow *rows,
-                            unsigned length, uint32_t duration) {
-    assert(track == 1 && length == 1 && duration > 0);
-    assert(rows[0].bytes[1] == 20 && rows[0].bytes[2] == 42);
-    assert(rows[0].at == duration / 2);
+static bool save_fixed_take(void *context, unsigned number, const McTrack *track, uint32_t duration) {
+    assert(number == 1 && track->length == 1 && duration > 0);
+    assert(mc_track_bytes(track, 0)[1] == 20 && mc_track_bytes(track, 0)[2] == 42);
+    assert(track->rows[0].at == duration / 2);
     ++((Fixture *)context)->tracks_saved;
     return true;
 }
@@ -1508,7 +1542,7 @@ static void test_fixed_loop_recording(void) {
     input(arm, sizeof(arm));
     input(event, sizeof(event));
     poll(0, 0);
-    assert(controller.view.track_state == MC_TRACK_ARMED && !controller.track_size);
+    assert(controller.view.track_state == MC_TRACK_ARMED && !controller.track.length);
     loop_clock_pulse(&at, 20833);
     assert(controller.view.track_state == MC_TRACK_RECORDING);
     for (unsigned i = 0; i < MC_CLOCK_TICKS_PER_BAR; ++i) loop_clock_pulse(&at, 15000);
@@ -1543,9 +1577,9 @@ static void test_deferred_track_save(void) {
     set_keys(MC_KEY_1 << 4, 10);
     set_keys(0, 40);
     input(stop, sizeof(stop));
-    assert(!fixture.tracks_saved && controller.view.track_unsaved && controller.track_size == 1);
+    assert(!fixture.tracks_saved && controller.view.track_unsaved && controller.track.length == 1);
     input(record, sizeof(record));
-    assert(controller.view.track_state == MC_TRACK_IDLE && controller.track_size == 1);
+    assert(controller.view.track_state == MC_TRACK_IDLE && controller.track.length == 1);
     open_take_menu();
     mc_controller_encoder(&controller, 0, false);
     mc_controller_encoder(&controller, 0, true);
@@ -1574,7 +1608,7 @@ static void test_deferred_track_save(void) {
         if (tick == MC_CLOCK_TICKS_PER_BAR / 2u) input(event, sizeof(event));
         poll(0, at / 1000u);
     }
-    assert(controller.view.track_unsaved && controller.track_size == 1 && fixture.tracks_saved == 1);
+    assert(controller.view.track_unsaved && controller.track.length == 1 && fixture.tracks_saved == 1);
     open_take_menu();
     mc_controller_encoder(&controller, 1, false);
     mc_controller_encoder(&controller, 0, true);
@@ -1896,6 +1930,7 @@ int main(void) {
     test_kemper_channel();
     test_parser_strictness();
     test_track_full();
+    test_track_pool();
     test_hid_number_row();
     test_display_settings();
     test_page_picker();

@@ -33,7 +33,7 @@ endif()
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
-add_library(captain_core src/charge.c src/clock.c src/config.c src/controller.c src/controller_expression.c src/controller_feedback.c src/controller_menu.c src/controller_track.c src/expression.c src/kemper.c src/midi.c src/state_log.c)
+add_library(captain_core src/charge.c src/clock.c src/config.c src/controller.c src/controller_expression.c src/controller_feedback.c src/controller_menu.c src/controller_track.c src/expression.c src/kemper.c src/midi.c src/state_log.c src/track.c)
 target_include_directories(captain_core PUBLIC include)
 target_compile_options(captain_core PRIVATE -Wall -Wextra -Wpedantic)
 

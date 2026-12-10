@@ -18,7 +18,7 @@ static int next_byte(void *context) {
 /* The first byte picks the page parser or the Time Engine track loader. */
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     static McPage page;
-    static McTrackRow rows[MC_TRACK_ROWS];
+    static McTrack track;
     static bool mounted;
     if (!size) return 0;
     if (!(data[0] & 1)) {
@@ -36,8 +36,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     f_write(&file, data + 1, (UINT)(size - 1), &wrote);
     f_close(&file);
     mc_storage_init_pages();
-    unsigned length = MC_TRACK_ROWS;
-    if (mc_storage_load_track(NULL, 1, rows, &length) && length)
-        mc_storage_save_track(NULL, 1, rows, length - 1, rows[length - 1].at);
+    if (mc_storage_load_track(NULL, 1, &track)) {
+        --track.length;
+        mc_storage_save_track(NULL, 1, &track, track.rows[track.length].at);
+    }
     return 0;
 }

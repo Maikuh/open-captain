@@ -48,21 +48,17 @@ static bool has_track(void *context, unsigned track) {
     return track == 1;
 }
 
-static bool load_track(void *context, unsigned track, McTrackRow *rows, unsigned *length) {
+static bool load_track(void *context, unsigned number, McTrack *track) {
     (void)context;
-    if (track != 1 || *length < 2) return false;
-    rows[0] = (McTrackRow){.at = 5, .size = 3, .bytes = {0x90, 60, 100}};
-    rows[1] = (McTrackRow){.at = 20};
-    *length = 2;
-    return true;
+    if (number != 1) return false;
+    return mc_track_append(track, 5, (const uint8_t[]){0x90, 60, 100}, 3) && mc_track_append(track, 20, NULL, 0);
 }
 
-static bool save_track(void *context, unsigned track, const McTrackRow *rows, unsigned length,
-                       uint32_t duration) {
+static bool save_track(void *context, unsigned number, const McTrack *track, uint32_t duration) {
     (void)context;
-    (void)track;
+    (void)number;
     (void)duration;
-    return !length || rows[length - 1].size <= MC_MIDI_MAX;
+    return !track->length || track->rows[track->length - 1].size <= MC_MIDI_MAX;
 }
 
 /* Each input pair is an action and a value: a MIDI byte on USB or DIN, a switch state, an

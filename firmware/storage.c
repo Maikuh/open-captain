@@ -331,16 +331,6 @@ static bool decimal(const char *text, unsigned max, unsigned *out) {
     return true;
 }
 
-static bool add_track_row(McTrackRow *rows, unsigned capacity, unsigned *used, uint32_t at,
-                          const uint8_t *bytes, unsigned size) {
-    if (*used >= capacity) return false;
-    McTrackRow *row = &rows[(*used)++];
-    row->at = at;
-    row->size = (uint8_t)size;
-    if (size) memcpy(row->bytes, bytes, size);
-    return true;
-}
-
 static bool raw_track_message(char *const *fields, unsigned length, uint8_t data[MC_MIDI_MAX]) {
     if (!length || length > MC_MIDI_MAX) return false;
     for (unsigned i = 0; i < length; ++i) if (!track_octet(fields[i], &data[i])) return false;
@@ -404,8 +394,7 @@ static bool legacy_midi(char *const *fields, unsigned left, unsigned *read, uint
     return true;
 }
 
-static bool parse_track_row(char *line, uint32_t *at, McTrackRow *rows, unsigned capacity,
-                            unsigned *used, bool *ended) {
+static bool parse_track_row(char *line, uint32_t *at, McTrack *track, bool *ended) {
     char *state;
     static char *fields[MC_MIDI_MAX + 8];
     unsigned count = 0;
@@ -421,52 +410,51 @@ static bool parse_track_row(char *line, uint32_t *at, McTrackRow *rows, unsigned
     uint8_t data[MC_MIDI_MAX];
     if (!strcasecmp(fields[4], "TimeEngineEND")) {
         *ended = true;
-        return add_track_row(rows, capacity, used, *at, NULL, 0);
+        return mc_track_append(track, *at, NULL, 0);
     }
     if (!strcasecmp(fields[4], "MIDI")) {
         return raw_track_message(fields + 5, count - 5, data) &&
-            add_track_row(rows, capacity, used, *at, data, count - 5);
+            mc_track_append(track, *at, data, count - 5);
     }
     unsigned i = 4;
     if (count >= 6 && legacy_key(fields[i], fields[i + 1], data)) {
         /* OEM records may carry both a key action and its resolved messages.
            Prefer the resolved bytes when they are present to avoid duplicates. */
         i += 2;
-        if (i == count) return add_track_row(rows, capacity, used, *at, data, 3);
+        if (i == count) return mc_track_append(track, *at, data, 3);
     }
     while (i < count) {
         unsigned read, length;
         if (!legacy_midi(fields + i, count - i, &read, data, &length) ||
-            !add_track_row(rows, capacity, used, *at, data, length)) return false;
+            !mc_track_append(track, *at, data, length)) return false;
         i += read;
     }
     return true;
 }
 
-bool mc_storage_load_track(void *context, unsigned track, McTrackRow *rows, unsigned *length) {
+bool mc_storage_load_track(void *context, unsigned number, McTrack *track) {
     (void)context;
-    if (!mc_storage_track_exists(NULL, track)) return false;
+    mc_track_clear(track);
+    if (!mc_storage_track_exists(NULL, number)) return false;
     static char path[48], line[512];
     static Reader reader;
-    track_path(path, track, "txt");
+    track_path(path, number, "txt");
     if (f_open(&file, path, FA_READ) != FR_OK) return false;
     reader = (Reader){.file = &file};
     uint32_t at = 0;
-    unsigned used = 0;
     bool okay = true, ended = false;
     int result;
     while ((result = read_track_line(&reader, line, sizeof(line))) > 0) {
         char *first = line + strspn(line, " \t");
         if (!*first || *first == '#' || *first == '/') continue;
-        if (!parse_track_row(first, &at, rows, *length, &used, &ended)) {
+        if (!parse_track_row(first, &at, track, &ended)) {
             okay = false;
             break;
         }
     }
     if (result < 0) okay = false;
     f_close(&file);
-    *length = used;
-    return okay && used;
+    return okay && track->length;
 }
 
 static bool record_line(FIL *file, const char *line, unsigned length) {
@@ -594,14 +582,15 @@ bool mc_storage_save_setting(void *context, McSetting setting, unsigned value) {
     return mc_disk_sync();
 }
 
-bool mc_storage_save_track(void *context, unsigned track, const McTrackRow *rows,
-                           unsigned length, uint32_t duration) {
+bool mc_storage_save_track(void *context, unsigned number, const McTrack *track, uint32_t duration) {
     (void)context;
-    if (!valid || !track || track > MC_TRACKS || length >= MC_TRACK_ROWS || duration > 86400000u) return false;
+    const unsigned length = track->length;
+    const McTrackRow *rows = track->rows;
+    if (!valid || !number || number > MC_TRACKS || length >= MC_TRACK_ROWS || duration > 86400000u) return false;
     static char path[48], temp[48], backup[48], line[4 * MC_MIDI_MAX + 48];
-    track_path(path, track, "txt");
-    track_path(temp, track, "tmp");
-    track_path(backup, track, "bak");
+    track_path(path, number, "txt");
+    track_path(temp, number, "tmp");
+    track_path(backup, number, "bak");
     if (f_open(&file, temp, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return false;
     uint32_t last = 0;
     bool okay = true;
@@ -612,8 +601,9 @@ bool mc_storage_save_track(void *context, unsigned track, const McTrackRow *rows
         }
         int used = snprintf(line, sizeof(line), "[%u][0][2][%lu][MIDI]", i + 1u,
                             (unsigned long)(rows[i].at - last));
+        const uint8_t *bytes = mc_track_bytes(track, i);
         for (unsigned j = 0; j < rows[i].size; ++j)
-            used += snprintf(line + used, sizeof(line) - (unsigned)used, "[%02X]", rows[i].bytes[j]);
+            used += snprintf(line + used, sizeof(line) - (unsigned)used, "[%02X]", bytes[j]);
         line[used++] = '\n';
         last = rows[i].at;
         okay = record_line(&file, line, (unsigned)used);
@@ -624,6 +614,6 @@ bool mc_storage_save_track(void *context, unsigned track, const McTrackRow *rows
     const FRESULT closed = f_close(&file);
     if (!okay || closed != FR_OK) return false;
     if (!replace(temp, path, backup)) return false;
-    tracks[track] = 1;
+    tracks[number] = 1;
     return true;
 }

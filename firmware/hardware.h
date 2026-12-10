@@ -73,9 +73,8 @@ bool mc_storage_save_calibration(const McExpressionCalibration calibration[MC_EX
 McSettings mc_storage_load_settings(void);
 bool mc_storage_save_setting(void *context, McSetting setting, unsigned value);
 bool mc_storage_track_exists(void *context, unsigned track);
-bool mc_storage_load_track(void *context, unsigned track, McTrackRow *rows, unsigned *length);
-bool mc_storage_save_track(void *context, unsigned track, const McTrackRow *rows,
-                           unsigned length, uint32_t duration);
+bool mc_storage_load_track(void *context, unsigned number, McTrack *track);
+bool mc_storage_save_track(void *context, unsigned number, const McTrack *track, uint32_t duration);
 #define MC_DISK_BLOCK_SIZE 512u
 unsigned mc_disk_blocks(void);
 bool mc_disk_read(unsigned lba, unsigned offset, void *data, unsigned length);

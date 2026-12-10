@@ -69,7 +69,7 @@ Some `firmware/*.c` files (storage, ram_disk, flash_disk, expression_inputs, seg
 
 ### Firmware-to-editor WASM bridge
 
-`editor/build-validator.py` compiles `src/{config,controller*,clock,midi,kemper}.c` plus `editor/validator.c` with WASI SDK 25.0 and embeds the result as base64 in the generated `editor/lib/validator-wasm.ts`. `validator.c` exposes exports and calls `editor.*` imports that `editor/lib/validator.ts` implements.
+`editor/build-validator.py` compiles `src/{config,controller*,clock,midi,kemper,track}.c` plus `editor/validator.c` with WASI SDK 25.0 and embeds the result as base64 in the generated `editor/lib/validator-wasm.ts`. `validator.c` exposes exports and calls `editor.*` imports that `editor/lib/validator.ts` implements.
 
 After changing any of those C sources or their headers (adding a controller unit also means adding it to `build-validator.py` and `captain_core` in `CMakeLists.txt`), regenerate it:
 

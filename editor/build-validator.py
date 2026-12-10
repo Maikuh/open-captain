@@ -26,7 +26,7 @@ def main():
                 "-I", root / "include",
                 *(root / "src" / name for name in (
                     "config.c", "controller.c", "controller_expression.c", "controller_feedback.c",
-                    "controller_menu.c", "controller_track.c", "clock.c", "midi.c", "kemper.c",
+                    "controller_menu.c", "controller_track.c", "clock.c", "midi.c", "kemper.c", "track.c",
                 )),
                 editor / "validator.c", "-o", binary,
             ],

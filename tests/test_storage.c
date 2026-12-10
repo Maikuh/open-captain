@@ -10,7 +10,7 @@
 #include <string.h>
 
 static McPage page;
-static McTrackRow track[MC_TRACK_ROWS];
+static McTrack track;
 
 static void upload(const char *path, const char *contents) {
     FIL file;
@@ -235,24 +235,25 @@ int main(void) {
     mc_storage_init_pages();
     assert(mc_storage_recall_page() == 0 && mc_storage_page_exists(NULL, 8));
 
-    unsigned length = MC_TRACK_ROWS;
-    assert(mc_storage_load_track(NULL, 2, track, &length));
-    assert(length == 1 && track[0].at == 476 && track[0].size == 0);
-    track[0] = (McTrackRow){.at = 10, .size = 3, .bytes = {0x90, 0, 127}};
-    track[1] = (McTrackRow){.at = 20, .size = 5, .bytes = {0xf0, 0x7e, 1, 2, 0xf7}};
-    assert(mc_storage_save_track(NULL, 2, track, 2, 33));
-    length = MC_TRACK_ROWS;
-    assert(mc_storage_load_track(NULL, 2, track, &length));
-    assert(length == 3 && track[0].at == 10 && track[0].bytes[2] == 127);
-    assert(track[1].at == 20 && track[1].size == 5 && track[1].bytes[4] == 0xf7);
-    assert(track[2].at == 33 && track[2].size == 0);
-    track[0] = (McTrackRow){.at = 5, .size = MC_MIDI_MAX};
-    for (unsigned i = 0; i < MC_MIDI_MAX; ++i) track[0].bytes[i] = (uint8_t)(i ? 0x7f : 0xf0);
-    track[0].bytes[MC_MIDI_MAX - 1] = 0xf7;
-    assert(mc_storage_save_track(NULL, 2, track, 1, 86400000u));
-    length = MC_TRACK_ROWS;
-    assert(mc_storage_load_track(NULL, 2, track, &length));
-    assert(length == 2 && track[0].size == MC_MIDI_MAX && track[0].bytes[MC_MIDI_MAX - 1] == 0xf7);
+    assert(mc_storage_load_track(NULL, 2, &track));
+    assert(track.length == 1 && track.rows[0].at == 476 && track.rows[0].size == 0);
+    mc_track_clear(&track);
+    assert(mc_track_append(&track, 10, (const uint8_t[]){0x90, 0, 127}, 3));
+    assert(mc_track_append(&track, 20, (const uint8_t[]){0xf0, 0x7e, 1, 2, 0xf7}, 5));
+    assert(mc_storage_save_track(NULL, 2, &track, 33));
+    assert(mc_storage_load_track(NULL, 2, &track));
+    assert(track.length == 3 && track.rows[0].at == 10 && mc_track_bytes(&track, 0)[2] == 127);
+    assert(track.rows[1].at == 20 && track.rows[1].size == 5 && mc_track_bytes(&track, 1)[4] == 0xf7);
+    assert(track.rows[2].at == 33 && track.rows[2].size == 0);
+    uint8_t sysex[MC_MIDI_MAX];
+    for (unsigned i = 0; i < MC_MIDI_MAX; ++i) sysex[i] = (uint8_t)(i ? 0x7f : 0xf0);
+    sysex[MC_MIDI_MAX - 1] = 0xf7;
+    mc_track_clear(&track);
+    assert(mc_track_append(&track, 5, sysex, MC_MIDI_MAX));
+    assert(mc_storage_save_track(NULL, 2, &track, 86400000u));
+    assert(mc_storage_load_track(NULL, 2, &track));
+    assert(track.length == 2 && track.rows[0].size == MC_MIDI_MAX &&
+           !memcmp(mc_track_bytes(&track, 0), sysex, MC_MIDI_MAX));
 
     /* Save a just-selected page before handing the drive to the host. */
     mc_storage_remember_page(NULL, 8);

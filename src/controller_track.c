@@ -8,17 +8,13 @@ static void finish_recording(McController *mc, uint32_t duration);
 /* The last row is kept for the end marker that a saved track carries. */
 void ctl_remember_recording(McController *mc, const uint8_t *bytes, unsigned length) {
     if (mc->view.track_state != MC_TRACK_RECORDING) return;
-    if (mc->track_size == MC_TRACK_ROWS - 1u) {
+    const uint32_t at = mc->view.track_fixed ?
+        (mc->clock.ticks - mc->loop_started) * mc->loop_record_duration / mc->loop_ticks : mc->now - mc->track_started;
+    if (mc->track.length == MC_TRACK_ROWS - 1u || !mc_track_append(&mc->track, at, bytes, length)) {
         finish_recording(mc, mc->view.track_fixed ? mc->loop_record_duration : mc->now - mc->track_started);
         if (!mc->view.track_unsaved) snprintf(mc->view.action, sizeof(mc->view.action), "Track full: saved");
         mc->dirty = true;
-        return;
     }
-    McTrackRow *row = &mc->track_rows[mc->track_size++];
-    row->at = mc->view.track_fixed ? (mc->clock.ticks - mc->loop_started) * mc->loop_record_duration / mc->loop_ticks :
-              mc->now - mc->track_started;
-    row->size = (uint8_t)length;
-    memcpy(row->bytes, bytes, length);
 }
 
 static void release_loop_notes(McController *mc) {
@@ -62,8 +58,7 @@ void ctl_requeue_loop(McController *mc) {
 
 bool ctl_write_take(McController *mc) {
     if (mc_clock_outputs(mc->clock.mode) || !mc->platform.save_track ||
-        !mc->platform.save_track(mc->platform.context, mc->view.track, mc->track_rows,
-                                 mc->track_size, mc->take_duration)) return false;
+        !mc->platform.save_track(mc->platform.context, mc->view.track, &mc->track, mc->take_duration)) return false;
     mc->view.track_unsaved = false;
     mc->dirty = true;
     return true;
@@ -73,7 +68,7 @@ static void finish_recording(McController *mc, uint32_t duration) {
     const bool fixed = mc->view.track_fixed;
     ctl_stop_track(mc);
     const char *result = "Empty take";
-    if (!fixed || mc->track_size) {
+    if (!fixed || mc->track.length) {
         mc->take_duration = duration;
         mc->view.track_unsaved = true;
         if (mc_clock_outputs(mc->clock.mode)) result = "Take unsaved";
@@ -152,15 +147,16 @@ static void prepare_loop(McController *mc, unsigned bars) {
         snprintf(mc->view.action, sizeof(mc->view.action), "Enable MIDI Clock");
         return;
     }
-    const uint32_t duration = mc->track_rows[mc->track_size - 1].at;
-    if (!duration || (mc->track_size == 1 && !mc->track_rows[0].size)) {
+    McTrack *track = &mc->track;
+    const uint32_t duration = track->rows[track->length - 1].at;
+    if (!duration || (track->length == 1 && !track->rows[0].size)) {
         snprintf(mc->view.action, sizeof(mc->view.action), "Empty track loop");
         return;
     }
     mc->loop_ticks = bars * MC_CLOCK_TICKS_PER_BAR;
-    for (unsigned i = 0; i < mc->track_size; ++i) {
-        McTrackRow *row = &mc->track_rows[i];
-        if (row->size && row->bytes[0] < 0x80) {
+    for (unsigned i = 0; i < track->length; ++i) {
+        McTrackRow *row = &track->rows[i];
+        if (row->size && mc_track_bytes(track, i)[0] < 0x80) {
             snprintf(mc->view.action, sizeof(mc->view.action), "Loop needs MIDI track");
             return;
         }
@@ -209,10 +205,9 @@ void ctl_track_action(McController *mc, McValueOp op, unsigned value) {
         case MC_PLAY:
             ctl_stop_track(mc);
             if (mc->platform.load_track) {
-                unsigned size = MC_TRACK_ROWS;
-                if (mc->platform.load_track(mc->platform.context, mc->view.track, mc->track_rows, &size)
-                    && size && size <= MC_TRACK_ROWS) {
-                    mc->track_size = size;
+                mc_track_clear(&mc->track);
+                if (mc->platform.load_track(mc->platform.context, mc->view.track, &mc->track) &&
+                    mc->track.length) {
                     mc->track_cursor = 0;
                     const McTrackStart mode = mc->view.settings.track_start;
                     if (mode >= MC_TRACK_LOOP_1_BAR) {
@@ -232,7 +227,7 @@ void ctl_track_action(McController *mc, McValueOp op, unsigned value) {
         case MC_RECORD:
             if (mc->view.track_state == MC_TRACK_RECORDING) break;
             ctl_stop_track(mc);
-            mc->track_size = 0;
+            mc_track_clear(&mc->track);
             mc->track_started = mc->now;
             mc->view.track_state = MC_TRACK_RECORDING;
             break;
@@ -245,7 +240,7 @@ void ctl_track_action(McController *mc, McValueOp op, unsigned value) {
                 break;
             }
             mc->loop_ticks = MC_CLOCK_TICKS_PER_BAR << (mode - MC_TRACK_LOOP_1_BAR);
-            mc->track_size = 0;
+            mc_track_clear(&mc->track);
             mc->track_queued_at = mc->clock.bar_at_tick;
             mc->view.track_fixed = true;
             mc->view.track_state = MC_TRACK_ARMED;
@@ -257,20 +252,20 @@ void ctl_track_action(McController *mc, McValueOp op, unsigned value) {
     mc->dirty = true;
 }
 
-static void play_loop_midi(McController *mc, const McTrackRow *row) {
-    const unsigned type = row->bytes[0] & 0xf0u;
-    const unsigned channel = row->bytes[0] & 0x0fu;
-    if (row->size == 3 && (type == 0x80 || type == 0x90)) {
-        const unsigned note = row->bytes[1];
+static void play_loop_midi(McController *mc, const uint8_t *bytes, unsigned size) {
+    const unsigned type = bytes[0] & 0xf0u;
+    const unsigned channel = bytes[0] & 0x0fu;
+    if (size == 3 && (type == 0x80 || type == 0x90)) {
+        const unsigned note = bytes[1];
         uint8_t *group = &mc->loop_notes[channel][note / 8u];
         const unsigned bit = 1u << (note % 8u);
-        if (type == 0x90 && row->bytes[2]) *group |= bit;
+        if (type == 0x90 && bytes[2]) *group |= bit;
         else *group &= ~bit;
-    } else if (row->size == 3 && type == 0xb0 && row->bytes[1] == 64) {
-        if (row->bytes[2] >= 64) mc->loop_sustain |= 1u << channel;
+    } else if (size == 3 && type == 0xb0 && bytes[1] == 64) {
+        if (bytes[2] >= 64) mc->loop_sustain |= 1u << channel;
         else mc->loop_sustain &= ~(1u << channel);
     }
-    ctl_out(mc, row->bytes, row->size);
+    ctl_out(mc, bytes, size);
 }
 
 void ctl_play_track(McController *mc) {
@@ -296,21 +291,21 @@ void ctl_play_track(McController *mc) {
     }
     unsigned budget = 16;
     while (mc->view.track_state == MC_TRACK_PLAYING && budget--) {
-        if (mc->track_cursor == mc->track_size) {
+        if (mc->track_cursor == mc->track.length) {
             if (!loop) ctl_stop_track(mc);
             break;
         }
-        const McTrackRow *row = &mc->track_rows[mc->track_cursor];
+        const McTrackRow *row = &mc->track.rows[mc->track_cursor];
         if (elapsed < row->at) break;
-        ++mc->track_cursor;
+        const uint8_t *bytes = mc_track_bytes(&mc->track, mc->track_cursor++);
         if (!row->size) continue;
-        if (loop) play_loop_midi(mc, row);
-        else if (row->bytes[0] >= 0x80) ctl_out(mc, row->bytes, row->size);
-        else if (row->size == 3 && row->bytes[0] < MC_KEYS &&
-                 row->bytes[1] < MC_EVENTS && row->bytes[2] < MC_STEPS) {
-            const unsigned index = row->bytes[0];
-            mc->keys[index].step = (uint8_t)(row->bytes[2] % mc->view.page->keys[index].steps);
-            ctl_action(mc, index, row->bytes[1]);
+        if (loop) play_loop_midi(mc, bytes, row->size);
+        else if (bytes[0] >= 0x80) ctl_out(mc, bytes, row->size);
+        else if (row->size == 3 && bytes[0] < MC_KEYS &&
+                 bytes[1] < MC_EVENTS && bytes[2] < MC_STEPS) {
+            const unsigned index = bytes[0];
+            mc->keys[index].step = (uint8_t)(bytes[2] % mc->view.page->keys[index].steps);
+            ctl_action(mc, index, bytes[1]);
         }
     }
 }

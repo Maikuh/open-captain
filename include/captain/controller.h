@@ -5,13 +5,10 @@
 #include "captain/clock.h"
 #include "captain/midi.h"
 #include "captain/kemper.h"
+#include "captain/track.h"
 
 #define MC_QUEUE 64u
 #define MC_TRACKS 99u
-#ifndef CAPTAIN_TRACK_ROWS
-#define CAPTAIN_TRACK_ROWS 512u
-#endif
-#define MC_TRACK_ROWS CAPTAIN_TRACK_ROWS
 
 typedef enum { MC_MENU_PAGE_PICKER, MC_MENU_EXP_CALIBRATION, MC_MENU_JACK_1, MC_MENU_JACK_2, MC_MENU_USB_SETUP,
                MC_MENU_MIDI_CLOCK, MC_MENU_TAP_LED, MC_MENU_TRACK_START,
@@ -70,11 +67,6 @@ unsigned mc_view_menu_first_row(const McView *view, unsigned rows);
 McPort mc_view_midi_port(const McView *view);
 
 typedef struct {
-    uint32_t at;
-    uint8_t size, bytes[MC_MIDI_MAX];
-} McTrackRow;
-
-typedef struct {
     void *context;
     uint16_t active_keys; /* Zero selects the full ten-switch layout. */
     McMenuControls menu_controls;
@@ -90,9 +82,8 @@ typedef struct {
     bool (*hid)(void *context, McHidOp op, const uint8_t *data, unsigned length);
     void (*show)(void *context, const McView *view);
     bool (*has_track)(void *context, unsigned track);
-    bool (*load_track)(void *context, unsigned track, McTrackRow *rows, unsigned *length);
-    bool (*save_track)(void *context, unsigned track, const McTrackRow *rows,
-                       unsigned length, uint32_t duration);
+    bool (*load_track)(void *context, unsigned number, McTrack *track);
+    bool (*save_track)(void *context, unsigned number, const McTrack *track, uint32_t duration);
 } McPlatform;
 
 typedef struct {
@@ -143,8 +134,8 @@ typedef struct {
     uint16_t jobs[MC_QUEUE];
     uint8_t read_job, write_job;
     uint8_t pending_page, page_slot;
-    McTrackRow track_rows[MC_TRACK_ROWS];
-    unsigned track_size, track_cursor, dropped_jobs;
+    McTrack track;
+    unsigned track_cursor, dropped_jobs;
 } McController;
 
 void mc_controller_init(McController *mc, McPlatform platform, unsigned page,
