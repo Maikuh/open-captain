@@ -68,7 +68,7 @@ void ctl_select_scene(McController *mc, unsigned index) {
     if (mode < MC_SELECT) return;
     mc->selected[mode - MC_SELECT] = (int8_t)index;
     for (unsigned i = 0; i < MC_KEYS; ++i) {
-        if (i != index && page->keys[i].light_mode == mode) {
+        if (i != index && page->keys[i].light_mode == mode && !page->keys[i].host_light) {
             McKeyState *other = &mc->keys[i];
             if (other->stable && other->eligible) other->feedback_step = 1;
             else other->step = 0;
@@ -98,7 +98,7 @@ void ctl_action(McController *mc, unsigned index, McEvent event) {
     McKeyState *state = &mc->keys[index];
     const McKeyConfig *config = &page->keys[index];
     const McList *list = &config->events[state->step][event];
-    if (updates_light(config, state->step, event) && !(config->feedback.count && state->feedback_step)) {
+    if (!config->host_light && updates_light(config, state->step, event) && !(config->feedback.count && state->feedback_step)) {
         state->triggered = true;
         state->displayed_step = (uint8_t)(state->step + 1u);
         state->rgb_override = false;
@@ -502,7 +502,8 @@ static void display(McController *mc) {
         const McKeyConfig *key = &page->keys[i];
         const McKeyState *state = &mc->keys[i];
         unsigned step = state->triggered ? state->displayed_step : 0;
-        if (key->light_mode == MC_MOMENTARY || key->light_mode == MC_MOMENTARY_INVERSE) {
+        if (!key->host_light &&
+            (key->light_mode == MC_MOMENTARY || key->light_mode == MC_MOMENTARY_INVERSE)) {
             const bool lit = state->pressed == (key->light_mode == MC_MOMENTARY);
             step = lit ? state->step + 1u : 0;
         }

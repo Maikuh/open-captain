@@ -311,6 +311,17 @@ ledcolor3 = [0x00FF00]
 
 Unselected scenes stay steady, and an RGB SysEx color replaces the animation.
 
+### Let the host own a ring
+
+By default a press shows the next state right away and incoming feedback corrects it. Set `ledcontrol = [host]`, or **LED control → Host only** in the editor, when the host decides what a press does, such as a looper where the same switch records, plays, or overdubs. Presses still run their commands and advance the cycle, but only feedback, RGB SysEx, and the [cycle-step CCs](#external-midi-control) change the ring and the selected scene. Use the setting on every switch of a scene group. `[local]` is the default.
+
+```text
+[key1]
+keytimes = [3]
+ledcontrol = [host]
+feedback = [CCSteps][1][27][0][64][127]
+```
+
 ### MIDI panic
 
 Assign `[panic]` as the first command of a hold gesture, or use **+ MIDI panic** in the editor. It cancels queued commands and stops the Time Engine, then sends Sustain Off and All Notes Off on all 16 channels over USB and the selected DIN/wireless route. A finished unsaved take remains in memory. The [Stage example](/examples/supersetup/page0.txt) has panic on a hold of **D**.

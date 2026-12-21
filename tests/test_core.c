@@ -307,6 +307,23 @@ static void test_momentary_light(void) {
     assert(fixture.view.leds[1][0] == 0x00ff00);
 }
 
+static void test_host_controlled_light(void) {
+    start_text("[GlobalSetup]\nledbright=[100]\nexternalmidicontrol=[on]\n"
+               "[key1]\nledcontrol=[host]\nkeytimes=[2]\nfeedback=[CC][1][27][0][127]\nledcolor1=[0xff0000]\n"
+               "short_dw1=[1][CC][27][127]\nshort_dw2=[1][CC][27][0]\n"
+               "[key2]\nledmode=[select]\nledcontrol=[host]\nfeedback=[PC][1][1]\nledcolor1=[0x00ff00]\nshort_dw1=[1][PC][1][-]\n"
+               "[key3]\nledmode=[select]\nledcontrol=[host]\nfeedback=[PC][1][2]\nledcolor1=[0x0000ff]\nshort_dw1=[1][PC][2][-]\n");
+    input((uint8_t[]){0xf0, 0, 4, 0x10, 1, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0xf7}, 15);
+    input((uint8_t[]){0xc0, 1}, 2);
+    set_keys(MC_KEY_1, 10);
+    set_keys(0, 40);
+    set_keys(MC_KEY_3, 70);
+    assert(fixture.midi_count == 2 && fixture.view.leds[0][0] == 0x00000a && controller.selected[0] == 1);
+    input((uint8_t[]){0xb0, 27, 127, 0xc0, 2}, 5);
+    poll(MC_KEY_3, 90);
+    assert(fixture.view.leds[0][0] == 0xff0000 && controller.selected[0] == 2 && fixture.view.leds[2][0] == 0x0000ff);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2185,6 +2202,7 @@ int main(void) {
     test_state_follows_incoming_midi();
     test_led_animation();
     test_momentary_light();
+    test_host_controlled_light();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

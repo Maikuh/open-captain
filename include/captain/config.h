@@ -64,6 +64,7 @@ typedef struct {
     McAnimation animations[MC_STEPS + 1];
     uint16_t color_set;
     uint8_t steps, light_mode;
+    bool host_light; /* Only incoming MIDI changes the ring and scene selection. */
     McKeyFeedback feedback;
 } McKeyConfig;
 typedef struct {

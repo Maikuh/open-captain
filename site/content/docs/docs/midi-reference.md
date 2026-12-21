@@ -56,7 +56,7 @@ F0 00 04 10 <switch> <R1 G1 B1> <R2 G2 B2> <R3 G3 B3> F7
 | Switch E amber (`#FFA000`) | `F0 00 04 10 0A 7F 50 00 7F 50 00 7F 50 00 F7` |
 | Switch E with red, green, and blue LEDs | `F0 00 04 10 0A 7F 00 00 00 7F 00 00 00 7F F7` |
 
-The page’s `ledbright` setting scales the result. The override clears when a page loads or an action or matching feedback updates that switch’s LED state. A host can use [Page load CC](supermode.md#page-picker) to know when to resend colors.
+The page’s `ledbright` setting scales the result. The override clears when a page loads or an action or matching feedback updates that switch’s LED state. With [`ledcontrol = [host]`](supermode.md#let-the-host-own-a-ring), actions keep the override. A host can use [Page load CC](supermode.md#page-picker) to know when to resend colors.
 
 ## External control CC
 

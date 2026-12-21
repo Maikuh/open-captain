@@ -610,6 +610,10 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
         key->steps = (uint8_t)n;
         return VALID;
     }
+    if (same(name, "ledcontrol")) {
+        key->host_light = same(first, "host");
+        return key->host_light || same(first, "local") ? VALID : INVALID;
+    }
     if (same(name, "ledmode")) {
         for (unsigned i = 0; i < COUNT_OF(modes); ++i) {
             if (same(first, modes[i])) {

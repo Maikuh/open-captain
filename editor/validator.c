@@ -248,6 +248,7 @@ static void model_keys(void) {
         editor_model_key(key, config->steps, config->light_mode, feedback->status, feedback->number,
                          feedback->off, feedback->on, feedback->count, feedback->values);
         model_animations(key);
+        if (config->host_light) key_setting(key, "ledcontrol", "[host]");
         for (unsigned step = 0; step < MC_STEPS; ++step) {
             for (unsigned event = 0; event < MC_EVENTS; ++event) {
                 const McList *list = &config->events[step][event];
