@@ -225,6 +225,8 @@ Use the [MIDI quick reference](midi-reference.md) for switch IDs, incoming CC va
 | Receive | USB and DIN each have their own input parser. With `externalmidicontrol = [on]`, the pedal accepts the [control CCs and LED RGB requests](#external-midi-control). Kemper Player pages also interpret Player feedback. |
 | Forward | With `midithrough = [on]`, other incoming messages travel from USB to DIN or DIN to USB. The controller consumes matching local control and feedback messages. Leave thru off when a host already echoes between those ports to avoid a loop. |
 
+Program Change and Control Change messages received on either port also update the pedal's own state. `value_inc`, `value_dec`, `bank_inc`, `bank_dec`, and `autoN` continue from the program or value the host or rig last reported, and a `[CCT]` toggle treats values of 64 and up as on. Messages used by external control or host display text are left out. A Program Change carries 0–127, so a page with a higher `pc_bank_select` keeps its current group of 128.
+
 To send SysEx, put each seven-bit payload byte in brackets. Use decimal or `0x` hex notation. The command adds `F0` and `F7`; `[END]` terminates the assignment. Open Captain supports up to 64 bytes per complete message, including those two delimiters, in either direction.
 
 ```text

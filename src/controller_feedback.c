@@ -154,6 +154,27 @@ static bool receive_key_feedback(McController *mc, const uint8_t *bytes, unsigne
     return matched_cc;
 }
 
+/* Relative commands and toggles continue from the state the host or rig reports. */
+static void sync_state(McController *mc, const uint8_t *bytes, unsigned length) {
+    const McPage *page = mc->view.page;
+    const unsigned kind = bytes[0] & 0xf0u, channel = bytes[0] & 0x0fu;
+    if (length == 3 && kind == 0xb0u) {
+        const unsigned number = bytes[1], value = bytes[2];
+        const bool known = (mc->toggle_known[channel][number / 8] >> (number % 8)) & 1u;
+        /* An echo of the last value sent must not reinterpret a low "on" value as off. */
+        if (!known || mc->cc[channel][number] != value) ctl_set_toggle(mc, channel, number, value >= 64);
+        mc->cc[channel][number] = (uint8_t)value;
+    } else if (length == 2 && kind == 0xc0u && !page->kemper_player) {
+        /* The message carries seven bits, so the current group of 128 stays. */
+        const unsigned value = mc->program[channel] / 128u * 128u + bytes[1];
+        mc->program[channel] = (uint16_t)value;
+        if (mc->pc_channels && !(mc->pc_channels & (1u << channel))) return;
+        mc->view.program = value;
+        mc->view.bank = value / page->group_size;
+        mc->dirty = true;
+    }
+}
+
 static void received(void *context, const uint8_t *bytes, unsigned length) {
     const Receive *rx = context;
     McController *mc = rx->mc;
@@ -188,6 +209,7 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
     if (page->external && !feedback_cc &&
         ((length == 3 && bytes[0] == (0xb0u | (page->external_ch - 1u)) &&
           remote_cc(mc, bytes[1], bytes[2])) || remote_rgb(mc, bytes, length))) return;
+    sync_state(mc, bytes, length);
     if (length == 3 && (bytes[0] & 0xf0u) == 0xb0) {
         const unsigned channel = bytes[0] & 0x0fu;
         uint8_t *known = &mc->known_cc[channel][bytes[1]];

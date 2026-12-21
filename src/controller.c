@@ -202,7 +202,8 @@ static bool choose_page(McController *mc, unsigned page) {
     mc->expressions[0] = candidate->expression[0];
     mc->expressions[1] = candidate->expression[1];
     for (unsigned i = 0; i < 2; ++i) ctl_reset_expression(mc, i);
-    memset(mc->toggle, 0, sizeof(mc->toggle));
+    memset(mc->toggle_on, 0, sizeof(mc->toggle_on));
+    memset(mc->toggle_known, 0, sizeof(mc->toggle_known));
     memset(mc->cc, 0, sizeof(mc->cc));
     memset(mc->selected, -1, sizeof(mc->selected));
     for (unsigned i = 0; i < 16; ++i) mc->program[i] = candidate->pc_open;
@@ -280,6 +281,13 @@ static void program(McController *mc, const McCommand *command) {
     mc->dirty = true;
 }
 
+void ctl_set_toggle(McController *mc, unsigned channel, unsigned number, bool on) {
+    const uint8_t bit = (uint8_t)(1u << (number % 8));
+    mc->toggle_known[channel][number / 8] |= bit;
+    if (on) mc->toggle_on[channel][number / 8] |= bit;
+    else mc->toggle_on[channel][number / 8] &= (uint8_t)~bit;
+}
+
 static void control_change(McController *mc, const McCommand *command) {
     const unsigned channel = command->channel - 1u, number = command->number;
     int value = command->value;
@@ -294,10 +302,13 @@ static void control_change(McController *mc, const McCommand *command) {
             ctl_cc_out(mc, command->channel, number, (unsigned)value);
             return;
         }
-        uint8_t *toggles = &mc->toggle[channel][number / 8];
         const unsigned bit = 1u << (number % 8);
-        if (*toggles & bit) value = value ? 0 : 127;
-        *toggles ^= (uint8_t)bit;
+        /* The first press sends the assigned value, later ones the opposite of the current state. */
+        if (mc->toggle_known[channel][number / 8] & bit) {
+            const bool on = (mc->toggle_on[channel][number / 8] & bit) != 0;
+            value = on ? 0 : value ? value : 127;
+        }
+        ctl_set_toggle(mc, channel, number, value != 0);
     } else if (command->op == MC_AUTO_TAP) {
         const McPage *page = mc->view.page;
         const uint32_t elapsed = mc->now - mc->tap_at;

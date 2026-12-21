@@ -13,6 +13,7 @@ static inline int clamp(int value, int low, int high) {
 /* controller.c: switches, command queue, pages, MIDI output, LEDs. */
 void ctl_out(McController *mc, const uint8_t *bytes, unsigned length);
 void ctl_cc_out(McController *mc, unsigned channel, unsigned number, unsigned value);
+void ctl_set_toggle(McController *mc, unsigned channel, unsigned number, bool on);
 void ctl_queue(McController *mc, unsigned command);
 void ctl_action(McController *mc, unsigned index, McEvent event);
 void ctl_select_scene(McController *mc, unsigned index);

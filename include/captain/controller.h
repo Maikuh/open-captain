@@ -122,7 +122,7 @@ typedef struct {
     bool encoder_toggle;
     uint16_t program[16];
     uint8_t cc[16][128];
-    uint8_t toggle[16][128 / 8];
+    uint8_t toggle_on[16][128 / 8], toggle_known[16][128 / 8];
     uint16_t song_position;
     uint8_t song;
     int8_t selected[6];

@@ -206,6 +206,50 @@ static void test_scene_ignores_hold(void) {
     assert(controller.selected[0] == 2);
 }
 
+static void test_state_follows_incoming_midi(void) {
+    start_text("[GlobalSetup]\ngroup_number=[5]\npc_bank_select=[2]\nCC_value_groupnumber=[14][3]\n"
+               "[key1]\nshort_dw1=[1][PC][value_inc][-]\n[key2]\nshort_dw1=[1][PC][bank_dec][-]\n"
+               "[key3]\nshort_dw1=[1][PC][auto2][-]\n[key4]\nshort_dw1=[1][CC][14][value_dec]\n"
+               "[key5]\nshort_dw1=[1][CCT][20][127]\n[keyA]\nshort_dw1=[1][CCT][21][0]\n"
+               "[keyB]\nshort_dw1=[1][CCT][22][10]\n[keyC]\nshort_dw1=[1][PC][130][-]\n");
+    input((uint8_t[]){0xc0, 41}, 2);
+    assert(!fixture.midi_count && controller.view.program == 41 && controller.view.bank == 8);
+    set_keys(MC_KEY_1, 10);
+    assert(fixture.midi[0][1] == 42);
+    input((uint8_t[]){0xc0, 33}, 2);
+    input((uint8_t[]){0xc1, 99}, 2);
+    assert(controller.view.program == 33 && controller.program[1] == 99);
+    set_keys(MC_KEY_2, 40);
+    assert(fixture.midi[1][1] == 28);
+    input((uint8_t[]){0xc0, 11}, 2);
+    set_keys(MC_KEY_3, 70);
+    assert(fixture.midi[2][1] == 12);
+    set_keys(MC_KEY_C, 100);
+    input((uint8_t[]){0xc0, 2}, 2);
+    assert(controller.view.program == 130);
+
+    input((uint8_t[]){0xb0, 14, 50}, 3);
+    set_keys(MC_KEY_4, 130);
+    assert(fixture.midi[4][2] == 49);
+
+    input((uint8_t[]){0xb0, 20, 127, 21, 127}, 5);
+    set_keys(MC_KEY_5, 160);
+    assert(fixture.midi[5][1] == 20 && !fixture.midi[5][2]);
+    set_keys(MC_KEY_A, 190);
+    assert(fixture.midi[6][1] == 21 && !fixture.midi[6][2]);
+    input((uint8_t[]){0xb0, 20, 0}, 3);
+    set_keys(0, 200);
+    set_keys(MC_KEY_5, 220);
+    assert(fixture.midi[7][2] == 127);
+
+    set_keys(MC_KEY_B, 250);
+    assert(fixture.midi[8][1] == 22 && fixture.midi[8][2] == 10);
+    input((uint8_t[]){0xb0, 22, 10}, 3);
+    set_keys(0, 280);
+    set_keys(MC_KEY_B, 310);
+    assert(fixture.midi[9][1] == 22 && !fixture.midi[9][2]);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2081,6 +2125,7 @@ int main(void) {
     test_gestures();
     test_long_press_without_long_actions();
     test_scene_ignores_hold();
+    test_state_follows_incoming_midi();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();
