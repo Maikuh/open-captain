@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadFile } from "../lib/download.ts";
   import { hexBytes } from "../lib/midi-messages.ts";
   import type { ActivityLog, LogEntry } from "./activity-log.svelte.ts";
 
@@ -51,14 +52,7 @@
   function exportLog() {
     const { count, file } = log.exportJson();
     if (!count) return;
-    const url = URL.createObjectURL(file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "open-captain-midi.json";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    downloadFile("open-captain-midi.json", file);
     captureStatus = "Exported " + count + " events.";
   }
 
