@@ -58,6 +58,7 @@ export class PresetController {
       session: () => this.#session(),
       setup: () => this.setup.current(),
       report: (message) => { this.state.draftStatus = message; },
+      conflict: (active) => { this.state.draftConflict = active; },
     });
   }
 
@@ -86,12 +87,15 @@ export class PresetController {
     void captainValidator.then((validate) => {
       this.state.firmware = validate;
       for (const page of this.#pages.values()) page.title = this.#title(page.text);
-      this.#autosave.schedule();
     });
   }
 
   saveNow() {
     return this.#autosave.save();
+  }
+
+  keepThisVersion() {
+    return this.#autosave.keepThisVersion();
   }
 
   /** True when leaving would lose edits that are neither downloaded nor autosaved. */

@@ -90,7 +90,8 @@
       ondownload={() => controller.downloadPage()} ondownloadall={() => controller.downloadAll()}
       onrestore={(redo) => controller.restoreEdit(redo)} onclose={() => controller.closePage()}
       onselect={(slot) => controller.choosePage(slot)}
-      onopensetup={() => setupDialog.show()} onapply={() => applyDialog.show()} />
+      onopensetup={() => setupDialog.show()} onapply={() => applyDialog.show()}
+      onkeep={() => controller.keepThisVersion()} />
   </div>
   <div class="workspace">
     <section id="page-settings" class="page-panel" aria-labelledby="page-title">

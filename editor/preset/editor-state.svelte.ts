@@ -44,6 +44,8 @@ export class EditorState {
   busy = $state(false);
   status = $state<Status>({ text: "" });
   draftStatus = $state("");
+  /** Another tab saved newer drafts and this one has stopped autosaving. */
+  draftConflict = $state(false);
   // The stored model is only known in the browser; the editor sets it once mounted.
   model = $state.raw<DeviceModel>(captainModels.models[0]);
   /** Null until the firmware WebAssembly loads; views show defaults until then. */

@@ -13,7 +13,7 @@ title: SuperMode setup
 
 **Check navigation** previews `[preset][N]`, `[preset][value_inc]`, and `[preset][value_dec]` for every open page. It follows each gesture's command list, skips empty slots, and wraps from 99 to 0 or from 0 to 99. Open all pages you intend to keep on the pedal for a matching preview. Missing destinations are warnings, and you can select a result to jump to its switch and gesture. When you move a page to a new slot, update any direct links to its old number and remove the old file from the setup drive if you no longer use it.
 
-Open pages and recent edits are autosaved in this browser and return after a reload. **Undo** and **Redo** apply across switches and pages in the current editing session. In **Configuration text**, use **Ctrl+Z** or **Command+Z** to undo and add **Shift** to redo. If browser storage (IndexedDB) is unavailable or another tab updates the saved drafts, download your pages to keep your version.
+Open pages and recent edits are autosaved in this browser and return after a reload. **Undo** and **Redo** apply across switches and pages in the current editing session. In **Configuration text**, use **Ctrl+Z** or **Command+Z** to undo and add **Shift** to redo. If another tab updates the saved drafts, choose **Keep this tab's version** or **Load the other version**. If browser storage (IndexedDB) is unavailable, download your pages to keep them.
 
 Under **LED colors**, pick an idle or cycle step preset to set the whole ring. Choose **Custom hex** to enter one RGB value for the ring or up to three bracketed values for individual LEDs.
 

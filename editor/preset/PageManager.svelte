@@ -15,12 +15,14 @@
     onclose: () => void;
     onopensetup: () => void;
     onapply: () => void;
+    /** Saves this tab's drafts over the ones another tab saved. */
+    onkeep: () => void;
     /** Applying writes to the drive through the File System Access API. */
     canApply: boolean;
   }
 
   let { editor, history, oncreate, onopen, ondownload, ondownloadall, onrestore, onselect, onclose,
-    onopensetup, onapply, canApply }: Props = $props();
+    onopensetup, onapply, onkeep, canApply }: Props = $props();
   let fileInput: HTMLInputElement;
   let undoButton: HTMLButtonElement;
   let redoButton: HTMLButtonElement;
@@ -64,3 +66,9 @@
   <p id="status" role="status" data-error={editor.status.error || undefined}>{editor.status.text}</p>
 </div>
 <p id="draft-status" class="hint" role="status" hidden={!editor.draftStatus}>{editor.draftStatus}</p>
+{#if editor.draftConflict}
+  <div class="file-actions" role="group" aria-label="Choose a draft version">
+    <button type="button" onclick={onkeep}>Keep this tab's version</button>
+    <button type="button" onclick={() => window.location.reload()}>Load the other version</button>
+  </div>
+{/if}

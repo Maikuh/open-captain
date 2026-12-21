@@ -32,6 +32,8 @@ export interface SessionStore {
   load(): Promise<SessionSnapshot>;
   /** Resolves "conflict" without writing when another tab saved since this one last loaded or saved. */
   save(write: SessionWrite): Promise<"saved" | "conflict">;
+  /** Accepts what another tab saved, so the next save replaces it. */
+  takeOver(): Promise<void>;
 }
 
 const databaseName = "open-captain-editor";
@@ -93,6 +95,11 @@ export async function openSessionStore(indexedDB: IDBFactory = globalThis.indexe
       await done;
       revision = next;
       return "saved";
+    },
+
+    async takeOver() {
+      const store = database.transaction(storeName, "readonly").objectStore(storeName);
+      revision = await settle<string | undefined>(store.get(keys.revision));
     },
   };
 }
