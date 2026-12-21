@@ -112,7 +112,7 @@ On models with a color screen, set `display_text_ch = [1]` under `[GlobalSetup]`
 
 ## Diagnostics SysEx
 
-Send `F0 7D 4F 43 01 F7` over USB. The reply on USB is 26 bytes and starts with `F0 7D 4F 43 02`. Four counters follow in this order, then `F7` ends the message.
+Send `F0 7D 4F 43 01 F7` over USB. The reply on USB is 31 bytes and starts with `F0 7D 4F 43 02`. Five counters follow in this order, then `F7` ends the message.
 
 | Counter | Meaning |
 | --- | --- |
@@ -120,8 +120,9 @@ Send `F0 7D 4F 43 01 F7` over USB. The reply on USB is 26 bytes and starts with 
 | 2 | DIN or wireless output messages dropped |
 | 3 | UART receive overrun events, counting a full UART FIFO or a lapped DMA receive ring |
 | 4 | Longest interval between performance-loop polls, in microseconds |
+| 5 | Switch commands dropped because 63 were already waiting, since the last USB Setup |
 
-Each counter is an unsigned 32-bit value encoded in five 7-bit bytes, least significant group first. For example, `01 01 00 00 00` decodes to 129. Counters accumulate from power-on. The MIDI Monitor’s **Open Captain MIDI diagnostics** option decodes the reply.
+Each counter is an unsigned 32-bit value encoded in five 7-bit bytes, least significant group first. For example, `01 01 00 00 00` decodes to 129. The other counters accumulate from power-on. Firmware up to 0.2.32 replies with 26 bytes and omits counter 5. The MIDI Monitor’s **Open Captain MIDI diagnostics** option decodes the reply.
 
 ## Kemper Player feedback
 

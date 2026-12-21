@@ -46,5 +46,8 @@ assert.equal(describe(0xf0, 0x7d, 0x4f, 0x43, 1, 0xf7), "Open Captain MIDI diagn
 assert.equal(describe(0xf0, 0x7d, 0x4f, 0x43, 2, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0,
   0, 0, 1, 0, 0, 127, 127, 127, 127, 15, 0xf7),
 "USB TX drops 1 · DIN/RF TX drops 129 · DIN/RF RX overruns 16384 · Max poll gap 4294967295 µs");
+assert.equal(describe(0xf0, 0x7d, 0x4f, 0x43, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0,
+  3, 0, 0, 0, 0, 0xf7),
+"USB TX drops 0 · DIN/RF TX drops 0 · DIN/RF RX overruns 0 · Max poll gap 9 µs · Commands dropped 3");
 assert.equal(messages.hexBytes([0xf0, 0, 4, 0x10]), "F0 00 04 10");
 console.log("MIDI monitor encoding and decoding checks passed.");

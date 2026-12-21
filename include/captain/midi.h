@@ -19,7 +19,8 @@ void mc_midi_summary(char *text, size_t size, const uint8_t *bytes, unsigned len
 #define MC_USB_PACKET_MAX ((MC_MIDI_MAX + 2u) / 3u)
 unsigned mc_midi_usb_packets(const uint8_t *bytes, unsigned length, uint8_t packets[][4]);
 
-enum { MC_PANIC_MESSAGES = 32, MC_RELEASE_RESERVE = 32, MC_MIDI_DIAGNOSTIC_COUNT = 4 };
+enum { MC_PANIC_MESSAGES = 32, MC_RELEASE_RESERVE = 32, MC_MIDI_PLATFORM_COUNTERS = 4,
+       MC_MIDI_DIAGNOSTIC_COUNT = MC_MIDI_PLATFORM_COUNTERS + 1 };
 bool mc_midi_is_release(const uint8_t *bytes, unsigned length);
 void mc_midi_panic_message(unsigned index, uint8_t bytes[3]);
 

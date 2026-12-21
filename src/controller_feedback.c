@@ -163,6 +163,7 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
         length == sizeof(diagnostics) && !memcmp(bytes, diagnostics, sizeof(diagnostics))) {
         uint32_t counters[MC_MIDI_DIAGNOSTIC_COUNT];
         mc->platform.midi_diagnostics(mc->platform.context, counters);
+        counters[MC_MIDI_PLATFORM_COUNTERS] = mc->dropped_jobs;
         uint8_t reply[6 + 5 * MC_MIDI_DIAGNOSTIC_COUNT] = {0xf0, 0x7d, 'O', 'C', 2};
         for (unsigned i = 0; i < MC_MIDI_DIAGNOSTIC_COUNT; ++i)
             for (unsigned digit = 0; digit < 5; ++digit)

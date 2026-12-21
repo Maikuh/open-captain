@@ -286,7 +286,7 @@ The transport queues reserve space for note and sustain releases and for the ful
 
 ### MIDI diagnostics
 
-In the [MIDI Monitor](/monitor/), select the pedal's USB MIDI input and output, enable **Include SysEx**, and choose **Open Captain MIDI diagnostics**. The reply in Activity shows USB output messages dropped, DIN or wireless output messages dropped, UART receive overrun events, and the longest interval between performance-loop polls in microseconds. The counters accumulate from power-on. The poll interval helps locate stalls, and a MIDI capture measures clock timing on the wire.
+In the [MIDI Monitor](/monitor/), select the pedal's USB MIDI input and output, enable **Include SysEx**, and choose **Open Captain MIDI diagnostics**. The reply in Activity shows USB output messages dropped, DIN or wireless output messages dropped, UART receive overrun events, the longest interval between performance-loop polls in microseconds, and switch commands dropped from a full queue. The first four accumulate from power-on. Dropped commands reset after USB Setup. The poll interval helps locate stalls, and a MIDI capture measures clock timing on the wire.
 
 ### Host display text
 

@@ -19,7 +19,7 @@ static void send_midi_panic(void *context) {
     mc_board_midi_panic(&controller.view);
 }
 
-static void midi_diagnostics(void *context, uint32_t counters[MC_MIDI_DIAGNOSTIC_COUNT]) {
+static void midi_diagnostics(void *context, uint32_t counters[MC_MIDI_PLATFORM_COUNTERS]) {
     (void)context;
     counters[0] = mc_usb_midi_dropped();
     counters[1] = mc_board_midi_dropped();

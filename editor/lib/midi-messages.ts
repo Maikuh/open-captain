@@ -105,13 +105,15 @@ export function describeMidi(bytes: Uint8Array, switchLabel = (key: string) => k
     const label = "SysEx · " + bytes.length + " bytes";
     if (first === 0x7d && second === 0x4f && third === 0x43 && bytes.at(-1) === 0xf7) {
       if (bytes[4] === 1 && bytes.length === 6) return "Open Captain MIDI diagnostics request";
-      if (bytes[4] === 2 && bytes.length === 26) {
-        const counters = Array.from({ length: 4 }, (_, index) => {
+      // Firmware before 0.2.33 replies without the dropped-command counter.
+      if (bytes[4] === 2 && (bytes.length === 26 || bytes.length === 31)) {
+        const counters = Array.from({ length: (bytes.length - 6) / 5 }, (_, index) => {
           const offset = 5 + index * 5;
           return bytes.subarray(offset, offset + 5).reduce((value, byte, digit) => value + byte * 128 ** digit, 0);
         });
         return "USB TX drops " + counters[0] + " · DIN/RF TX drops " + counters[1] +
-          " · DIN/RF RX overruns " + counters[2] + " · Max poll gap " + counters[3] + " µs";
+          " · DIN/RF RX overruns " + counters[2] + " · Max poll gap " + counters[3] + " µs" +
+          (counters.length > 4 ? " · Commands dropped " + counters[4] : "");
       }
     }
     if (first === 0 && second === 0x04 && third === 0x10) {

@@ -1146,7 +1146,7 @@ static void test_midi_queue_overload(void) {
     }
 }
 
-static void read_diagnostics(void *context, uint32_t counters[MC_MIDI_DIAGNOSTIC_COUNT]) {
+static void read_diagnostics(void *context, uint32_t counters[MC_MIDI_PLATFORM_COUNTERS]) {
     (void)context;
     const uint32_t snapshot[] = {1, 129, 16384, UINT32_MAX};
     memcpy(counters, snapshot, sizeof(snapshot));
@@ -1157,10 +1157,11 @@ static void test_midi_diagnostics(void) {
     const McPlatform platform = {.context = &capture, .load_page = thru_page, .midi = capture_route,
         .midi_diagnostics = read_diagnostics};
     mc_controller_init(&controller, platform, 0, 0, 0);
+    controller.dropped_jobs = 2;
     const uint8_t request[] = {0xf0, 0x7d, 'O', 'C', 1, 0xf7};
     input(request, sizeof(request));
     const uint8_t reply[] = {0xf0, 0x7d, 'O', 'C', 2, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0,
-                             0, 0, 1, 0, 0, 127, 127, 127, 127, 15, 0xf7};
+                             0, 0, 1, 0, 0, 127, 127, 127, 127, 15, 2, 0, 0, 0, 0, 0xf7};
     assert(capture.count == 1 && capture.port == MC_USB && capture.length == sizeof(reply));
     assert(!memcmp(capture.bytes, reply, sizeof(reply)));
 }
