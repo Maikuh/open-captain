@@ -52,6 +52,8 @@ export class ActivityLog {
 
   record(entry: Omit<LogEntry, "id">) {
     this.#pending.push({ ...entry, id: this.#nextId++ });
+    // Hidden tabs get no frames, so the batch would otherwise grow until the tab is shown.
+    if (this.#pending.length >= 2 * logLimit) this.#pending = this.#pending.slice(-logLimit);
     // Batch bursts such as clock or SysEx dumps into one update per frame.
     this.#frame ??= requestAnimationFrame(() => this.#flush());
   }
