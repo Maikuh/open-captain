@@ -82,6 +82,10 @@ Under `[GlobalSetup]`, set `page_load_cc = [channel][CC][value]` on each destina
 
 The [Scene](/examples/page-picker/page0.txt) and [Stomp](/examples/page-picker/page1.txt) examples use channel 1, CC102, with values `0` and `1` respectively. To migrate an existing pair that sends CC102 in the navigation command, move that notification to the destination page's `page_load_cc` setting. Keep the existing `[preset]` command for footswitch navigation.
 
+### Load a page from the host
+
+External control loads a page with CC20, using the value as the page number. For a host whose buttons only send fixed values such as 0 and 127, set `page_select_cc = [channel][first CC]` under `[GlobalSetup]`, or use **Page select CCs** in the editor. The first CC loads page 0, the next loads page 1, and so on, with any value above 0. With `page_select_cc = [1][64]`, CC67 loads page 3. A CC whose page has no file is ignored and can still pass through MIDI thru. The setting works without `externalmidicontrol`, and switch feedback on the same CC takes precedence. Add it to every page the host should be able to leave.
+
 ### USB Setup
 
 1. Select **Menu → USB Setup** and wait for `OPENCP` to mount. SuperMode pauses and the USB MIDI and HID ports disconnect. Stop any active, queued, or armed Time Engine track and save or discard any pending take before opening setup.

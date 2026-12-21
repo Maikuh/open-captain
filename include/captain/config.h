@@ -50,6 +50,8 @@ typedef struct {
     McList heel, toe;
 } McExpression;
 typedef struct { uint8_t channel, cc, value; } McPageLoadCc;
+/* CC first_cc + N loads page N. Channel 0 disables it. */
+typedef struct { uint8_t channel, first_cc; } McPageSelectCc;
 typedef struct {
     uint8_t status, number, off, on;
     uint8_t count, values[MC_STEPS]; /* UINT8_MAX skips a cycle step. */
@@ -86,6 +88,7 @@ typedef struct {
     McDisplayMode display_mode;
     McDisplayTheme display_theme;
     McPageLoadCc page_load_cc;
+    McPageSelectCc page_select_cc;
     McExpression expression[2];
     McList pc_groups[10];
     uint8_t cc_group[128];

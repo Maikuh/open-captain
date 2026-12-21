@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { nameError, pageLoadCcError } from "../lib/field-errors.ts";
-  import { setting } from "../lib/page-model.ts";
+  import { nameError, pageLoadCcError, pageSelectCcError } from "../lib/field-errors.ts";
   import DisplayPreview from "./DisplayPreview.svelte";
   import type { EditorState } from "./editor-state.svelte.ts";
+  import OptionalCcField from "./OptionalCcField.svelte";
   import SettingField from "./SettingField.svelte";
 
   interface Props {
@@ -18,15 +18,6 @@
   const hasScreen = $derived(!editor.model.segmented);
   const isTenSwitch = $derived(editor.model.id === "10s");
   let slot = $derived(editor.activeSlot);
-  const storedLoadCc = $derived(setting(editor.page, "page_load_cc", "[off]"));
-  let loadCc = $derived(storedLoadCc === "[off]" ? "" : storedLoadCc);
-  let loadCcField: HTMLInputElement;
-
-  function commitLoadCc() {
-    if (loadCcField.reportValidity()) onset("page_load_cc", loadCc.trim() || "[off]");
-  }
-
-  $effect(() => loadCcField.setCustomValidity(pageLoadCcError(loadCc)));
 
   const curves: [string, string][] = [["linear", "Linear"], ["slow", "Slower near heel"], ["fast", "Faster near heel"]];
 
@@ -70,10 +61,10 @@
   </div>
   <div class="form-grid">
     <SettingField {editor} {onset} kind="number" name="externalmidicontrolch" label="Control channel" fallback="16" min={1} max={16} />
-    <label>Page load CC
-      <input bind:this={loadCcField} id="page-load-cc" type="text" spellcheck="false" placeholder="[1][102][0]" aria-describedby="page-load-help"
-        bind:value={loadCc} onchange={commitLoadCc}>
-    </label>
+    <OptionalCcField {editor} {onset} id="page-load-cc" name="page_load_cc" label="Page load CC" placeholder="[1][102][0]"
+      describedby="page-load-help" check={pageLoadCcError} />
+    <OptionalCcField {editor} {onset} id="page-select-cc" name="page_select_cc" label="Page select CCs" placeholder="[1][64]"
+      describedby="page-select-help" check={pageSelectCcError} />
     {#if hasScreen}
       <SettingField {editor} {onset} kind="number" name="display_text_ch" label="Host text channel (0 disables)" fallback="0" min={0} max={16} />
     {/if}
@@ -83,6 +74,7 @@
     {/if}
   </div>
   <p id="page-load-help" class="hint">Enter [channel][CC][value], or leave blank to disable.</p>
+  <p id="page-select-help" class="hint">Enter [channel][first CC] to load page 0 with that CC, page 1 with the next one, and so on.</p>
 </details>
 {#if isTenSwitch}
   <details>

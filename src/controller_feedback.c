@@ -204,6 +204,17 @@ static void sync_state(McController *mc, const uint8_t *bytes, unsigned length) 
     }
 }
 
+/* Each page has its own CC number, for hosts whose buttons only send fixed values. */
+static bool select_page(McController *mc, const uint8_t *bytes, unsigned length) {
+    const McPageSelectCc select = mc->view.page->page_select_cc;
+    if (!select.channel || length != 3 || bytes[0] != (0xb0u | (select.channel - 1u)) || bytes[1] < select.first_cc)
+        return false;
+    const unsigned page = bytes[1] - select.first_cc;
+    if (page >= MC_PAGES || !mc->platform.has_page || !mc->platform.has_page(mc->platform.context, page)) return false;
+    if (bytes[2]) ctl_request_page(mc, MC_SET, page);
+    return true;
+}
+
 static void received(void *context, const uint8_t *bytes, unsigned length) {
     const Receive *rx = context;
     McController *mc = rx->mc;
@@ -235,6 +246,7 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
         bytes[0] == (0xb0u | (page->display_text_ch - 1u)) &&
         receive_host_text(mc, rx->port, bytes[1], bytes[2])) return;
     const bool feedback_cc = receive_key_feedback(mc, bytes, length);
+    if (!feedback_cc && select_page(mc, bytes, length)) return;
     if (page->external && !feedback_cc &&
         ((length == 3 && bytes[0] == (0xb0u | (page->external_ch - 1u)) &&
           remote_cc(mc, bytes[1], bytes[2])) || remote_rgb(mc, bytes, length))) return;

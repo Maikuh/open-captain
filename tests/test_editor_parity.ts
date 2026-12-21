@@ -45,7 +45,7 @@ function checkParity(name: string, text: string, validate: Validator) {
   for (const [setting, value] of model.settings) {
     const written = last("globalsetup/" + setting);
     if (written === undefined) continue;
-    const shown = setting === "page_load_cc" ? written.replace(/\s+/g, "") : firstToken(written);
+    const shown = /^page_(?:load|select)_cc$/.test(setting) ? written.replace(/\s+/g, "") : firstToken(written);
     assert(sameValue(shown, value), name + " " + setting + ": " + written + " vs " + value);
   }
   for (const [setting, lines] of model.expression) assert.equal(join(lines), tokens("globalsetup/" + setting), name + " " + setting);

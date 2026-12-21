@@ -416,6 +416,14 @@ static Field global_settings(McPage *page, const char *key, char *value, const v
         page->page_load_cc = (McPageLoadCc){channel, cc, amount};
         return VALID;
     }
+    if (same(key, "page_select_cc")) {
+        unsigned channel = 0, cc = 0;
+        if (!first || (!same(first, "off") && (!number(first, 16, &channel) || !channel ||
+                                               !number(next_token(&tokens), 127, &cc))) ||
+            next_token(&tokens) || tokens.bad) return INVALID;
+        page->page_select_cc = (McPageSelectCc){(uint8_t)channel, (uint8_t)cc};
+        return VALID;
+    }
     if (same(key, "cc_value_gropnumber") || same(key, "cc_value_groupnumber")) {
         while (first) {
             unsigned size;

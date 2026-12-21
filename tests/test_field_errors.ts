@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { feedbackSourceError, nameError, pageLoadCcError } from "../editor/lib/field-errors.ts";
+import { feedbackSourceError, nameError, pageLoadCcError, pageSelectCcError } from "../editor/lib/field-errors.ts";
 
 assert.equal(nameError("a".repeat(31)), "");
 assert.notEqual(nameError("a".repeat(32)), "");
@@ -15,4 +15,6 @@ for (const accepted of ["", "[off]", "[CC][1][22][0][127]", "[pc][16][5]"]) asse
 for (const rejected of ["[CC][1][22]", "[CC][1][22][5][5]", "[PC][0][5]", "[CCSteps][1][2][3]", "[CC][1][200][0][127]"]) {
   assert.notEqual(feedbackSourceError(rejected), "", rejected);
 }
+assert.equal(pageSelectCcError("[1][64]"), "");
+assert.notEqual(pageSelectCcError("[1][64][0]"), "");
 console.log("Field checks passed.");

@@ -18,11 +18,20 @@ export function feedbackSourceError(value: string) {
   return valid ? "" : "Enter [CC][channel][number][off value][on value] or [PC][channel][program].";
 }
 
-export function pageLoadCcError(value: string) {
+/** Checks a bracketed [channel][CC]… list, where `names` describes the fields. */
+function channelFieldsError(value: string, names: string[]) {
   const text = value.trim();
   if (!text || /^\[off\]$/i.test(text)) return "";
-  const fields = /^\[\s*(\w+)\s*\]\s*\[\s*(\w+)\s*\]\s*\[\s*(\w+)\s*\]$/.exec(text)?.slice(1).map(Number);
-  const inRange = fields?.every((field, index) =>
+  const list = /^(?:\[\s*\w+\s*\]\s*)+$/.test(text) ? Array.from(text.matchAll(/\w+/g), ([field]) => Number(field)) : [];
+  const inRange = list.length === names.length && list.every((field, index) =>
     Number.isInteger(field) && field >= (index ? 0 : 1) && field <= (index ? 127 : 16));
-  return inRange ? "" : "Enter [channel][CC][value] with channel 1–16 and CC and value 0–127.";
+  return inRange ? "" : "Enter " + names.map((name) => "[" + name + "]").join("") + " with channel 1–16 and the rest 0–127.";
+}
+
+export function pageLoadCcError(value: string) {
+  return channelFieldsError(value, ["channel", "CC", "value"]);
+}
+
+export function pageSelectCcError(value: string) {
+  return channelFieldsError(value, ["channel", "first CC"]);
 }

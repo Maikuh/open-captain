@@ -189,6 +189,10 @@ static void model_settings(void) {
                  page.page_load_cc.value);
     } else snprintf(text, sizeof(text), "[off]");
     setting_text("page_load_cc", text);
+    if (page.page_select_cc.channel)
+        snprintf(text, sizeof(text), "[%u][%u]", page.page_select_cc.channel, page.page_select_cc.first_cc);
+    else snprintf(text, sizeof(text), "[off]");
+    setting_text("page_select_cc", text);
     const struct { const char *name; unsigned value; } numbers[] = {
         {"ledbright", page.led_brightness}, {"screenbright", page.screen_brightness},
         {"lowlightlevel", page.low_light}, {"externalmidicontrolch", page.external_ch},

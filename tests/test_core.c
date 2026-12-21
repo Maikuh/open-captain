@@ -393,6 +393,22 @@ static void test_feedback_sources(void) {
     assert(fixture.view.leds[1][0] == 0xff0000 && controller.keys[1].step == 1);
 }
 
+static void test_page_select_cc(void) {
+    start(0, 0);
+    static McPage page;
+    assert(load_text(&page, "[GlobalSetup]\npage_select_cc=[2][64]\n") && page.page_select_cc.first_cc == 64);
+    assert(!load_text(&page, "[GlobalSetup]\npage_select_cc=[0][64]\n"));
+    assert(!load_text(&page, "[GlobalSetup]\npage_select_cc=[2]\n"));
+    controller.pages[controller.page_slot].page_select_cc = (McPageSelectCc){2, 64};
+    input((uint8_t[]){0xb1, 65, 0, 65 + 50, 127}, 5);
+    input((uint8_t[]){0xb0, 65, 127}, 3);
+    poll(0, 10);
+    assert(controller.view.page_index == 0);
+    input((uint8_t[]){0xb1, 65, 127}, 3);
+    poll(0, 20);
+    assert(controller.view.page_index == 1);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2275,6 +2291,7 @@ int main(void) {
     test_gesture_leds();
     test_scene_resets_stomps();
     test_feedback_sources();
+    test_page_select_cc();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

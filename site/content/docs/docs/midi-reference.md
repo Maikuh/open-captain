@@ -75,6 +75,8 @@ Send on `externalmidicontrolch`. The raw CC status byte is `B0` on channel 1 and
 | 20 | 0–99 | Load an existing `pageN.txt` by its slot | `BF 14 00` loads `page0.txt` |
 | 21–30 | 1–10 | Set a switch’s next cycle step and update its LED | `BF 15 02` sets switch 1 to step 2 and uses `ledcolor1` |
 
+To load pages with one CC number each instead of CC20's value, set [`page_select_cc`](supermode.md#load-a-page-from-the-host).
+
 Each gesture value runs its assigned action directly. The cycle-step CC updates the switch without running its action and requires the step to exist in that switch’s `keytimes` cycle. It uses `ledcolor0` for value `1`, `ledcolor1` for value `2`, and so on.
 
 ## Switch state feedback
