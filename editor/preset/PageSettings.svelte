@@ -57,11 +57,12 @@
 <details>
   <summary>MIDI settings</summary>
   <div class="checks">
-    <SettingField {editor} {onset} kind="checkbox" name="midithrough" label="Forward USB ↔ DIN" fallback="off" />
     <SettingField {editor} {onset} kind="checkbox" name="externalmidicontrol" label="External control" fallback="off" />
     <SettingField {editor} {onset} kind="checkbox" name="pc_bank_preselect" label="Preselect PC banks" fallback="off" />
   </div>
   <div class="form-grid">
+    <SettingField {editor} {onset} kind="select" name="midithrough" label="MIDI thru" fallback="off"
+      options={[["off", "Off"], ["on", "USB ↔ DIN"], ["all", "USB ↔ DIN and DIN IN → OUT"]]} />
     <SettingField {editor} {onset} kind="number" name="externalmidicontrolch" label="Control channel" fallback="16" min={1} max={16} />
     <OptionalCcField {editor} {onset} id="page-load-cc" name="page_load_cc" label="Page load CC" placeholder="[1][102][0]"
       describedby="page-load-help" check={pageLoadCcError} />

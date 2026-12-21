@@ -146,4 +146,4 @@ On pages with `kemper_player = [on]`, the [Kemper Player integration](supermode.
 
 - [Expression pickup](supermode.md#expression-pickup-curves-and-endpoint-actions) uses the latest available value for its configured CC and channel.
 - [MIDI Clock Follow](supermode.md#midi-clock) listens for Timing Clock (`F8`) and transport Start (`FA`), Continue (`FB`), and Stop (`FC`) on the selected input.
-- With `midithrough = [on]`, unhandled messages can pass between USB and the active DIN or wireless port. This includes Universal Identity Requests, which Open Captain can route to another device. SysEx frames can be up to 64 bytes including `F0` and `F7`.
+- With `midithrough = [on]` or `[all]`, unhandled messages can pass between USB and the active DIN or wireless port. This includes Universal Identity Requests, which Open Captain can route to another device. SysEx frames can be up to 64 bytes including `F0` and `F7`.

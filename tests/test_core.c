@@ -524,6 +524,21 @@ static void test_cc_ramp(void) {
     #undef LAST
 }
 
+static void test_din_thru(void) {
+    static McPage page;
+    assert(!load_text(&page, "[GlobalSetup]\nmidithrough=[both]\n"));
+    assert(load_text(&page, "[GlobalSetup]\nmidithrough=[all]\nmidithrough=[on]\n") && page.through && !page.din_through);
+    start_text("[GlobalSetup]\nmidithrough=[all]\n");
+    const uint8_t clock_and_cc[] = {0xb0, 7, 0xf8, 100};
+    for (unsigned i = 0; i < sizeof(clock_and_cc); ++i) mc_controller_midi(&controller, MC_DIN, clock_and_cc[i]);
+    assert(fixture.midi_count == 2 && fixture.midi[0][0] == 0xf8 && fixture.midi[1][2] == 100);
+    input((uint8_t[]){0xb0, 7, 5}, 3);
+    assert(fixture.midi_count == 3 && fixture.midi[2][2] == 5);
+    start_text("[GlobalSetup]\nmidithrough=[on]\n");
+    for (unsigned i = 0; i < sizeof(clock_and_cc); ++i) mc_controller_midi(&controller, MC_DIN, clock_and_cc[i]);
+    assert(!fixture.midi_count);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2410,6 +2425,7 @@ int main(void) {
     test_bank_preselect();
     test_double_press();
     test_cc_ramp();
+    test_din_thru();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

@@ -413,7 +413,6 @@ static Field global_settings(McPage *page, const char *key, char *value, const v
         PAGE_FIELD(pc_bank_select, 10), PAGE_FIELD(wireless_id, 99), PAGE_FIELD(wireless_db, 14),
     };
     static const Setting switches[] = {
-        {"midithrough", offsetof(McPage, through), 0},
         {"externalmidicontrol", offsetof(McPage, external), 0},
         {"ledselectlowlight", offsetof(McPage, dim_selection), 0},
         {"pc_bank_preselect", offsetof(McPage, bank_preselect), 0},
@@ -460,6 +459,12 @@ static Field global_settings(McPage *page, const char *key, char *value, const v
         if (!number(first, field->max, &n) || (!n && (field->max == 16 || field->max == 128)))
             return INVALID;
         *((uint8_t *)page + field->offset) = (uint8_t)n;
+        return VALID;
+    }
+    if (same(key, "midithrough")) {
+        page->din_through = same(first, "all");
+        if (!page->din_through) return boolean(first, &page->through) ? VALID : INVALID;
+        page->through = true;
         return VALID;
     }
     for (unsigned i = 0; i < COUNT_OF(switches); ++i) {

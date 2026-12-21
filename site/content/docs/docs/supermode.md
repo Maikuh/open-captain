@@ -254,7 +254,7 @@ Use the [MIDI quick reference](midi-reference.md) for switch IDs, incoming CC va
 | --- | --- |
 | Send | Switch actions and expression assignments send to USB MIDI and the DIN output. A switch can send CC, Program Change, notes, SysEx, and other supported commands. |
 | Receive | USB and DIN each have their own input parser. With `externalmidicontrol = [on]`, the pedal accepts the [control CCs and LED RGB requests](#external-midi-control). Kemper Player pages also interpret Player feedback. |
-| Forward | With `midithrough = [on]`, other incoming messages travel from USB to DIN or DIN to USB. The controller consumes matching local control and feedback messages. Leave thru off when a host already echoes between those ports to avoid a loop. |
+| Forward | With `midithrough = [on]`, other incoming messages travel from USB to DIN or DIN to USB. The controller consumes matching local control and feedback messages. Leave thru off when a host already echoes between those ports to avoid a loop. `[all]` also repeats DIN IN on DIN OUT, for [chained pedals](#chain-pedals-over-din). |
 
 Program Change and Control Change messages received on either port also update the pedal's own state. `value_inc`, `value_dec`, `bank_inc`, `bank_dec`, and `autoN` continue from the program or value the host or rig last reported, and a `[CCT]` toggle treats values of 64 and up as on. Messages used by external control or host display text are left out. A Program Change carries 0–127, so a page with a higher `pc_bank_select` keeps its current group of 128.
 
@@ -265,6 +265,16 @@ short_dw1 = [SysEx][0x7E][0x7F][0x06][0x01][END]
 ```
 
 That assignment sends the universal Identity Request `F0 7E 7F 06 01 F7`. The [MIDI feedback example](/examples/midi-feedback/page0.txt) has the request on **1** and a CC test on **2**. With thru enabled, a DIN device's reply can reach the host over USB. [MIDI Association Universal SysEx table](https://midi.org/midi-1-0-universal-system-exclusive-messages)
+
+### Chain pedals over DIN
+
+`midithrough = [on]` moves messages between USB and DIN only. Set `midithrough = [all]` to also repeat what arrives on DIN IN at DIN OUT, so every pedal in a chain sees the host's messages.
+
+1. Connect the first pedal to the host over USB and set it to `[on]`.
+2. Connect each DIN OUT to the next pedal's DIN IN and set those pedals to `[all]`. Leave their USB ports disconnected from the host.
+3. To send the later pedals' messages back to the host, connect the last DIN OUT to the first pedal's DIN IN.
+
+A closed chain also returns the host's own messages to it. The first pedal must stay on `[on]` when the chain is closed. A ring where every pedal uses `[all]` repeats each message forever, and so does a host that echoes the first pedal's messages back to it. Pedals consume the external control CCs and LED SysEx that they act on, so give each pedal its own `externalmidicontrolch`, and use switch feedback, which always passes through, for shared LED states. With Wireless MIDI on, `[all]` behaves like `[on]`.
 
 ### External MIDI control
 

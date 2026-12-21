@@ -193,6 +193,7 @@ static void model_settings(void) {
         snprintf(text, sizeof(text), "[%u][%u]", page.page_select_cc.channel, page.page_select_cc.first_cc);
     else snprintf(text, sizeof(text), "[off]");
     setting_text("page_select_cc", text);
+    setting_text("midithrough", page.din_through ? "all" : page.through ? "on" : "off");
     const struct { const char *name; unsigned value; } numbers[] = {
         {"ledbright", page.led_brightness}, {"screenbright", page.screen_brightness},
         {"lowlightlevel", page.low_light}, {"externalmidicontrolch", page.external_ch},
@@ -205,7 +206,7 @@ static void model_settings(void) {
     };
     for (size_t i = 0; i < sizeof(numbers) / sizeof(numbers[0]); ++i) setting_number(numbers[i].name, numbers[i].value);
     const struct { const char *name; bool value; } switches[] = {
-        {"midithrough", page.through}, {"externalmidicontrol", page.external},
+        {"externalmidicontrol", page.external},
         {"ledselectlowlight", page.dim_selection},
         {"pc_bank_preselect", page.bank_preselect}, {"battery_charge", page.battery_charge}, {"kemper_player", page.kemper_player},
         {"display_battery", page.display_battery}, {"display_expression", page.display_expression},

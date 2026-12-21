@@ -276,6 +276,7 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
     if (page->through && mc->platform.midi) {
         const McPort target = rx->port == MC_USB ? mc_view_midi_port(&mc->view) : MC_USB;
         mc->platform.midi(mc->platform.context, target, bytes, length);
+        if (page->din_through && rx->port == MC_DIN) mc->platform.midi(mc->platform.context, MC_DIN, bytes, length);
     }
 }
 
