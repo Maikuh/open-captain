@@ -610,6 +610,19 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
         key->steps = (uint8_t)n;
         return VALID;
     }
+    if (same(name, "ledgesture")) {
+        uint8_t long_leds = 0;
+        const bool split = !same(first, "off");
+        for (unsigned led = 0; split && led < 3; ++led) {
+            if (!first || (!same(first, "short") && !same(first, "long"))) return INVALID;
+            if (same(first, "long")) long_leds |= (uint8_t)(1u << led);
+            first = next_token(&tokens);
+        }
+        if ((split && first) || next_token(&tokens) || tokens.bad) return INVALID;
+        key->split_leds = split;
+        key->led_gestures = long_leds;
+        return VALID;
+    }
     if (same(name, "ledcontrol")) {
         key->host_light = same(first, "host");
         return key->host_light || same(first, "local") ? VALID : INVALID;

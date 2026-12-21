@@ -324,6 +324,27 @@ static void test_host_controlled_light(void) {
     assert(fixture.view.leds[0][0] == 0xff0000 && controller.selected[0] == 2 && fixture.view.leds[2][0] == 0x0000ff);
 }
 
+static void test_gesture_leds(void) {
+    static McPage rejected;
+    assert(!load_text(&rejected, "[key1]\nledgesture=[short][long]\n"));
+    assert(!load_text(&rejected, "[key1]\nledgesture=[short][short][long][long]\n"));
+    assert(!load_text(&rejected, "[key1]\nledgesture=[short][maybe][long]\n"));
+    start_text("[GlobalSetup]\nledbright=[100]\n[key1]\nledgesture=[short][short][long]\n"
+               "ledcolor0=[0x000001][0x000001][0x000002]\nledcolor1=[0x00ff00][0x00ff00][0xff0000]\n"
+               "short_up1=[1][CCT][20][127]\nlong1=[1][CCT][21][127]\n");
+    set_keys(MC_KEY_1, 10);
+    assert(fixture.view.leds[0][0] == 1 && fixture.view.leds[0][2] == 2);
+    set_keys(0, 40);
+    assert(fixture.view.leds[0][0] == 0x00ff00 && fixture.view.leds[0][2] == 2);
+    set_keys(MC_KEY_1, 100);
+    poll(MC_KEY_1, 1200);
+    set_keys(0, 1300);
+    assert(fixture.midi_count == 2 && fixture.view.leds[0][1] == 0x00ff00 && fixture.view.leds[0][2] == 0xff0000);
+    input((uint8_t[]){0xb0, 20, 0}, 3);
+    poll(0, 1400);
+    assert(fixture.view.leds[0][0] == 1 && fixture.view.leds[0][2] == 0xff0000);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2203,6 +2224,7 @@ int main(void) {
     test_led_animation();
     test_momentary_light();
     test_host_controlled_light();
+    test_gesture_leds();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

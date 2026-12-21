@@ -248,6 +248,12 @@ static void model_keys(void) {
         editor_model_key(key, config->steps, config->light_mode, feedback->status, feedback->number,
                          feedback->off, feedback->on, feedback->count, feedback->values);
         model_animations(key);
+        if (config->split_leds) {
+            char value[24] = "";
+            for (unsigned led = 0; led < 3; ++led)
+                strcat(value, config->led_gestures & (1u << led) ? "[long]" : "[short]");
+            key_setting(key, "ledgesture", value);
+        }
         if (config->host_light) key_setting(key, "ledcontrol", "[host]");
         for (unsigned step = 0; step < MC_STEPS; ++step) {
             for (unsigned event = 0; event < MC_EVENTS; ++event) {

@@ -112,6 +112,7 @@ typedef struct {
     McClock clock;
     McKemper kemper;
     int8_t key_effect[MC_KEYS];
+    uint16_t gesture_toggle[MC_KEYS][2]; /* First [CCT] of the short and long gestures, 0 for none. */
     uint16_t pc_channels; /* Channels the page sends Program Change on. */
     McExpression expressions[2];
     uint8_t expression_position[2], last_exp[2], encoder_value, encoder_pressed;

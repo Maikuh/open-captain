@@ -26,6 +26,12 @@
     ["+ Previous page", "[preset][value_dec]"], ["+ Page picker", "[page_picker]"], ["+ MIDI panic", "[panic]"],
   ];
 
+  const gestureLedChoices = [
+    ["[off]", "The current step"], ["[short][short][long]", "Short, short, long toggles"],
+    ["[short][long][long]", "Short, long, long toggles"],
+  ];
+
+  const gestureLeds = $derived(keySetting(editor.page, editor.selectedKey, "ledgesture"));
   const key = $derived(keyModel(editor.page, editor.selectedKey));
   let cycleLength = $derived(key.steps);
   const storedName = $derived(eventName(editor.page, editor.selectedKey, editor.actionSetting));
@@ -114,6 +120,12 @@
       label="Selected step LED colors" placeholder="[0x287BFF][0xFFFFFF][0x287BFF]"
       value={colorText(editor.page, editor.selectedKey, editor.currentStep)}
       oncommit={(colors) => onset("ledcolor" + editor.currentStep, colors)} />
+    <label>LEDs show
+      <select value={gestureLeds} onchange={(event) => onset("ledgesture", event.currentTarget.value)}>
+        {#each gestureLedChoices as [value, name] (value)}<option {value}>{name}</option>{/each}
+        {#if !gestureLedChoices.some(([value]) => value === gestureLeds)}<option value={gestureLeds}>{gestureLeds}</option>{/if}
+      </select>
+    </label>
     <LedAnimationField label="Idle animation" value={keySetting(editor.page, editor.selectedKey, "ledanim0")}
       oncommit={(animation) => onset("ledanim0", animation)} />
     <LedAnimationField label="Step animation" value={keySetting(editor.page, editor.selectedKey, "ledanim" + editor.currentStep)}

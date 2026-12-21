@@ -322,6 +322,21 @@ ledcontrol = [host]
 feedback = [CCSteps][1][27][0][64][127]
 ```
 
+### Show short and long toggles on one ring
+
+A switch can run one toggle on a short press and another on hold. Set `ledgesture` to one entry per LED, `[short]` or `[long]`, and each LED shows whether that gesture's `[CCT]` toggle is on. On uses `ledcolor1` and off uses `ledcolor0`, and both take three values, so every LED has its own pair of colors.
+
+```text
+[key1]
+ledgesture = [short][short][long]
+ledcolor0 = [0x001800][0x001800][0x180000]
+ledcolor1 = [0x00FF00][0x00FF00][0xFF0000]
+short_up1 = [1][CCT][20][127]
+long1 = [1][CCT][21][127]
+```
+
+The first `[CCT]` in the press or release commands belongs to `[short]`, and the first in the hold or long-release commands belongs to `[long]`. A CC received for either toggle updates its LEDs, so a host can report both effects without a `feedback` line. The setting does not apply to scene groups. In the editor, use **LED colors → LEDs show**.
+
 ### MIDI panic
 
 Assign `[panic]` as the first command of a hold gesture, or use **+ MIDI panic** in the editor. It cancels queued commands and stops the Time Engine, then sends Sustain Off and All Notes Off on all 16 channels over USB and the selected DIN/wireless route. A finished unsaved take remains in memory. The [Stage example](/examples/supersetup/page0.txt) has panic on a hold of **D**.

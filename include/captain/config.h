@@ -64,6 +64,8 @@ typedef struct {
     McAnimation animations[MC_STEPS + 1];
     uint16_t color_set;
     uint8_t steps, light_mode;
+    uint8_t led_gestures; /* Bit N set: LED N shows the long gesture's toggle instead of the short one's. */
+    bool split_leds;
     bool host_light; /* Only incoming MIDI changes the ring and scene selection. */
     McKeyFeedback feedback;
 } McKeyConfig;

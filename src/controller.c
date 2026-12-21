@@ -156,9 +156,30 @@ static int key_effect(const McPage *page, unsigned index) {
     return -1;
 }
 
+static uint16_t gesture_toggle(const McPage *page, unsigned index, bool long_gesture) {
+    const McKeyConfig *key = &page->keys[index];
+    const McEvent events[2] = {long_gesture ? MC_HOLD : MC_DOWN, long_gesture ? MC_LONG_UP : MC_UP};
+    for (unsigned step = 0; step < key->steps; ++step)
+        for (unsigned e = 0; e < 2; ++e)
+            for (uint16_t id = key->events[step][events[e]].first; id; id = page->commands[id].next)
+                if (page->commands[id].opcode == MC_CMD_TOGGLE) return id;
+    return 0;
+}
+
+static bool toggle_is_on(const McController *mc, const McCommand *command) {
+    const unsigned channel = command->channel - 1u, number = command->number;
+    const int effect = mc->view.page->kemper_player ? mc_kemper_effect_for_cc(number) : -1;
+    if (effect >= 0 && (mc->kemper.effect_known & (1u << effect)))
+        return (mc->kemper.effect_enabled >> effect) & 1u;
+    return (mc->toggle_on[channel][number / 8] >> (number % 8)) & 1u;
+}
+
 static void set_page(McController *mc, McPage *page) {
     mc->view.page = page;
     for (unsigned i = 0; i < MC_KEYS; ++i) mc->key_effect[i] = (int8_t)key_effect(page, i);
+    for (unsigned i = 0; i < MC_KEYS; ++i)
+        for (unsigned g = 0; g < 2; ++g)
+            mc->gesture_toggle[i][g] = page->keys[i].split_leds ? gesture_toggle(page, i, g) : 0;
     mc->pc_channels = 0;
     for (unsigned i = 1; i < page->command_count; ++i) {
         const McCommand *command = &page->commands[i];
@@ -536,11 +557,16 @@ static void display(McController *mc) {
                 else light /= 10;
             }
         }
-        const McAnimation animation = unselected ? (McAnimation){0} : key->animations[step];
-        if (!(key->color_set & (1u << step))) step = 0;
         for (unsigned led = 0; led < 3; ++led) {
+            unsigned shown = step;
+            if (key->split_leds && key->light_mode < MC_SELECT) {
+                const uint16_t toggle = mc->gesture_toggle[i][(key->led_gestures >> led) & 1u];
+                shown = toggle && toggle_is_on(mc, &page->commands[toggle]) ? 1 : 0;
+            }
+            const McAnimation animation = unselected ? (McAnimation){0} : key->animations[shown];
+            if (!(key->color_set & (1u << shown))) shown = 0;
             const uint32_t color = state->rgb_override ? scaled(state->override[led], page->led_brightness)
-                                                      : scaled(key->colors[step][led], animated_light(mc, animation, led, light));
+                                                      : scaled(key->colors[shown][led], animated_light(mc, animation, led, light));
             changed |= mc->view.leds[i][led] != color;
             mc->view.leds[i][led] = color;
         }
