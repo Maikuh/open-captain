@@ -1,9 +1,13 @@
 ---
+import { Icon } from "@astrojs/starlight/components";
 import Search from "virtual:starlight/components/Search";
 import SiteTitle from "virtual:starlight/components/SiteTitle";
 import SocialIcons from "virtual:starlight/components/SocialIcons";
 import SiteNav from "./SiteNav.astro";
 import ThemeToggle from "./ThemeToggle.astro";
+
+// Pages with a sidebar already get Starlight's own menu on small screens.
+const { hasSidebar } = Astro.locals.starlightRoute;
 ---
 
 <div class="header">
@@ -13,6 +17,15 @@ import ThemeToggle from "./ThemeToggle.astro";
     <SiteNav />
     <div class="sl-flex controls"><ThemeToggle /><SocialIcons /></div>
   </div>
+  {!hasSidebar && (
+    <details class="mobile-menu md:sl-hidden print:hidden">
+      <summary aria-label="Menu"><Icon name="bars" /></summary>
+      <div class="mobile-panel">
+        <SiteNav />
+        <div class="sl-flex controls"><ThemeToggle /><SocialIcons /></div>
+      </div>
+    </details>
+  )}
 </div>
 
 <style>
@@ -46,6 +59,29 @@ import ThemeToggle from "./ThemeToggle.astro";
   .controls :global(a:hover) { color: var(--sl-color-white); }
   .controls :global(svg) { font-size: 1.25rem; }
 
+  .mobile-menu summary {
+    display: flex;
+    padding: .5rem;
+    margin: -.5rem;
+    list-style: none;
+    font-size: 1.5rem;
+    color: var(--sl-color-white);
+    cursor: pointer;
+  }
+  .mobile-menu summary::-webkit-details-marker { display: none; }
+  .mobile-panel {
+    position: absolute;
+    inset: 100% 0 auto;
+    display: grid;
+    gap: 1rem;
+    padding: 1rem var(--sl-nav-pad-x) 1.25rem;
+    border-block-end: 1px solid var(--sl-color-hairline-shade);
+    background: var(--sl-color-bg-nav);
+  }
+  .mobile-panel :global(.site-nav) { flex-direction: column; align-items: stretch; gap: 0; }
+  .mobile-panel :global(.site-nav a) { padding-block: .75rem; font-size: var(--sl-text-base); }
+  .mobile-panel .controls { padding: 0; border: 0; }
+
   @media (min-width: 50rem) {
     :global(:root[data-has-sidebar]) { --__sidebar-pad: calc(2 * var(--sl-nav-pad-x)); }
     :global(:root:not([data-has-toc])) { --__toc-width: 0rem; }
@@ -66,3 +102,16 @@ import ThemeToggle from "./ThemeToggle.astro";
     }
   }
 </style>
+
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>(".mobile-menu");
+  const close = () => { if (menu) menu.open = false; };
+  document.addEventListener("click", (event) => {
+    if (menu?.open && !menu.contains(event.target as Node)) close();
+  });
+  menu?.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    close();
+    menu.querySelector("summary")?.focus();
+  });
+</script>

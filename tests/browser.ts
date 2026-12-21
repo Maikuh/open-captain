@@ -4,7 +4,7 @@ import { serveSite, siteOrigin } from "./site-server.ts";
 export interface TestContext {
   context: BrowserContext;
   /** Opens a page of the built site and fails the test on uncaught page errors. */
-  open(path: string, prepare?: (page: Page) => Promise<void>): Promise<Page>;
+  open(path: string, prepare?: (page: Page) => Promise<unknown>): Promise<Page>;
 }
 
 export interface BrowserTest {
