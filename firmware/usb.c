@@ -247,6 +247,7 @@ void mc_usb_midi_panic(void) {
     if (!setup_mode && tud_midi_mounted() && !tud_suspended()) mc_midi_queue_panic(&midi_tx);
 }
 
+bool mc_usb_midi_fits(unsigned bytes) { return mc_midi_queue_fits(&midi_tx, (bytes + 2u) / 3u); }
 uint32_t mc_usb_midi_dropped(void) { return midi_tx.dropped; }
 
 void tud_umount_cb(void) {
@@ -274,6 +275,9 @@ void mc_usb_poll(McController *mc) {
     }
     uint8_t rx[64];
     for (unsigned chunk = 0; mc && chunk < 4; ++chunk) {
+        /* DIN is far slower than USB. Leaving data unread makes the host wait during a long SysEx. */
+        if (mc->midi_rx[MC_USB].exclusive && mc->view.page->through &&
+            !mc_board_midi_fits(2u * MC_MIDI_MAX)) break;
         const unsigned size = tud_midi_stream_read(rx, sizeof(rx));
         for (unsigned i = 0; i < size; ++i) mc_controller_midi(mc, MC_USB, rx[i]);
         if (size < sizeof(rx)) break;

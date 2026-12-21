@@ -19,8 +19,8 @@ void ctl_out(McController *mc, const uint8_t *bytes, unsigned length) {
     if (!mc->platform.midi) return;
     if (length == 3 && (bytes[0] & 0xf0u) == 0xb0)
         mc->known_cc[bytes[0] & 0x0fu][bytes[1]] = bytes[2];
-    mc->platform.midi(mc->platform.context, MC_USB, bytes, length);
-    mc->platform.midi(mc->platform.context, mc_view_midi_port(&mc->view), bytes, length);
+    ctl_send(mc, MC_USB, bytes, length);
+    ctl_send(mc, mc_view_midi_port(&mc->view), bytes, length);
     if (mc->command_midi) show_midi(mc, bytes, length);
     ctl_remember_recording(mc, bytes, length);
 }
@@ -436,6 +436,7 @@ static bool command_run(McController *mc, const McCommand *command) {
         case MC_CMD_PANIC:
             ctl_track_panic(mc);
             ctl_cancel_ramps(mc);
+            ctl_thru_panic(mc);
             ctl_disarm_keys(mc);
             mc->read_job = mc->write_job;
             mc->pending_page = MC_NO_PAGE;
@@ -495,8 +496,8 @@ static void jobs(McController *mc) {
             uint8_t bytes[3];
             if (page_load_message(mc, bytes)) {
                 const McPort port = mc_view_midi_port(&mc->view);
-                mc->platform.midi(mc->platform.context, MC_USB, bytes, sizeof(bytes));
-                mc->platform.midi(mc->platform.context, port, bytes, sizeof(bytes));
+                ctl_send(mc, MC_USB, bytes, sizeof(bytes));
+                ctl_send(mc, port, bytes, sizeof(bytes));
                 show_midi(mc, bytes, sizeof(bytes));
             }
         } else {
@@ -718,6 +719,7 @@ void mc_controller_poll(McController *mc, uint16_t keys, uint32_t now) {
     ctl_play_track(mc);
     jobs(mc);
     ctl_poll_ramps(mc);
+    ctl_thru_poll(mc);
     ctl_kemper_poll(mc, now);
     display(mc);
 }

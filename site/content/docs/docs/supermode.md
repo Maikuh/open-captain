@@ -258,13 +258,13 @@ Use the [MIDI quick reference](midi-reference.md) for switch IDs, incoming CC va
 
 Program Change and Control Change messages received on either port also update the pedal's own state. `value_inc`, `value_dec`, `bank_inc`, `bank_dec`, and `autoN` continue from the program or value the host or rig last reported, and a `[CCT]` toggle treats values of 64 and up as on. Messages used by external control or host display text are left out. A Program Change carries 0–127, so a page with a higher `pc_bank_select` keeps its current group of 128.
 
-To send SysEx, put each seven-bit payload byte in brackets. Use decimal or `0x` hex notation. The command adds `F0` and `F7`; `[END]` terminates the assignment. Open Captain supports up to 64 bytes per complete message, including those two delimiters, in either direction.
+To send SysEx, put each seven-bit payload byte in brackets. Use decimal or `0x` hex notation. The command adds `F0` and `F7`; `[END]` terminates the assignment. A switch can send up to 64 bytes per complete message, including those two delimiters.
 
 ```text
 short_dw1 = [SysEx][0x7E][0x7F][0x06][0x01][END]
 ```
 
-That assignment sends the universal Identity Request `F0 7E 7F 06 01 F7`. The [MIDI feedback example](/examples/midi-feedback/page0.txt) has the request on **1** and a CC test on **2**. With thru enabled, a DIN device's reply can reach the host over USB. [MIDI Association Universal SysEx table](https://midi.org/midi-1-0-universal-system-exclusive-messages)
+That assignment sends the universal Identity Request `F0 7E 7F 06 01 F7`. The [MIDI feedback example](/examples/midi-feedback/page0.txt) has the request on **1** and a CC test on **2**. With thru enabled, a DIN device's reply can reach the host over USB. Thru has no length limit, so patch dumps pass between a computer and a device. While a long message passes to a port, the pedal's own messages for that port wait until it ends, and clock keeps running. A dump of 4 KB takes about 1.3 seconds over DIN. A message whose sender stops for a second is closed, and [MIDI diagnostics](#midi-diagnostics) counts it. [MIDI Association Universal SysEx table](https://midi.org/midi-1-0-universal-system-exclusive-messages)
 
 ### Chain pedals over DIN
 
@@ -419,7 +419,7 @@ The transport queues reserve space for note and sustain releases and for the ful
 
 ### MIDI diagnostics
 
-In the [MIDI Monitor](/monitor/), select the pedal's USB MIDI input and output, enable **Include SysEx**, and choose **Open Captain MIDI diagnostics**. The reply in Activity shows USB output messages dropped, DIN or wireless output messages dropped, UART receive overrun events, the longest interval between performance-loop polls in microseconds, and switch commands dropped from a full queue. The first four accumulate from power-on. Dropped commands reset after USB Setup. The poll interval helps locate stalls, and a MIDI capture measures clock timing on the wire.
+In the [MIDI Monitor](/monitor/), select the pedal's USB MIDI input and output, enable **Include SysEx**, and choose **Open Captain MIDI diagnostics**. The reply in Activity shows USB output messages dropped, DIN or wireless output messages dropped, UART receive overrun events, the longest interval between performance-loop polls in microseconds, switch commands dropped from a full queue, and long SysEx messages cut short. The first four accumulate from power-on. The last two reset after USB Setup. The poll interval helps locate stalls, and a MIDI capture measures clock timing on the wire.
 
 ### Host display text
 

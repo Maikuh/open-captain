@@ -14,6 +14,13 @@ static const char *const pages[] = {
     "[keyB]\nshort_dw1=[preset][value_inc] [timeengine][begin]\n",
     "[GlobalSetup]\nkemper_player=[on]\nmidithrough=[on]\n[key1]\nshort_dw1=[1][PC][1][-]\n"
     "[key3]\nshort_dw1=[1][CCT][17][127]\n",
+    "[GlobalSetup]\nmidithrough=[all]\npc_bank_preselect=[on]\npc_bank_select=[2]\npage_select_cc=[1][100]\ndouble_ms=[100]\n"
+    "[key1]\nledmode=[select1]\nfeedback=[PC][1][1]\nfeedback2=[CC][1][21][0][127]\nledanim1=[spin][beat]\nshort_dw1=[1][PC][auto1][-]\n"
+    "[key2]\nledreset=[select1]\nledgesture=[short][short][long]\nkeytimes=[2]\nshort_up1=[1][CCT][20][127]\nlong1=[1][CCT][22][10]\n"
+    "double1=[1][CCRamp][7][0][127][200][reverse]\ndouble2=[1][PC][bank_inc][-]\n"
+    "[key3]\nledmode=[momentary]\nshort_dw1=[1][CCRamp][7][127][0][60000][reset] [1][CCRamp][8][0][9][10][hold]\n"
+    "[key4]\nledcontrol=[host]\nfeedback=[CC][1][20][0][127]\nfeedback4=[PC][1][3]\nshort_up1=[1][CCRamp][9][0][5][50][hold]\n"
+    "[key5]\nledmode=[momentary_inverse]\nshort_dw1=[1][PC][bank_dec][-]\nlong1=[panic]\n",
 };
 
 typedef struct { const char *text; } Source;
@@ -69,7 +76,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         .has_track = has_track, .load_track = load_track, .save_track = save_track};
     uint32_t now = 0;
     uint16_t keys = 0;
-    mc_controller_init(&mc, platform, 0, 0, now);
+    mc_controller_init(&mc, platform, size ? (data[0] >> 1) % 3u : 0, 0, now);
     if (size && data[0] & 1) {
         mc_controller_set_settings(&mc, (McSettings){.clock_mode = MC_CLOCK_FOLLOW_USB,
                                                      .track_start = MC_TRACK_LOOP_1_BAR});

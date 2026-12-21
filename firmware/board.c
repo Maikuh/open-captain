@@ -267,6 +267,7 @@ void mc_board_midi_panic(const McView *view) {
     mc_midi_queue_panic(&midi_tx);
 }
 
+bool mc_board_midi_fits(unsigned bytes) { return mc_midi_queue_fits(&midi_tx, bytes); }
 uint32_t mc_board_midi_dropped(void) { return midi_tx.dropped; }
 uint32_t mc_board_midi_overruns(void) { return midi_overruns; }
 

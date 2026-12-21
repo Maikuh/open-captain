@@ -13,6 +13,11 @@ static void send(void *context, McPort port, const uint8_t *data, unsigned lengt
     else if (port == mc_view_midi_port(&controller.view)) mc_board_midi(&controller.view, data, length);
 }
 
+static bool midi_room(void *context, McPort port, unsigned length) {
+    (void)context;
+    return port == MC_USB ? mc_usb_midi_fits(length) : mc_board_midi_fits(length);
+}
+
 static void send_midi_panic(void *context) {
     (void)context;
     mc_usb_midi_panic();
@@ -148,7 +153,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
         .has_page = mc_storage_page_exists, .load_page = mc_storage_load_page,
         .remember_page = mc_storage_remember_page,
         .save_setting = mc_storage_save_setting,
-        .midi = send, .midi_panic = send_midi_panic, .midi_diagnostics = midi_diagnostics, .hid = mc_usb_hid,
+        .midi = send, .midi_room = midi_room, .midi_panic = send_midi_panic, .midi_diagnostics = midi_diagnostics, .hid = mc_usb_hid,
         .show = mc_board_show, .has_track = mc_storage_track_exists,
         .load_track = mc_storage_load_track, .save_track = mc_storage_save_track
     };

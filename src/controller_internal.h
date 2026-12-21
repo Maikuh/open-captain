@@ -43,6 +43,14 @@ void ctl_release_ramps(McController *mc, unsigned key);
 void ctl_cancel_ramps(McController *mc);
 void ctl_poll_ramps(McController *mc);
 
+/* controller_thru.c: MIDI thru, and output that must not interrupt a long SysEx. */
+bool ctl_is_sysex_fragment(const uint8_t *bytes, unsigned length);
+void ctl_send(McController *mc, McPort port, const uint8_t *bytes, unsigned length);
+void ctl_thru(McController *mc, McPort from, const uint8_t *bytes, unsigned length);
+void ctl_thru_source_lost(McController *mc, McPort from);
+void ctl_thru_panic(McController *mc);
+void ctl_thru_poll(McController *mc);
+
 /* controller_menu.c: menu, page picker, settings editor, encoder. */
 void ctl_open_menu(McController *mc);
 void ctl_picker_open(McController *mc);

@@ -117,7 +117,7 @@ On models with a color screen, set `display_text_ch = [1]` under `[GlobalSetup]`
 
 ## Diagnostics SysEx
 
-Send `F0 7D 4F 43 01 F7` over USB. The reply on USB is 31 bytes and starts with `F0 7D 4F 43 02`. Five counters follow in this order, then `F7` ends the message.
+Send `F0 7D 4F 43 01 F7` over USB. The reply on USB is 36 bytes and starts with `F0 7D 4F 43 02`. Six counters follow in this order, then `F7` ends the message.
 
 | Counter | Meaning |
 | --- | --- |
@@ -126,8 +126,9 @@ Send `F0 7D 4F 43 01 F7` over USB. The reply on USB is 31 bytes and starts with 
 | 3 | UART receive overrun events, counting a full UART FIFO or a lapped DMA receive ring |
 | 4 | Longest interval between performance-loop polls, in microseconds |
 | 5 | Switch commands dropped because 63 were already waiting, since the last USB Setup |
+| 6 | Long SysEx messages cut short in MIDI thru, plus messages lost while one passed through, since the last USB Setup |
 
-Each counter is an unsigned 32-bit value encoded in five 7-bit bytes, least significant group first. For example, `01 01 00 00 00` decodes to 129. The other counters accumulate from power-on. Firmware up to 0.2.32 replies with 26 bytes and omits counter 5. The MIDI Monitor’s **Open Captain MIDI diagnostics** option decodes the reply.
+Each counter is an unsigned 32-bit value encoded in five 7-bit bytes, least significant group first. For example, `01 01 00 00 00` decodes to 129. The other counters accumulate from power-on. Firmware up to 0.2.32 replies with 26 bytes and omits counters 5 and 6, and 0.2.33 replies with 31 bytes and omits counter 6. The MIDI Monitor’s **Open Captain MIDI diagnostics** option decodes the reply.
 
 ## Kemper Player feedback
 
@@ -146,4 +147,4 @@ On pages with `kemper_player = [on]`, the [Kemper Player integration](supermode.
 
 - [Expression pickup](supermode.md#expression-pickup-curves-and-endpoint-actions) uses the latest available value for its configured CC and channel.
 - [MIDI Clock Follow](supermode.md#midi-clock) listens for Timing Clock (`F8`) and transport Start (`FA`), Continue (`FB`), and Stop (`FC`) on the selected input.
-- With `midithrough = [on]` or `[all]`, unhandled messages can pass between USB and the active DIN or wireless port. This includes Universal Identity Requests, which Open Captain can route to another device. SysEx frames can be up to 64 bytes including `F0` and `F7`.
+- With `midithrough = [on]` or `[all]`, unhandled messages can pass between USB and the active DIN or wireless port. This includes Universal Identity Requests, which Open Captain can route to another device. SysEx of any length passes through. Open Captain itself acts on messages up to 64 bytes.

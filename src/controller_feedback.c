@@ -31,8 +31,8 @@ void ctl_kemper_poll(McController *mc, uint32_t now) {
     const unsigned length = mc_kemper_tick(&mc->kemper, now, message);
     if (length) {
         const McPort port = mc_view_midi_port(&mc->view);
-        mc->platform.midi(mc->platform.context, port, message, length);
-        mc->platform.midi(mc->platform.context, MC_USB, message, length);
+        ctl_send(mc, port, message, length);
+        ctl_send(mc, MC_USB, message, length);
     }
     if (connected && !mc->kemper.connected) ctl_show_kemper(mc);
 }
@@ -220,18 +220,23 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
     const Receive *rx = context;
     McController *mc = rx->mc;
     const McPage *page = mc->view.page;
+    if (ctl_is_sysex_fragment(bytes, length)) {
+        ctl_thru(mc, rx->port, bytes, length);
+        return;
+    }
     static const uint8_t diagnostics[] = {0xf0, 0x7d, 'O', 'C', 1, 0xf7};
     if (rx->port == MC_USB && mc->platform.midi_diagnostics && mc->platform.midi &&
         length == sizeof(diagnostics) && !memcmp(bytes, diagnostics, sizeof(diagnostics))) {
         uint32_t counters[MC_MIDI_DIAGNOSTIC_COUNT];
         mc->platform.midi_diagnostics(mc->platform.context, counters);
         counters[MC_MIDI_PLATFORM_COUNTERS] = mc->dropped_jobs;
+        counters[MC_MIDI_PLATFORM_COUNTERS + 1] = mc->thru.cut;
         uint8_t reply[6 + 5 * MC_MIDI_DIAGNOSTIC_COUNT] = {0xf0, 0x7d, 'O', 'C', 2};
         for (unsigned i = 0; i < MC_MIDI_DIAGNOSTIC_COUNT; ++i)
             for (unsigned digit = 0; digit < 5; ++digit)
                 reply[5 + i * 5 + digit] = (counters[i] >> (7u * digit)) & 0x7fu;
         reply[sizeof(reply) - 1] = 0xf7;
-        mc->platform.midi(mc->platform.context, MC_USB, reply, sizeof(reply));
+        ctl_send(mc, MC_USB, reply, sizeof(reply));
         return;
     }
     if (length == 1 && mc->clock.mode != MC_CLOCK_OFF) {
@@ -273,11 +278,7 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
         /* Bank and program changes may be for other gear, so they still pass through. */
         if (bytes[0] == 0xf0) return;
     }
-    if (page->through && mc->platform.midi) {
-        const McPort target = rx->port == MC_USB ? mc_view_midi_port(&mc->view) : MC_USB;
-        mc->platform.midi(mc->platform.context, target, bytes, length);
-        if (page->din_through && rx->port == MC_DIN) mc->platform.midi(mc->platform.context, MC_DIN, bytes, length);
-    }
+    ctl_thru(mc, rx->port, bytes, length);
 }
 
 void mc_controller_midi(McController *mc, McPort port, uint8_t byte) {
@@ -290,6 +291,7 @@ void mc_controller_midi_reset(McController *mc, McPort port) {
     if ((unsigned)port < MC_PORTS) {
         mc->midi_rx[port] = (McMidiParser){0};
         mc->host_text[port] = (McHostText){0};
+        ctl_thru_source_lost(mc, port);
     }
     if (port == ctl_clock_input(mc)) {
         mc_clock_input_lost(&mc->clock);

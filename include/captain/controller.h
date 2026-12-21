@@ -79,6 +79,8 @@ typedef struct {
     void (*remember_page)(void *context, unsigned page);
     bool (*save_setting)(void *context, McSetting setting, unsigned value);
     void (*midi)(void *context, McPort port, const uint8_t *bytes, unsigned length);
+    /* Whether a SysEx fragment fits in the port's queue. NULL means it always does. */
+    bool (*midi_room)(void *context, McPort port, unsigned length);
     void (*midi_panic)(void *context);
     void (*midi_diagnostics)(void *context, uint32_t counters[MC_MIDI_PLATFORM_COUNTERS]);
     bool (*hid)(void *context, McHidOp op, const uint8_t *data, unsigned length);
@@ -103,6 +105,18 @@ typedef struct {
     uint8_t used;
     bool high, selected, open;
 } McHostText;
+
+typedef struct {
+    uint8_t source; /* Input port plus one, 0 when no long SysEx is passing to this output. */
+    uint32_t at;
+} McSysExStream;
+
+typedef struct {
+    McSysExStream streams[MC_PORTS]; /* By output port. */
+    uint8_t held[256]; /* Port, length and bytes of messages waiting for a stream to end. */
+    uint16_t held_used;
+    uint32_t cut; /* Long SysEx cut short, and messages lost while one passed through. */
+} McThru;
 
 #define MC_RAMPS 4u
 typedef struct {
@@ -148,6 +162,7 @@ typedef struct {
     uint16_t loop_sustain;
     bool dirty, delay_pending, tap_valid, command_midi;
     McRamp ramps[MC_RAMPS];
+    McThru thru;
     uint16_t jobs[MC_QUEUE];
     uint8_t read_job, write_job;
     uint8_t pending_page, page_slot;

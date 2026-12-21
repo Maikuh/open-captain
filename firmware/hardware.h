@@ -15,6 +15,7 @@ void mc_board_sync_encoder(void);
 void mc_board_poll(McController *mc, uint32_t now);
 void mc_board_midi(const McView *view, const uint8_t *data, unsigned length);
 void mc_board_midi_panic(const McView *view);
+bool mc_board_midi_fits(unsigned bytes);
 uint32_t mc_board_midi_dropped(void);
 uint32_t mc_board_midi_overruns(void);
 void mc_board_show(void *context, const McView *view);
@@ -53,6 +54,7 @@ bool mc_usb_setup_ejected(void);
 void mc_usb_poll(McController *mc);
 void mc_usb_midi(const uint8_t *bytes, unsigned length);
 void mc_usb_midi_panic(void);
+bool mc_usb_midi_fits(unsigned bytes);
 uint32_t mc_usb_midi_dropped(void);
 bool mc_usb_hid(void *context, McHidOp op, const uint8_t *data, unsigned length);
 

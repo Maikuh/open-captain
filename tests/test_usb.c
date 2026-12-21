@@ -57,6 +57,7 @@ bool mc_disk_write(unsigned lba, unsigned offset, const void *data, unsigned len
     (void)lba; (void)offset; (void)data; (void)length;
     return true;
 }
+bool mc_board_midi_fits(unsigned bytes) { (void)bytes; return true; }
 bool mc_disk_sync(void) { return disk_syncs; }
 
 static void start(bool setup) {

@@ -153,6 +153,12 @@ static void test_gestures(void) {
     assert(fixture.midi_count == 9 && fixture.midi[8][2] == 0);
 }
 
+static bool no_room(void *context, McPort port, unsigned length) {
+    (void)context;
+    (void)port;
+    return length < 40;
+}
+
 static const char *source_text;
 
 static bool source_page(void *context, unsigned page, McPage *target) {
@@ -537,6 +543,59 @@ static void test_din_thru(void) {
     start_text("[GlobalSetup]\nmidithrough=[on]\n");
     for (unsigned i = 0; i < sizeof(clock_and_cc); ++i) mc_controller_midi(&controller, MC_DIN, clock_and_cc[i]);
     assert(!fixture.midi_count);
+}
+
+static void test_long_sysex_thru(void) {
+    uint8_t long_message[200] = {0xf0};
+    for (unsigned i = 1; i < sizeof(long_message) - 1; ++i) long_message[i] = (uint8_t)(i & 0x7f);
+    long_message[sizeof(long_message) - 1] = 0xf7;
+    const char *const page = "[GlobalSetup]\nmidithrough=[on]\n[key1]\nshort_dw1=[1][CC][20][1]\n[key2]\nshort_dw1=[panic]\n";
+    start_text(page);
+    input(long_message, 100);
+    assert(fixture.midi_count == 1 && fixture.length[0] == MC_SYSEX_CHUNK);
+    set_keys(MC_KEY_1, 10);
+    input((uint8_t[]){0xf8}, 1);
+    assert(fixture.midi_count == 2 && fixture.midi[1][0] == 0xf8);
+    input(long_message + 100, 100);
+    uint8_t joined[256];
+    unsigned used = 0;
+    for (unsigned i = 0; i + 1 < fixture.midi_count; ++i) {
+        if (fixture.midi[i][0] == 0xf8) continue;
+        uint8_t packets[MC_USB_PACKET_MAX][4];
+        assert(mc_midi_usb_packets(fixture.midi[i], fixture.length[i], packets) == (fixture.length[i] + 2) / 3);
+        memcpy(joined + used, fixture.midi[i], fixture.length[i]);
+        used += fixture.length[i];
+    }
+    assert(used == sizeof(long_message) && !memcmp(joined, long_message, used));
+    assert(fixture.midi[fixture.midi_count - 1][1] == 20 && !controller.thru.cut);
+
+    /* A sender that stops, a lost port, and a new status byte all close the message. */
+    start_text(page);
+    input(long_message, 100);
+    poll(0, 999);
+    assert(fixture.midi_count == 1);
+    poll(0, 1000);
+    assert(fixture.midi_count == 2 && fixture.midi[1][0] == 0xf7 && controller.thru.cut == 1);
+    input(long_message + 100, 100);
+    assert(fixture.midi_count == 2);
+    input(long_message, 100);
+    mc_controller_midi_reset(&controller, MC_USB);
+    assert(fixture.midi_count == 4 && fixture.midi[3][0] == 0xf7 && controller.thru.cut == 2);
+    input(long_message, 100);
+    input((uint8_t[]){0xb0, 7, 9}, 3);
+    assert(fixture.midi_count == 7 && fixture.midi[5][0] == 0xf7 && fixture.midi[6][2] == 9);
+    input(long_message, 100);
+    set_keys(MC_KEY_2, 2000);
+    assert(fixture.midi[8][0] == 0xf7 && fixture.midi[9][0] == 0xb0);
+
+    start_text(page);
+    controller.platform.midi_room = no_room;
+    input(long_message, sizeof(long_message));
+    assert(fixture.midi_count == 1 && fixture.midi[0][0] == 0xf7 && controller.thru.cut == 1);
+
+    start_text("");
+    input(long_message, sizeof(long_message));
+    assert(!fixture.midi_count && !controller.thru.cut);
 }
 
 static void test_remote_and_page(void) {
@@ -1545,10 +1604,11 @@ static void test_midi_diagnostics(void) {
         .midi_diagnostics = read_diagnostics};
     mc_controller_init(&controller, platform, 0, 0, 0);
     controller.dropped_jobs = 2;
+    controller.thru.cut = 3;
     const uint8_t request[] = {0xf0, 0x7d, 'O', 'C', 1, 0xf7};
     input(request, sizeof(request));
     const uint8_t reply[] = {0xf0, 0x7d, 'O', 'C', 2, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0,
-                             0, 0, 1, 0, 0, 127, 127, 127, 127, 15, 2, 0, 0, 0, 0, 0xf7};
+                             0, 0, 1, 0, 0, 127, 127, 127, 127, 15, 2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0xf7};
     assert(capture.count == 1 && capture.port == MC_USB && capture.length == sizeof(reply));
     assert(!memcmp(capture.bytes, reply, sizeof(reply)));
 }
@@ -2426,6 +2486,7 @@ int main(void) {
     test_double_press();
     test_cc_ramp();
     test_din_thru();
+    test_long_sysex_thru();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();
