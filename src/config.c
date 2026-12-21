@@ -576,12 +576,22 @@ static bool key_animation(McAnimation *target, const char *mode, Tokens *tokens)
     return true;
 }
 
+static bool light_mode(const char *text, uint8_t *mode) {
+    static const char *const modes[] = {
+        "normal", "tap", "momentary", "momentary_inverse",
+        "select", "select1", "select2", "select3", "select4", "select5"
+    };
+    for (unsigned i = 0; i < COUNT_OF(modes); ++i) {
+        if (!same(text, modes[i])) continue;
+        *mode = (uint8_t)i;
+        return true;
+    }
+    return false;
+}
+
 static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char *value,
                           const void **target) {
     static const char *const prefixes[] = {"short_dw", "long", "short_up", "long_up"};
-    static const char *const modes[] = {
-        "normal", "tap", "momentary", "momentary_inverse", "select", "select1", "select2", "select3", "select4", "select5"
-    };
     Tokens tokens = {.rest = value};
     unsigned n;
     for (unsigned i = 0; i < MC_EVENTS; ++i) {
@@ -627,14 +637,12 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
         key->host_light = same(first, "host");
         return key->host_light || same(first, "local") ? VALID : INVALID;
     }
-    if (same(name, "ledmode")) {
-        for (unsigned i = 0; i < COUNT_OF(modes); ++i) {
-            if (same(first, modes[i])) {
-                key->light_mode = (uint8_t)i;
-                return VALID;
-            }
-        }
-        return INVALID;
+    if (same(name, "ledmode")) return light_mode(first, &key->light_mode) ? VALID : INVALID;
+    if (same(name, "ledreset")) {
+        uint8_t mode = 0;
+        if (!same(first, "off") && (!light_mode(first, &mode) || mode < MC_SELECT)) return INVALID;
+        key->reset_mode = mode;
+        return VALID;
     }
     if (!strncmp(name, "ledanim", 7) && decimal(name + 7, MC_STEPS, &n))
         return key_animation(&key->animations[n], first, &tokens) ? VALID : INVALID;

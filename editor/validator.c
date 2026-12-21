@@ -248,6 +248,12 @@ static void model_keys(void) {
         editor_model_key(key, config->steps, config->light_mode, feedback->status, feedback->number,
                          feedback->off, feedback->on, feedback->count, feedback->values);
         model_animations(key);
+        if (config->reset_mode) {
+            char value[12] = "[select]";
+            if (config->reset_mode > MC_SELECT)
+                snprintf(value, sizeof(value), "[select%u]", (config->reset_mode - MC_SELECT) % 10u);
+            key_setting(key, "ledreset", value);
+        }
         if (config->split_leds) {
             char value[24] = "";
             for (unsigned led = 0; led < 3; ++led)

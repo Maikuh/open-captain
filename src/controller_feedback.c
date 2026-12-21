@@ -110,9 +110,12 @@ static bool receive_key_feedback(McController *mc, const uint8_t *bytes, unsigne
     const unsigned kind = bytes[0] & 0xf0u;
     if (!((kind == 0xb0u && length == 3) || (kind == 0xc0u && length == 2))) return false;
     bool matched_cc = false;
-    for (unsigned i = 0; i < MC_KEYS; ++i) {
+    /* A scene can reset other switches, so scenes go first and explicit feedback for a stomp wins. */
+    for (unsigned n = 0; n < 2u * MC_KEYS; ++n) {
+        const unsigned i = n % MC_KEYS;
         if (!(mc->platform.active_keys & (1u << i))) continue;
         const McKeyConfig *key = &mc->view.page->keys[i];
+        if ((key->light_mode >= MC_SELECT) != (n < MC_KEYS)) continue;
         const McKeyFeedback *feedback = &key->feedback;
         if (feedback->status != bytes[0]) continue;
         unsigned displayed = 0;

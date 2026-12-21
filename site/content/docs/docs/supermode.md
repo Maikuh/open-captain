@@ -251,6 +251,8 @@ The message starts with the PaintAudio manufacturer ID `00 04 10`, then switch n
 
 Set the **LED mode** of your scene switches to the same **Scene group**. Selecting one switch deselects the others in that group. Independent stomps retain their states. A scene is selected on press, or on short release when only `short_upN` is assigned. Hold and long release leave the selection alone, so a scene switch can carry a tuner or panic on hold. Turn off **Dim unselected scenes** to extinguish the other rings. There are six independent groups, written as `ledmode = [select]` or `[select1]` through `[select5]` in a preset. The page-wide dim option is `ledselectlowlight = [off]`.
 
+When a modeler restores each scene's effects on its own, add `ledreset = [select1]` to a stomp, naming the scene group. A change of scene in that group returns the stomp to step 1 with its idle color and sets its `[CCT]` toggles to off. The reset sends no MIDI, and selecting the current scene again leaves stomps alone. Feedback that arrives with or after the scene still sets the ring. In the editor, use **Reset on scene change**.
+
 ### Incoming MIDI feedback for a switch
 
 Under **Incoming MIDI feedback** for a switch, choose **Control Change** or **Program Change**. A matching message from USB or the active DIN/wireless input uses the switch's first cycle color. The off value uses its idle color, and scene groups apply their dim or off setting. A PC mapping deselects the switch on other program numbers on that channel. A CC mapping responds to its configured off and on values. For two-step switches, feedback sets step 2 as the next action when on and step 1 when off.

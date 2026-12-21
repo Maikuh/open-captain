@@ -78,6 +78,13 @@
       <option value="[host]">Host only</option>
     </select>
   </label>
+  <label><span id="led-reset-label">Reset on scene change</span>
+    <select aria-labelledby="led-reset-label" value={keySetting(editor.page, editor.selectedKey, "ledreset")}
+      onchange={(event) => onset("ledreset", event.currentTarget.value)}>
+      <option value="[off]">Never</option>
+      {#each ledModes.filter(([value]) => value.startsWith("select")) as [value, name] (value)}<option value={"[" + value + "]"}>{name}</option>{/each}
+    </select>
+  </label>
   <label>Cycle length
     <input id="key-times" bind:value={cycleLength} onchange={(event) => commitCycleLength(event.currentTarget)}
       type="number" min="1" max="10" step="1" required>

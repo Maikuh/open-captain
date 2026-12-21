@@ -62,10 +62,33 @@ void ctl_queue(McController *mc, unsigned command) {
     mc->write_job = next;
 }
 
+static void reset_key(McController *mc, unsigned index) {
+    const McPage *page = mc->view.page;
+    McKeyState *state = &mc->keys[index];
+    if (state->stable && state->eligible) state->feedback_step = 1;
+    else state->step = 0;
+    state->displayed_step = 0;
+    state->triggered = state->rgb_override = false;
+    for (unsigned step = 0; step < page->keys[index].steps; ++step) {
+        for (unsigned event = 0; event < MC_EVENTS; ++event) {
+            for (uint16_t id = page->keys[index].events[step][event].first; id; id = page->commands[id].next) {
+                const McCommand *command = &page->commands[id];
+                if (command->opcode != MC_CMD_TOGGLE) continue;
+                ctl_set_toggle(mc, command->channel - 1u, command->number, false);
+                mc->cc[command->channel - 1u][command->number] = 0;
+            }
+        }
+    }
+}
+
 void ctl_select_scene(McController *mc, unsigned index) {
     const McPage *page = mc->view.page;
     const unsigned mode = page->keys[index].light_mode;
     if (mode < MC_SELECT) return;
+    if (mc->selected[mode - MC_SELECT] != (int)index) {
+        for (unsigned i = 0; i < MC_KEYS; ++i)
+            if (i != index && page->keys[i].reset_mode == mode) reset_key(mc, i);
+    }
     mc->selected[mode - MC_SELECT] = (int8_t)index;
     for (unsigned i = 0; i < MC_KEYS; ++i) {
         if (i != index && page->keys[i].light_mode == mode && !page->keys[i].host_light) {
