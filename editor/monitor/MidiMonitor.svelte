@@ -81,7 +81,6 @@
 <style>
   .grid { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(16rem, 1fr); gap: 1.4rem; }
   .side { min-width: 0; border: 1px solid var(--border); background: var(--panel); padding: 1rem; align-self: start; }
-  .monitor :global(button:disabled) { cursor: default; }
 
   @media (max-width: 46rem) {
     .grid { grid-template-columns: minmax(0, 1fr); }

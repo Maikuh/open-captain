@@ -53,7 +53,7 @@ body.captain-tool { margin: 0; }
 .captain-tool button:hover { border-color: var(--accent); background: var(--tool-hover, #1a2627); }
 .captain-tool .primary { background: var(--accent); border-color: var(--accent); color: var(--tool-on-accent, #10211d); }
 .captain-tool .primary:hover { background: var(--tool-accent-hover, #a4f5dc); color: var(--tool-on-accent, #10211d); }
-.captain-tool button:disabled { opacity: .55; cursor: wait; }
+.captain-tool button:disabled { opacity: .55; cursor: default; }
 .captain-tool :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .captain-tool a { color: var(--accent); text-decoration: underline; text-underline-offset: .18em; }
 .captain-tool [data-error] { color: var(--danger); }
@@ -170,7 +170,7 @@ body.captain-tool { margin: 0; }
 .captain-tool .source-panel { border-top: 0; border-bottom: 1px solid var(--border); padding: .8rem 0; }
 .captain-tool .validation { padding-block: .8rem; border-bottom: 1px solid var(--border); }
 .captain-tool .validation .section-heading { margin: 0; }
-.captain-tool .diagnostics { list-style: decimal; display: grid; gap: .45rem; padding-inline-start: 1.35rem; margin: .7rem 0 0; overflow-wrap: anywhere; }
+.captain-tool .message-list { list-style: decimal; display: grid; gap: .45rem; padding-inline-start: 1.35rem; margin: .7rem 0 0; overflow-wrap: anywhere; }
 .captain-tool .diagnostics li { color: var(--danger); }
 .captain-tool .diagnostics li[data-warning] { color: var(--muted); }
 .captain-tool .diagnostics button { min-height: 1.9rem; padding: .15rem .45rem; margin-inline-end: .45rem; }

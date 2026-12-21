@@ -132,7 +132,7 @@
   </div>
   <p role="status">{status}</p>
   {#if model}
-    <div class="lcd" id="simulator-display" aria-label="Simulated display"
+    <div class="lcd" id="simulator-display" role="group" aria-label="Simulated display"
       data-theme={view?.theme ? "amber" : "classic"} data-segmented={model.segmented || undefined}>
       <span id="simulator-page">{model.segmented ? "" : view?.name}</span>
       <strong id="simulator-action">{label}</strong>
@@ -160,7 +160,7 @@
       <button type="submit">Send to simulator</button>
     </form>
     <p class="hint" id="simulator-feedback-help">Enter spaced hex bytes such as B0 14 40 or C0 03.</p>
-    <ul class="diagnostics" aria-label="Simulated MIDI output">
+    <ul class="message-list" aria-label="Simulated MIDI output">
       {#each log as entry, index (index)}<li>{entry}</li>{/each}
     </ul>
   {/if}

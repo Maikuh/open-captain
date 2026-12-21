@@ -48,7 +48,7 @@
   <button type="button" disabled={editor.busy} onclick={() => fileInput.click()}>Open pages</button>
   <input bind:this={fileInput} type="file" accept=".txt,text/plain" multiple hidden onchange={openFiles}>
   <button type="button" disabled={editor.busy} onclick={onopensetup}>Open setup</button>
-  <button type="button" hidden={!canApply} onclick={onapply}>Apply to OPENCP</button>
+  <button type="button" disabled={editor.busy} hidden={!canApply} onclick={onapply}>Apply to OPENCP</button>
   <button class="primary" type="button" disabled={editor.busy} onclick={ondownload}>Download page</button>
   <button type="button" disabled={editor.busy} onclick={ondownloadall}>Download all (.zip)</button>
   <button bind:this={undoButton} type="button" disabled={editor.busy || !history.canUndo} onclick={() => restore(false)}>Undo</button>

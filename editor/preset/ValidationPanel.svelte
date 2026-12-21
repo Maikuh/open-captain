@@ -27,7 +27,7 @@
   <button id="validate" type="button" onclick={oncheck}>Check page</button>
 </div>
 <p id="validation-summary" role="status">{summary}</p>
-<ul class="diagnostics" aria-label="Firmware diagnostics" hidden={!diagnostics.length}>
+<ul class="message-list diagnostics" aria-label="Firmware diagnostics" hidden={!diagnostics.length}>
   {#each diagnostics.slice(0, limit) as { line, setting, message, warning }, index (index)}
     <li data-warning={warning || undefined}>{#if line}<button type="button" onclick={() => onjump(line)}>Line {line}</button>{/if}{#if setting}<code>{setting}</code>{" "}{/if}{message}</li>
   {/each}
