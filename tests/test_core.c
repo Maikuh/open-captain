@@ -315,6 +315,29 @@ static void test_player_preset(void) {
     assert(!fixture.view.remote_name[0] && fixture.midi_count == 2);
 }
 
+static bool bank_edge_page(void *context, unsigned number, McPage *page) {
+    (void)context;
+    (void)number;
+    return load_text(page, "[key1]\nshort_dw1=[1][PC][3][-] [1][PC][bank_dec][-]\n"
+        "[key2]\nshort_dw1=[1][PC][124][-] [1][PC][bank_inc][-]\n"
+        "[key3]\nshort_dw1=[1][PC][8][-] [1][PC][bank_dec][-]\n");
+}
+
+static void test_bank_edges_keep_slot(void) {
+    const struct { unsigned key; uint8_t first, second; } cases[] = {
+        {MC_KEY_1, 3, 3}, {MC_KEY_2, 124, 124}, {MC_KEY_3, 8, 3}
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        memset(&fixture, 0, sizeof(fixture));
+        const McPlatform platform = {.context = &fixture, .has_page = page_exists, .load_page = bank_edge_page,
+            .midi = midi, .show = show};
+        mc_controller_init(&controller, platform, 0, 0, 0);
+        set_keys(cases[i].key, 10);
+        assert(fixture.midi_count == 2);
+        assert(fixture.midi[0][1] == cases[i].first && fixture.midi[1][1] == cases[i].second);
+    }
+}
+
 static bool kemper_pc_page(void *context, unsigned number, McPage *page) {
     (void)context;
     (void)number;
@@ -1979,6 +2002,7 @@ int main(void) {
     test_usb_packets();
     test_kemper();
     test_player_preset();
+    test_bank_edges_keep_slot();
     test_kemper_channel();
     test_kemper_rig_changed_on_player();
     test_parser_strictness();

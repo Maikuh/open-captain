@@ -224,12 +224,13 @@ void ctl_disarm_keys(McController *mc) {
     }
 }
 
-static int moved(McValueOp op, int current, int width, unsigned value) {
+/* Bank steps past either end keep the current value, so the slot within the bank never changes. */
+static int moved(McValueOp op, int current, int width, unsigned value, int maximum) {
     switch (op) {
         case MC_INC: return current + 1;
         case MC_DEC: return current - 1;
-        case MC_BANK_INC: return (current / width + 1) * width + current % width;
-        case MC_BANK_DEC: return (current / width - 1) * width + current % width;
+        case MC_BANK_INC: return current + width <= maximum ? current + width : current;
+        case MC_BANK_DEC: return current >= width ? current - width : current;
         case MC_AUTO: return current / width * width + (int)value;
         default: return (int)value;
     }
@@ -255,7 +256,7 @@ static void program(McController *mc, const McCommand *command) {
     if (page->kemper_player) maximum = 623;
     const int previous = mc->program[channel];
     const unsigned value = (unsigned)clamp(moved(command->op, previous, page->group_size,
-                                                command->value), 0, maximum);
+                                                command->value, maximum), 0, maximum);
     const unsigned bank = value / 128u;
     mc->program[channel] = (uint16_t)value;
     if (page->kemper_player) mc_kemper_set_rig(&mc->kemper, value);
@@ -302,7 +303,7 @@ static void control_change(McController *mc, const McCommand *command) {
         value = ((clamp((int)(60000u / elapsed), low, high) - low) * 127 + range / 2) / range;
     } else {
         const unsigned width = mc->view.page->cc_group[number];
-        value = moved(command->op, mc->cc[channel][number], width ? (int)width : 1, command->value);
+        value = moved(command->op, mc->cc[channel][number], width ? (int)width : 1, command->value, 127);
     }
     value = clamp(value, 0, 127);
     mc->cc[channel][number] = (uint8_t)value;
@@ -317,8 +318,8 @@ static void system_common(McController *mc, const McCommand *command) {
         else mc->song = 0;
         return;
     }
-    const unsigned value = (unsigned)clamp(moved(command->op, previous, 1, command->value),
-                                           0, spp ? 16383 : 127);
+    const int maximum = spp ? 16383 : 127;
+    const unsigned value = (unsigned)clamp(moved(command->op, previous, 1, command->value, maximum), 0, maximum);
     if (spp) mc->song_position = (uint16_t)value;
     else mc->song = (uint8_t)value;
     const uint8_t bytes[] = {spp ? 0xf2 : 0xf3, (uint8_t)(value & 127u), (uint8_t)(value >> 7)};
