@@ -169,27 +169,47 @@ bool mc_storage_save_calibration(const McExpressionCalibration calibration[MC_EX
     return write_file(calibration_path[latest == 0 ? 1 : 0], record, sizeof(record)) && mc_disk_sync();
 }
 
-static int numbered_file(const char *name, const char *prefix, unsigned limit) {
+static int numbered_file(const char *name, const char *prefix, const char *extension, unsigned limit) {
     const size_t size = strlen(prefix);
     if (strncasecmp(name, prefix, size) || name[size] < '0' || name[size] > '9') return -1;
     /* Pages load as pageN.txt, so page01.txt would never open. */
     if (name[size] == '0' && name[size + 1] >= '0' && name[size + 1] <= '9') return -1;
     char *end;
     unsigned long value = strtoul(name + size, &end, 10);
-    if (strcasecmp(end, ".txt") || value >= limit) return -1;
+    if (strcasecmp(end, extension) || value >= limit) return -1;
     return (int)value;
 }
 
-static void inventory(const char *dir, const char *prefix, uint8_t *entries, unsigned limit) {
+static void inventory(const char *dir, const char *prefix, const char *extension, uint8_t *entries,
+                      unsigned limit) {
     DIR directory_handle;
     FILINFO item;
     if (f_opendir(&directory_handle, dir) != FR_OK) return;
     while (f_readdir(&directory_handle, &item) == FR_OK && item.fname[0]) {
         if (item.fattrib & AM_DIR) continue;
-        const int id = numbered_file(item.fname, prefix, limit);
+        const int id = numbered_file(item.fname, prefix, extension, limit);
         if (id >= 0) entries[id] = 1;
     }
     f_closedir(&directory_handle);
+}
+
+static void track_path(char path[48], unsigned track, const char *extension) {
+    snprintf(path, 48, "timeengine/timetrack%u.%s", track, extension);
+}
+
+/* A power cut while saving can leave a track only as its backup. A backup next to its
+   track is stale and would otherwise bring that track back after the user deletes it. */
+static void recover_tracks(void) {
+    uint8_t backups[MC_TRACKS + 1] = {0};
+    inventory("timeengine", "timetrack", ".bak", backups, MC_TRACKS + 1);
+    for (unsigned i = 1; i <= MC_TRACKS; ++i) {
+        if (!backups[i]) continue;
+        char path[48], backup[48];
+        track_path(path, i, "txt");
+        track_path(backup, i, "bak");
+        if (tracks[i]) f_unlink(backup);
+        else tracks[i] = f_rename(backup, path) == FR_OK;
+    }
 }
 
 void mc_storage_init_pages(void) {
@@ -198,8 +218,9 @@ void mc_storage_init_pages(void) {
     memset(tracks, 0, sizeof(tracks));
     history_dirty = false;
     if (!valid) return;
-    inventory(page_directory, "page", pages, MC_PAGES);
-    inventory("timeengine", "timetrack", tracks, MC_TRACKS + 1);
+    inventory(page_directory, "page", ".txt", pages, MC_PAGES);
+    inventory("timeengine", "timetrack", ".txt", tracks, MC_TRACKS + 1);
+    recover_tracks();
     const int logged = mc_disk_state_load();
     if (logged >= 0 && logged < (int)MC_PAGES) {
         history_page = (uint8_t)logged;
@@ -292,10 +313,6 @@ void mc_storage_poll(uint32_t now) {
     storage_now = now;
     if (history_dirty && now - history_changed >= 1500 && !mc_storage_flush())
         history_changed = now;
-}
-
-static void track_path(char path[48], unsigned track, const char *extension) {
-    snprintf(path, 48, "timeengine/timetrack%u.%s", track, extension);
 }
 
 bool mc_storage_track_exists(void *context, unsigned track) {

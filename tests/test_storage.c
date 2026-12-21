@@ -181,6 +181,17 @@ static void test_wireless_setting(void) {
     assert(!mc_storage_load_settings().wireless);
 }
 
+static void test_track_recovery(void) {
+    const char *const path = "timeengine/timetrack2.txt", *const backup = "timeengine/timetrack2.bak";
+    assert(f_rename(path, backup) == FR_OK);
+    mc_storage_init_pages();
+    assert(mc_storage_track_exists(NULL, 2) && exists(path) && !exists(backup));
+    assert(mc_storage_load_track(NULL, 2, &track) && track.length == 3);
+    upload(backup, "[1][0][2][9][TimeEngineEND]\n");
+    mc_storage_init_pages();
+    assert(!exists(backup) && mc_storage_load_track(NULL, 2, &track) && track.length == 3);
+}
+
 int main(void) {
     assert(!mc_storage_mount());
     assert(mc_disk_blocks() == 128);
@@ -245,6 +256,7 @@ int main(void) {
     assert(track.length == 3 && track.rows[0].at == 10 && mc_track_bytes(&track, 0)[2] == 127);
     assert(track.rows[1].at == 20 && track.rows[1].size == 5 && mc_track_bytes(&track, 1)[4] == 0xf7);
     assert(track.rows[2].at == 33 && track.rows[2].size == 0);
+    test_track_recovery();
     uint8_t sysex[MC_MIDI_MAX];
     for (unsigned i = 0; i < MC_MIDI_MAX; ++i) sysex[i] = (uint8_t)(i ? 0x7f : 0xf0);
     sysex[MC_MIDI_MAX - 1] = 0xf7;
