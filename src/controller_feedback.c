@@ -197,6 +197,7 @@ static void sync_state(McController *mc, const uint8_t *bytes, unsigned length) 
         /* The message carries seven bits, so the current group of 128 stays. */
         const unsigned value = mc->program[channel] / 128u * 128u + bytes[1];
         mc->program[channel] = (uint16_t)value;
+        if (mc->pending_channel == channel + 1u) mc->pending_channel = 0;
         if (mc->pc_channels && !(mc->pc_channels & (1u << channel))) return;
         mc->view.program = value;
         mc->view.bank = value / page->group_size;
@@ -264,7 +265,10 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
     }
     if (mc->view.page->kemper_player && kemper_channel(mc, bytes, length) &&
         mc_kemper_receive(&mc->kemper, bytes, length, mc->now)) {
-        if ((bytes[0] & 0xf0u) == 0xc0) mc->program[bytes[0] & 0x0fu] = mc->kemper.rig;
+        if ((bytes[0] & 0xf0u) == 0xc0) {
+            mc->program[bytes[0] & 0x0fu] = mc->kemper.rig;
+            mc->pending_channel = 0;
+        }
         ctl_show_kemper(mc);
         /* Bank and program changes may be for other gear, so they still pass through. */
         if (bytes[0] == 0xf0) return;

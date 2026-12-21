@@ -409,6 +409,28 @@ static void test_page_select_cc(void) {
     assert(controller.view.page_index == 1);
 }
 
+static void test_bank_preselect(void) {
+    start_text("[GlobalSetup]\ngroup_number=[5]\npc_bank_preselect=[on]\n"
+               "[key1]\nshort_dw1=[1][PC][bank_inc][-]\n[key2]\nshort_dw1=[1][PC][bank_dec][-]\n"
+               "[key3]\nshort_dw1=[1][PC][auto3][-]\n[key4]\nshort_dw1=[1][PC][value_inc][-]\n");
+    set_keys(MC_KEY_1, 10);
+    set_keys(0, 40);
+    set_keys(MC_KEY_1, 70);
+    set_keys(0, 100);
+    set_keys(MC_KEY_1, 130);
+    set_keys(MC_KEY_2, 160);
+    assert(!fixture.midi_count && fixture.view.bank == 2 && !strcmp(fixture.view.action, "Bank 2"));
+    set_keys(MC_KEY_3, 190);
+    assert(fixture.midi_count == 1 && fixture.midi[0][1] == 13 && !fixture.view.action[0]);
+    set_keys(MC_KEY_1, 220);
+    input((uint8_t[]){0xc0, 40}, 2);
+    set_keys(MC_KEY_3, 250);
+    assert(fixture.midi_count == 2 && fixture.midi[1][1] == 43);
+    set_keys(MC_KEY_1, 280);
+    set_keys(MC_KEY_4, 310);
+    assert(fixture.midi_count == 3 && fixture.midi[2][1] == 44);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2292,6 +2314,7 @@ int main(void) {
     test_scene_resets_stomps();
     test_feedback_sources();
     test_page_select_cc();
+    test_bank_preselect();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

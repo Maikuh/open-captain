@@ -58,6 +58,7 @@
   <div class="checks">
     <SettingField {editor} {onset} kind="checkbox" name="midithrough" label="Forward USB ↔ DIN" fallback="off" />
     <SettingField {editor} {onset} kind="checkbox" name="externalmidicontrol" label="External control" fallback="off" />
+    <SettingField {editor} {onset} kind="checkbox" name="pc_bank_preselect" label="Preselect PC banks" fallback="off" />
   </div>
   <div class="form-grid">
     <SettingField {editor} {onset} kind="number" name="externalmidicontrolch" label="Control channel" fallback="16" min={1} max={16} />

@@ -244,6 +244,7 @@ static bool choose_page(McController *mc, unsigned page) {
     mc->view.menu_open = false;
     mc->view.setting_open = false;
     mc->tap_valid = false;
+    mc->pending_channel = 0;
     mc_kemper_init(&mc->kemper, mc->now);
     mc->expressions[0] = candidate->expression[0];
     mc->expressions[1] = candidate->expression[1];
@@ -307,25 +308,50 @@ static void bank_messages(McController *mc, unsigned bank) {
     }
 }
 
+static void show_program(McController *mc, unsigned value) {
+    mc->view.program = value;
+    mc->view.bank = value / mc->view.page->group_size;
+    mc->dirty = true;
+}
+
+static void bank_label(const McController *mc, unsigned program, char label[32]) {
+    const McPage *page = mc->view.page;
+    snprintf(label, 32, "Bank %u", program / page->group_size + page->bank_offset);
+}
+
 static void program(McController *mc, const McCommand *command) {
     const McPage *page = mc->view.page;
     const unsigned channel = command->channel - 1u;
     const int maximum = (int)mc_page_max_program(page);
     const int previous = mc->program[channel];
-    const unsigned value = (unsigned)clamp(moved(command->op, previous, page->group_size,
+    const bool pending = mc->pending_channel == command->channel;
+    const bool bank_step = command->op == MC_BANK_INC || command->op == MC_BANK_DEC;
+    const int base = pending && (bank_step || command->op == MC_AUTO) ? mc->pending_program : previous;
+    const unsigned value = (unsigned)clamp(moved(command->op, base, page->group_size,
                                                 command->value, maximum), 0, maximum);
+    if (page->bank_preselect && bank_step) {
+        mc->pending_channel = command->channel;
+        mc->pending_program = (uint16_t)value;
+        show_program(mc, value);
+        bank_label(mc, value, mc->view.action);
+        return;
+    }
+    if (mc->pending_channel) {
+        mc->pending_channel = 0;
+        char label[sizeof(mc->view.action)];
+        bank_label(mc, mc->pending_program, label);
+        if (!strcmp(mc->view.action, label)) mc->view.action[0] = 0;
+    }
     const unsigned bank = value / 128u;
     mc->program[channel] = (uint16_t)value;
     if (page->kemper_player) mc_kemper_set_rig(&mc->kemper, value);
-    mc->view.program = value;
-    mc->view.bank = value / page->group_size;
+    show_program(mc, value);
     if (bank != (unsigned)previous / 128u) {
         if (bank < 10 && page->pc_groups[bank].first) bank_messages(mc, bank);
         else if (page->kemper_player) ctl_cc_out(mc, command->channel, 32, bank);
     }
     const uint8_t bytes[] = {(uint8_t)(0xc0u | channel), (uint8_t)(value & 127u)};
     ctl_out(mc, bytes, sizeof(bytes));
-    mc->dirty = true;
 }
 
 void ctl_set_toggle(McController *mc, unsigned channel, unsigned number, bool on) {

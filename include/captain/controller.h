@@ -124,6 +124,8 @@ typedef struct {
     bool exp_acquired[2];
     bool encoder_toggle;
     uint16_t program[16];
+    uint16_t pending_program; /* Preselected bank. Only valid with a pending channel. */
+    uint8_t pending_channel;  /* 1-16, or 0 when no bank waits for an autoN press. */
     uint8_t cc[16][128];
     uint8_t toggle_on[16][128 / 8], toggle_known[16][128 / 8];
     uint16_t song_position;

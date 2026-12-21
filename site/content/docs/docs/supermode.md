@@ -251,6 +251,25 @@ F0 00 04 10 0A 7F 50 00 7F 50 00 7F 50 00 F7
 
 The message starts with the PaintAudio manufacturer ID `00 04 10`, then switch number 10 and three seven-bit red, green, and blue triplets. The firmware scales the decoded RGB levels by page brightness. The setting is volatile. See §11.5 of the English command specification in the factory archive. [PaintAudio firmware downloads](https://paintaudio.com/pages/surports)
 
+### Preselect a Program Change bank
+
+By default `[PC][bank_inc]` and `[bank_dec]` send the new program right away. Set `pc_bank_preselect = [on]` under `[GlobalSetup]`, or **Preselect PC banks** in the editor, to browse banks silently as stock FW 5.x does. The display shows the bank you are moving to, and pressing a switch with `[PC][autoN]` sends that slot in the new bank. Any other Program Change, sent or received on the same channel, or a page change cancels the preselected bank. It has no timeout.
+
+```text
+[GlobalSetup]
+group_number = [5]
+pc_bank_preselect = [on]
+
+[key1]
+short_up1 = [1][PC][auto0][-]
+
+[keyA]
+short_up1 = [1][PC][bank_dec][-]
+
+[keyB]
+short_up1 = [1][PC][bank_inc][-]
+```
+
 ### Exclusive scene groups
 
 Set the **LED mode** of your scene switches to the same **Scene group**. Selecting one switch deselects the others in that group. Independent stomps retain their states. A scene is selected on press, or on short release when only `short_upN` is assigned. Hold and long release leave the selection alone, so a scene switch can carry a tuner or panic on hold. Turn off **Dim unselected scenes** to extinguish the other rings. There are six independent groups, written as `ledmode = [select]` or `[select1]` through `[select5]` in a preset. The page-wide dim option is `ledselectlowlight = [off]`.
