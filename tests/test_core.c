@@ -327,6 +327,46 @@ static void test_kemper_channel(void) {
     assert(controller.kemper.rig == 130 && fixture.view.program == 130);
 }
 
+static bool kemper_banks_page(void *context, unsigned number, McPage *page) {
+    (void)context;
+    (void)number;
+    return load_text(page, "[GlobalSetup]\nkemper_player=[on]\n[key1]\nshort_dw1=[1][PC][auto1][-]\n"
+        "[key2]\nshort_dw1=[1][PC][bank_inc][-]\n[key3]\nshort_dw1=[1][PC][value_inc][-]\n"
+        "[key4]\nshort_dw1=[1][PC][2][-]\n");
+}
+
+static void start_at_rig(uint8_t bank, uint8_t program) {
+    memset(&fixture, 0, sizeof(fixture));
+    const McPlatform platform = {.context = &fixture, .has_page = page_exists, .load_page = kemper_banks_page,
+        .midi = midi, .show = show};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    poll(0, 0);
+    const uint8_t rig[] = {0xb0, 32, bank, 0xc0, program};
+    input(rig, sizeof(rig));
+    fixture.midi_count = 0;
+}
+
+static void test_kemper_rig_changed_on_player(void) {
+    const struct { uint8_t bank, program; unsigned key, rig; } relative[] = {
+        {0, 52, MC_KEY_1, 51}, {0, 52, MC_KEY_2, 57}, {1, 2, MC_KEY_3, 131}
+    };
+    for (unsigned i = 0; i < sizeof(relative) / sizeof(relative[0]); ++i) {
+        start_at_rig(relative[i].bank, relative[i].program);
+        set_keys(relative[i].key, 10);
+        assert(fixture.midi_count == 1 && fixture.midi[0][0] == 0xc0);
+        assert(fixture.midi[0][1] == relative[i].rig % 128u && fixture.view.program == relative[i].rig);
+    }
+    start_at_rig(1, 2);
+    set_keys(MC_KEY_4, 10);
+    assert(fixture.midi_count == 2 && fixture.midi[0][1] == 32 && fixture.midi[0][2] == 0);
+    assert(fixture.midi[1][0] == 0xc0 && fixture.midi[1][1] == 2);
+    /* A reply without a Program Change keeps the rig the pedal just selected. */
+    const uint8_t rig_name[] = {0xf0, 0, 0x20, 0x33, 2, 0x7f, 3, 0, 0, 1, 'T', 'e', 's', 't', 0, 0xf7};
+    input(rig_name, sizeof(rig_name));
+    poll(MC_KEY_4, 40);
+    assert(fixture.view.program == 2);
+}
+
 static unsigned saved_rows;
 
 static bool save_full_track(void *context, unsigned number, const McTrack *track, uint32_t duration) {
@@ -1928,6 +1968,7 @@ int main(void) {
     test_kemper();
     test_player_preset();
     test_kemper_channel();
+    test_kemper_rig_changed_on_player();
     test_parser_strictness();
     test_track_full();
     test_track_pool();

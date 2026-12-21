@@ -15,6 +15,7 @@ typedef struct {
 } McKemper;
 
 void mc_kemper_init(McKemper *kemper, uint32_t now);
+void mc_kemper_set_rig(McKemper *kemper, unsigned rig);
 bool mc_kemper_receive(McKemper *kemper, const uint8_t *message, unsigned length, uint32_t now);
 unsigned mc_kemper_tick(McKemper *kemper, uint32_t now, uint8_t message[13]);
 int mc_kemper_effect_for_cc(unsigned number);

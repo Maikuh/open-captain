@@ -28,6 +28,12 @@ unsigned mc_kemper_tick(McKemper *k, uint32_t now, uint8_t message[13]) {
     return sizeof(beacon);
 }
 
+void mc_kemper_set_rig(McKemper *k, unsigned rig) {
+    k->rig = (uint16_t)rig;
+    k->bank = (uint8_t)(rig / 128u);
+    k->rig_known = k->bank_known = true;
+}
+
 bool mc_kemper_receive(McKemper *k, const uint8_t *m, unsigned length, uint32_t now) {
     if (length == 3 && (m[0] & 0xf0u) == 0xb0 && m[1] == 32) {
         k->bank = m[2];

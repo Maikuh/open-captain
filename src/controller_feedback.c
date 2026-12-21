@@ -200,6 +200,7 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
     }
     if (mc->view.page->kemper_player && kemper_channel(mc, bytes, length) &&
         mc_kemper_receive(&mc->kemper, bytes, length, mc->now)) {
+        if ((bytes[0] & 0xf0u) == 0xc0) mc->program[bytes[0] & 0x0fu] = mc->kemper.rig;
         ctl_show_kemper(mc);
         /* Bank and program changes may be for other gear, so they still pass through. */
         if (bytes[0] == 0xf0) return;

@@ -258,6 +258,7 @@ static void program(McController *mc, const McCommand *command) {
                                                 command->value), 0, maximum);
     const unsigned bank = value / 128u;
     mc->program[channel] = (uint16_t)value;
+    if (page->kemper_player) mc_kemper_set_rig(&mc->kemper, value);
     mc->view.program = value;
     mc->view.bank = value / page->group_size;
     if (bank != (unsigned)previous / 128u) {
