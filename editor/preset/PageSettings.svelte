@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { nameError, pageLoadCcError } from "../lib/field-errors.ts";
   import { setting } from "../lib/page-model.ts";
   import DisplayPreview from "./DisplayPreview.svelte";
   import type { EditorState } from "./editor-state.svelte.ts";
@@ -19,6 +20,13 @@
   let slot = $derived(editor.activeSlot);
   const storedLoadCc = $derived(setting(editor.page, "page_load_cc", "[off]"));
   let loadCc = $derived(storedLoadCc === "[off]" ? "" : storedLoadCc);
+  let loadCcField: HTMLInputElement;
+
+  function commitLoadCc() {
+    if (loadCcField.reportValidity()) onset("page_load_cc", loadCc.trim() || "[off]");
+  }
+
+  $effect(() => loadCcField.setCustomValidity(pageLoadCcError(loadCc)));
 
   const curves: [string, string][] = [["linear", "Linear"], ["slow", "Slower near heel"], ["fast", "Faster near heel"]];
 
@@ -30,7 +38,7 @@
 
 <h2 id="page-title">Page settings</h2>
 <div class="form-grid">
-  <SettingField {editor} {onset} name="page_name" label="Page name" fallback="MIDI" maxlength={31} pattern={"[^\\[\\]]*"} />
+  <SettingField {editor} {onset} name="page_name" label="Page name" fallback="MIDI" maxlength={31} check={nameError} pattern={"[^\\[\\]]*"} />
   <label>Page slot
     <input id="page-slot" type="number" min="0" max="99" step="1" required disabled={editor.busy}
       bind:value={slot} onchange={(event) => moveSlot(event.currentTarget)}>
@@ -46,14 +54,14 @@
   {/if}
   <SettingField {editor} {onset} kind="number" name="ledbright" label="LED brightness" fallback="45" min={0} max={100} />
 </div>
-<SettingField {editor} {onset} kind="checkbox" name="ledselectlowlight" label="Dim unselected scenes" fallback="on" />
-{#if isTenSwitch}
-  <div class="checks">
+<div class="checks">
+  <SettingField {editor} {onset} kind="checkbox" name="ledselectlowlight" label="Dim unselected scenes" fallback="on" />
+  {#if isTenSwitch}
     <SettingField {editor} {onset} kind="checkbox" name="display_expression" label="Expression meter" fallback="on" />
     <SettingField {editor} {onset} kind="checkbox" name="display_battery" label="Battery icon" fallback="off" />
     <SettingField {editor} {onset} kind="checkbox" name="debug_power" label="Power readings (debug)" fallback="off" />
-  </div>
-{/if}
+  {/if}
+</div>
 <details>
   <summary>MIDI settings</summary>
   <div class="checks">
@@ -63,8 +71,8 @@
   <div class="form-grid">
     <SettingField {editor} {onset} kind="number" name="externalmidicontrolch" label="Control channel" fallback="16" min={1} max={16} />
     <label>Page load CC
-      <input id="page-load-cc" type="text" spellcheck="false" placeholder="[1][102][0]" aria-describedby="page-load-help"
-        bind:value={loadCc} onchange={() => onset("page_load_cc", loadCc.trim() || "[off]")}>
+      <input bind:this={loadCcField} id="page-load-cc" type="text" spellcheck="false" placeholder="[1][102][0]" aria-describedby="page-load-help"
+        bind:value={loadCc} onchange={commitLoadCc}>
     </label>
     {#if hasScreen}
       <SettingField {editor} {onset} kind="number" name="display_text_ch" label="Host text channel (0 disables)" fallback="0" min={0} max={16} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { nameError } from "../lib/field-errors.ts";
   import { colorText, eventCommands, eventName, gestureLabels, gestures, keyModel } from "../lib/page-model.ts";
   import type { EditorState } from "./editor-state.svelte.ts";
   import FeedbackFields from "./FeedbackFields.svelte";
@@ -25,9 +26,13 @@
 
   const key = $derived(keyModel(editor.page, editor.selectedKey));
   let cycleLength = $derived(key.steps);
-  let actionName = $derived(eventName(editor.page, editor.selectedKey, editor.actionSetting));
+  const storedName = $derived(eventName(editor.page, editor.selectedKey, editor.actionSetting));
+  let actionName = $derived(storedName);
+  let nameField: HTMLInputElement;
   let commands = $derived(eventCommands(editor.page, editor.selectedKey, editor.actionSetting));
   let commandsField: HTMLTextAreaElement;
+
+  $effect(() => nameField.setCustomValidity(actionName === storedName ? "" : nameError(actionName)));
 
   function commitCycleLength(input: HTMLInputElement) {
     if (!input.reportValidity()) return;
@@ -74,7 +79,7 @@
   </label>
 </div>
 <label>Action name
-  <input id="action-name" bind:value={actionName} onchange={(event) => commitActionName(event.currentTarget)}
+  <input bind:this={nameField} id="action-name" bind:value={actionName} onchange={(event) => commitActionName(event.currentTarget)}
     maxlength="31" pattern="[^\[\]]*" placeholder="Clean, Tap tempo, Scene 1…">
 </label>
 <label>Commands

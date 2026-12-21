@@ -16,15 +16,21 @@
     max?: number;
     maxlength?: number;
     pattern?: string;
+    /** Message for a typed value the firmware would not take as is, or "". */
+    check?: (value: string) => string;
     onset: (name: string, value: string, list?: boolean) => void;
   }
 
-  let { editor, name, label, kind = "text", fallback = "", options = [], min, max, maxlength, pattern, onset }: Props = $props();
+  let { editor, name, label, kind = "text", fallback = "", options = [], min, max, maxlength, pattern, check, onset }: Props = $props();
 
   const stored = $derived(kind === "commands" ? commandText(editor.page.expression.get(name)) : setting(editor.page, name, fallback));
   let text = $derived(stored);
   let number = $derived(Number(stored));
   let checked = $derived(isOn(stored));
+
+  let textField = $state<HTMLInputElement>();
+  // A value already in the page stays valid, so it cannot block a download.
+  $effect(() => textField?.setCustomValidity(text === stored ? "" : check?.(text) ?? ""));
 
   function commit(input: HTMLInputElement | HTMLSelectElement) {
     if (!input.reportValidity()) return;
@@ -48,7 +54,7 @@
   </label>
 {:else}
   <label>{label}
-    <input data-setting={kind === "commands" ? undefined : name} bind:value={text} onchange={(event) => commit(event.currentTarget)}
+    <input bind:this={textField} data-setting={kind === "commands" ? undefined : name} bind:value={text} onchange={(event) => commit(event.currentTarget)}
       {maxlength} {pattern} required={kind === "text"} spellcheck="false">
   </label>
 {/if}
