@@ -2,6 +2,7 @@
 #include "captain/state_log.h"
 #include "captain/controller.h"
 #include "captain/expression.h"
+#include "captain/led_timing.h"
 
 #ifdef NDEBUG
 #undef NDEBUG
@@ -1965,6 +1966,15 @@ static void test_charge_control(void) {
     assert(mc_charge_update(&charge, true, 5000, 1900, 1000));
 }
 
+static void test_led_timing(void) {
+    McLedTiming timing = {0};
+    assert(mc_led_ready(&timing, 0));
+    const uint32_t start = UINT32_MAX - 500u;
+    mc_led_sent(&timing, start, 30);
+    assert(!mc_led_ready(&timing, start + 900u) && !mc_led_ready(&timing, start + 1199u));
+    assert(mc_led_ready(&timing, start + 1200u) && mc_led_ready(&timing, start + 0x90000000u));
+}
+
 static void test_charge_limits_survive_pause(void) {
     enum { MINUTE = 60000 };
     McCharge charge = {0};
@@ -2012,6 +2022,7 @@ static void test_power_display_updates(void) {
 int main(void) {
     test_charge_control();
     test_charge_limits_survive_pause();
+    test_led_timing();
     test_state_log();
     test_power_display_updates();
     test_gestures();

@@ -2,6 +2,7 @@
 #include "pixels.pio.h"
 
 #include "captain/charge.h"
+#include "captain/led_timing.h"
 #include "hardware/adc.h"
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
@@ -65,7 +66,8 @@ static uint32_t midi_rx_ring[MIDI_RX_RING_WORDS] __attribute__((aligned(1u << MI
 static unsigned midi_rx_dma;
 static uint32_t midi_rx_armed_at, midi_rx_consumed;
 static unsigned pixel_sm;
-static uint32_t pixels[MC_KEYS][3];
+static uint32_t pixels[MC_KEYS][3], wanted_pixels[MC_KEYS][3];
+static McLedTiming led_timing;
 #if MC_BOARD_SEGMENTED
 static uint32_t menu_dip_changed;
 static bool menu_dip_raw, menu_dip_stable;
@@ -181,6 +183,7 @@ void mc_board_init(void) {
     pio_sm_init(pio0, pixel_sm, offset, &config);
     pio_sm_set_enabled(pio0, pixel_sm, true);
     for (unsigned i = 0; i < PIXEL_COUNT; ++i) pio_sm_put_blocking(pio0, pixel_sm, 0);
+    mc_led_sent(&led_timing, time_us_32(), PIXEL_COUNT);
 }
 
 #if !MC_BOARD_JACKS
@@ -390,7 +393,43 @@ static void poll_menu_dip(McController *mc, uint32_t now) {
 }
 #endif
 
+/* DMA feeds the pixel FIFO so an LED change does not block the loop for about 1 ms.
+   A change during the previous frame waits for a later call. */
+static void update_leds(void) {
+    static uint32_t words[PIXEL_COUNT];
+    static int channel = -1;
+    if (!memcmp(pixels, wanted_pixels, sizeof(pixels)) || !mc_led_ready(&led_timing, time_us_32())) return;
+    if (channel < 0) {
+        channel = dma_claim_unused_channel(true);
+        dma_channel_config config = dma_channel_get_default_config((unsigned)channel);
+        channel_config_set_dreq(&config, pio_get_dreq(pio0, pixel_sm, true));
+        dma_channel_configure((unsigned)channel, &config, &pio0->txf[pixel_sm], words, 0, false);
+    }
+    dma_channel_wait_for_finish_blocking((unsigned)channel);
+    memcpy(pixels, wanted_pixels, sizeof(pixels));
+    unsigned count = 0;
+#if MC_BOARD_JACKS
+    /* NeoPixel type 6 is RGB order. Pixels follow CH1 and CH2. The third pixel's role is unknown. */
+    static const uint8_t pixel_keys[] = {0, 2};
+    for (unsigned i = 0; i < sizeof(pixel_keys); ++i) words[count++] = (pixels[pixel_keys[i]][0] & 0xffffffu) << 8;
+    words[count++] = 0;
+#else
+    for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) {
+        const unsigned key = switch_slot(i);
+        for (unsigned led = 0; led < 3; ++led) {
+            const unsigned physical = !MC_BOARD_SEGMENTED && key >= 5 && led ? 3u - led : led;
+            const uint32_t rgb = pixels[key][physical], grb = ((rgb & 0x00ff00u) << 8)
+                                | ((rgb & 0xff0000u) >> 8) | (rgb & 0xffu);
+            words[count++] = grb << 8;
+        }
+    }
+#endif
+    dma_channel_transfer_from_buffer_now((unsigned)channel, words, count);
+    mc_led_sent(&led_timing, time_us_32(), count);
+}
+
 void mc_board_poll(McController *mc, uint32_t now) {
+    update_leds();
     sync_midi_output(&mc->view);
 #if !CAPTAIN_RAM_TRIAL
     const bool ready = radio_task(&mc->view, now);
@@ -441,42 +480,9 @@ void mc_board_poll(McController *mc, uint32_t now) {
 #endif
 }
 
-/* DMA feeds the pixel FIFO so an LED change does not block the loop for about 1 ms. */
-static void show_leds(const uint32_t colors[MC_KEYS][3]) {
-    static uint32_t words[PIXEL_COUNT];
-    static int channel = -1;
-    if (!memcmp(pixels, colors, sizeof(pixels))) return;
-    if (channel < 0) {
-        channel = dma_claim_unused_channel(true);
-        dma_channel_config config = dma_channel_get_default_config((unsigned)channel);
-        channel_config_set_dreq(&config, pio_get_dreq(pio0, pixel_sm, true));
-        dma_channel_configure((unsigned)channel, &config, &pio0->txf[pixel_sm], words, 0, false);
-    }
-    dma_channel_wait_for_finish_blocking((unsigned)channel);
-    memcpy(pixels, colors, sizeof(pixels));
-    unsigned count = 0;
-#if MC_BOARD_JACKS
-    /* NeoPixel type 6 is RGB order. Pixels follow CH1 and CH2. The third pixel's role is unknown. */
-    static const uint8_t pixel_keys[] = {0, 2};
-    for (unsigned i = 0; i < sizeof(pixel_keys); ++i) words[count++] = (pixels[pixel_keys[i]][0] & 0xffffffu) << 8;
-    words[count++] = 0;
-#else
-    for (unsigned i = 0; i < MC_BOARD_SWITCH_COUNT; ++i) {
-        const unsigned key = switch_slot(i);
-        for (unsigned led = 0; led < 3; ++led) {
-            const unsigned physical = !MC_BOARD_SEGMENTED && key >= 5 && led ? 3u - led : led;
-            const uint32_t rgb = pixels[key][physical], grb = ((rgb & 0x00ff00u) << 8)
-                                | ((rgb & 0xff0000u) >> 8) | (rgb & 0xffu);
-            words[count++] = grb << 8;
-        }
-    }
-#endif
-    dma_channel_transfer_from_buffer_now((unsigned)channel, words, count);
-}
-
 void mc_board_enter_setup(void) {
-    static const uint32_t dark[MC_KEYS][3];
-    show_leds(dark);
+    memset(wanted_pixels, 0, sizeof(wanted_pixels));
+    while (memcmp(pixels, wanted_pixels, sizeof(pixels))) update_leds();
     mc_midi_queue_clear(&midi_tx);
 #if !MC_BOARD_COMPACT
     mc_expression_inputs_suspend();
@@ -489,6 +495,7 @@ void mc_board_enter_setup(void) {
 
 void mc_board_show(void *context, const McView *view) {
     (void)context;
-    show_leds(view->leds);
+    memcpy(wanted_pixels, view->leds, sizeof(wanted_pixels));
+    update_leds();
     if (!view->calibration_open) mc_display_view(view);
 }
