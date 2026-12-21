@@ -247,7 +247,7 @@ The message starts with the PaintAudio manufacturer ID `00 04 10`, then switch n
 
 ### Exclusive scene groups
 
-Set the **LED mode** of your scene switches to the same **Scene group**. Selecting one switch deselects the others in that group. Independent stomps retain their states. Turn off **Dim unselected scenes** to extinguish the other rings. There are six independent groups, written as `ledmode = [select]` or `[select1]` through `[select5]` in a preset. The page-wide dim option is `ledselectlowlight = [off]`.
+Set the **LED mode** of your scene switches to the same **Scene group**. Selecting one switch deselects the others in that group. Independent stomps retain their states. A scene is selected on press, or on short release when only `short_upN` is assigned. Hold and long release leave the selection alone, so a scene switch can carry a tuner or panic on hold. Turn off **Dim unselected scenes** to extinguish the other rings. There are six independent groups, written as `ledmode = [select]` or `[select1]` through `[select5]` in a preset. The page-wide dim option is `ledselectlowlight = [off]`.
 
 ### Incoming MIDI feedback for a switch
 

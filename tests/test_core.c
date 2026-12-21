@@ -188,6 +188,24 @@ static void test_long_press_without_long_actions(void) {
     assert(fixture.midi_count == 5 && fixture.midi[3][2] == 1 && fixture.midi[4][2] == 3);
 }
 
+static void test_scene_ignores_hold(void) {
+    start_text("[key1]\nledmode=[select]\nshort_up1=[1][CC][1][1]\n"
+               "[key2]\nledmode=[select]\nshort_up1=[1][CC][2][1]\nlong1=[1][CC][68][127]\nlong_up1=[1][CC][68][0]\n"
+               "[key3]\nledmode=[select]\nshort_dw1=[1][CC][3][1]\nlong1=[1][CC][69][127]\n");
+    set_keys(MC_KEY_1, 10);
+    set_keys(0, 40);
+    assert(controller.selected[0] == 0);
+    set_keys(MC_KEY_2, 100);
+    poll(MC_KEY_2, 1200);
+    set_keys(0, 1300);
+    assert(fixture.midi_count == 3 && controller.selected[0] == 0);
+    set_keys(MC_KEY_2, 2000);
+    set_keys(0, 2040);
+    assert(fixture.midi_count == 4 && controller.selected[0] == 1);
+    set_keys(MC_KEY_3, 3000);
+    assert(controller.selected[0] == 2);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2062,6 +2080,7 @@ int main(void) {
     test_power_display_updates();
     test_gestures();
     test_long_press_without_long_actions();
+    test_scene_ignores_hold();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

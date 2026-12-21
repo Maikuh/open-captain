@@ -78,23 +78,33 @@ void ctl_select_scene(McController *mc, unsigned index) {
     }
 }
 
+/* The gesture that carries a step's main action: press, or short release when only that is assigned. */
+static McEvent main_event(const McKeyConfig *config, unsigned step) {
+    const McList *press = &config->events[step][MC_DOWN];
+    const McList *release = &config->events[step][MC_UP];
+    return press->first || press->name || !(release->first || release->name) ? MC_DOWN : MC_UP;
+}
+
+/* A hold or long release on a scene switch is a separate action, so it leaves the scene alone. */
+static bool updates_light(const McKeyConfig *config, unsigned step, McEvent event) {
+    const bool assigned = config->events[step][event].first != 0;
+    if (config->light_mode < MC_SELECT) return event == MC_DOWN || assigned;
+    return event == main_event(config, step) || (event == MC_UP && assigned);
+}
+
 void ctl_action(McController *mc, unsigned index, McEvent event) {
     if (!(mc->platform.active_keys & (1u << index))) return;
     const McPage *page = mc->view.page;
     McKeyState *state = &mc->keys[index];
     const McKeyConfig *config = &page->keys[index];
     const McList *list = &config->events[state->step][event];
-    if ((event == MC_DOWN || list->first) && !(config->feedback.count && state->feedback_step)) {
+    if (updates_light(config, state->step, event) && !(config->feedback.count && state->feedback_step)) {
         state->triggered = true;
         state->displayed_step = (uint8_t)(state->step + 1u);
         state->rgb_override = false;
         ctl_select_scene(mc, index);
     }
-    const McList *press = &config->events[state->step][MC_DOWN];
-    const McList *release = &config->events[state->step][MC_UP];
-    const McEvent tap_event = (press->first || press->name || !(release->first || release->name))
-                              ? MC_DOWN : MC_UP;
-    if (config->light_mode == MC_TAP && event == tap_event) {
+    if (config->light_mode == MC_TAP && event == main_event(config, state->step)) {
         const uint32_t elapsed = mc->now - state->tap_at;
         if (state->tap_at && elapsed >= 120 && elapsed <= TAP_TIMEOUT_MS) ctl_local_tap(mc, elapsed);
         state->tap_at = mc->now ? mc->now : 1;
