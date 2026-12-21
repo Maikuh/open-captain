@@ -24,7 +24,7 @@ assert.throws(() => messages.ledTestMessage("E", "#ffff"), /color/);
 assertBytes(messages.ledTestMessage("E", "#000000"), [0xf0, 0, 4, 16, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xf7]);
 assertBytes(messages.switchEventMessage(16, "E", 3), [0xbf, 10, 3]);
 assertBytes(messages.switchEventMessage(1, "1", 2), [0xb0, 1, 2]);
-assert.throws(() => messages.switchEventMessage(16, "E", 5), /gesture/);
+assert.throws(() => messages.switchEventMessage(16, "E", 6), /gesture/);
 assert.equal(messages.tapInterval(120), 500);
 assert.equal(messages.tapInterval(20), 3000);
 assert.equal(messages.tapInterval(500), 120);

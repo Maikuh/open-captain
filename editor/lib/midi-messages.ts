@@ -82,7 +82,7 @@ export function ledTestMessage(switchName: string, color: string) {
 }
 
 export function switchEventMessage(channel: number, switchName: string, event: number) {
-  if (!Number.isInteger(event) || event < 1 || event > 4) throw new Error("Choose a switch gesture.");
+  if (!Number.isInteger(event) || event < 1 || event > 5) throw new Error("Choose a switch gesture.");
   return channelMessage("cc", channel, switchNumber(switchName), event);
 }
 
