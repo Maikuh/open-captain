@@ -12,7 +12,7 @@ Host build and tests (no embedded toolchain needed):
 cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-host
 ctest --test-dir build-host --output-on-failure
-ctest --test-dir build-host -R storage --output-on-failure   # one suite: controller, storage, expression_inputs, jacks, segment_display, flash_disk
+ctest --test-dir build-host -R storage --output-on-failure   # one suite: controller, storage, expression_inputs, jacks, segment_display, flash_disk, usb, calibration, display
 ./build-host/captain_check examples/*/page*.txt examples/*/supersetup/page*.txt
 ```
 
@@ -44,14 +44,14 @@ Site and browser tools (Bun version pinned in `package.json`):
 ```sh
 bun install --frozen-lockfile
 bun run dev            # Astro dev server
-bun run typecheck      # tsc -p .
+bun run typecheck      # svelte-check over TypeScript and Svelte, fails on warnings
 bun run test           # unit tests in tests/*.ts, run with bun
 bun run build          # static site into build-site/
 bun x --no-install playwright install chromium
 bun run test:browser   # Playwright tests, run with Node 22.18+ (type stripping) against build-site/
 ```
 
-Browser tests serve the built `build-site/` (`tests/site-server.ts`), so run `bun run build` after editor changes before `test:browser`. Set `CAPTAIN_SITE_BASE=/open-captain/` for both `build` and `preview` to check subpath links.
+Pass test names to run part of the editor or site suite, such as `node tests/test_editor_browser.ts two-tabs`. Browser tests serve the built `build-site/` (`tests/site-server.ts`), so run `bun run build` after editor changes before `test:browser`. Set `CAPTAIN_SITE_BASE=/open-captain/` for both `build` and `preview` to check subpath links.
 
 ## Architecture
 
@@ -63,7 +63,7 @@ Browser tests serve the built `build-site/` (`tests/site-server.ts`), so run `bu
 
 The core never touches hardware. `McPlatform` (in `controller.h`) is a callback table for page/track loading, settings persistence, MIDI out, HID, and `show(McView)`. `firmware/main.c` wires it to storage, USB, and the board; host tests wire it to fakes. The controller produces an `McView` snapshot that each display driver renders. New hardware behavior usually means a controller change plus a new `McPlatform` callback or `McView` field.
 
-Some `firmware/*.c` files (storage, ram_disk, flash_disk, expression_inputs, segment_display) also build on the host against stub Pico headers in `tests/hal/`. The storage tests and fuzzer use the RAM-backed FAT volume.
+Some `firmware/*.c` files (storage, ram_disk, flash_disk, expression_inputs, segment_display, usb, calibration, display) also build on the host against stub Pico headers in `tests/hal/`. The storage tests and fuzzer use the RAM-backed FAT volume.
 
 `main.c` alternates between `play()` (performance loop under a watchdog) and `run_setup()` (USB mass-storage `OPENCP` drive). The setup drive holds `supersetup/pageN.txt` (up to 100 pages) and `timeengine/timetrackN.txt`. The persistent build keeps the setup volume at flash offsets `0x080000–0x0fffff` page history at `0x07f000`, and a write journal at `0x07c000–0x07efff` that makes each sector rewrite power-safe. `verify-release-uf2.py` fails if the image overlaps them.
 
@@ -83,7 +83,7 @@ The editor renders from the firmware's page model but edits page files line by l
 
 ### Editor and site
 
-- `editor/lib/` — framework-free typed modules (models, page text, zip, MIDI messages, validator, setup files). `tsconfig.json` typechecks these, `*.svelte.ts` state, and `tests/*.ts`.
+- `editor/lib/` — framework-free typed modules (models, page text, zip, MIDI messages, validator, setup files). `tsconfig.json` typechecks all of `editor/` including components, and `tests/*.ts`. Astro files are not typechecked.
 - `editor/preset/` — Preset Editor. `preset-controller.ts` holds the commands over `EditorState` (`*.svelte.ts` runes state): pages, history, validation, autosave to `localStorage`, setup apply via File System Access. Components are Svelte 5.
 - `editor/monitor/` — MIDI Monitor (Web MIDI).
 - `site/` is Astro's `srcDir`. Docs are Markdown in `site/content/docs/docs/`. The sidebar list is in `astro.config.mjs`. `site/pages/{editor,monitor}/index.astro` mount the Svelte islands. `site/plugins/site-links.mjs` rewrites repo-relative links (`x.md` → `x/`, links to example files) so docs can link like the repo does. `legacy-redirects.mjs` keeps the old VitePress `/docs/x.html` URLs working.
@@ -94,5 +94,5 @@ The editor renders from the firmware's page model but edits page files line by l
 - Preset syntax follows PaintAudio FW5 SuperMode. Example pages in `examples/` must pass `captain_check` and are also fuzz seeds and editor parity fixtures.
 - Code is written from observed interfaces and public protocol references (`engineering/firmware-notes.md` records the evidence). Don't add stock firmware binaries or extracted data to the tree.
 - `engineering/firmware-notes.md` and `ROADMAP.md` track what is verified offline vs. on hardware. Update them when hardware status changes.
-- Release: bump `CAPTAIN_VERSION` in the root `CMakeLists.txt` and push a matching `vX.Y.Z` tag (CMake rejects a mismatched `CAPTAIN_RELEASE_TAG`). Release notes are grouped from conventional commit subjects, so keep commit subjects conventional (`feat(editor): …`, `fix(firmware): …`).
+- Release: bump `CAPTAIN_VERSION` in the root `CMakeLists.txt` and push a matching `vX.Y.Z` tag (CMake rejects a mismatched `CAPTAIN_RELEASE_TAG`, and builds without one show a `+dev` version). Release notes are grouped from conventional commit subjects, so keep commit subjects conventional (`feat(editor): …`, `fix(firmware): …`).
 - PR checklist (`.github/pull_request_template.md`): host tests, `captain_check`, `bun run test` if `editor/` changed, and the hardware variant and install type (persistent or RAM trial) if tested on a pedal.

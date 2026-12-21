@@ -15,6 +15,8 @@ In the USB-only check with the battery bay empty, the owner reported GP26 at 5.0
 
 ## Controller ports
 
+- [ ] Send a burst of LED RGB SysEx messages and confirm that every ring settles on its last color.
+- [ ] Put the USB host to sleep, press switches, wake it, and confirm that no old MIDI messages arrive.
 - [ ] Test the [Lite 8, Mini 6, Nano 4, Duo, One, and EXP/SW RAM trials](site/content/docs/docs/recovery.md#run-the-trial) on physical units. Confirm flash layout and recovery before enabling persistent builds.
 - [x] Reverse-engineer Lite 8 stock FW5 to map the switches, LEDs, display, flash layout, and recovery path.
 - [ ] On a Lite 8, confirm the LED order in each ring and what GP19 powers. The flash is at least 8 MiB, so a persistent build can follow a successful RAM trial.

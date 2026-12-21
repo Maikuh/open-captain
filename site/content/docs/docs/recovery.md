@@ -6,6 +6,10 @@ title: RAM trial and stock recovery
 
 The **RAM trial** runs from RP2040 SRAM and uses a 64 KiB setup drive in memory. A complete power cycle discards the trial and boots the installed firmware. The Mini 6, Nano 4, Duo, and One trials are built from community hardware maps. The Lite 8 and EXP/SW trials are built from the stock FW5.17.2 and FW1.2 images. All still need physical verification. [RP2040 datasheet §2.8.4](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf#page=144)
 
+### Get a RAM trial
+
+[Releases](https://github.com/Maikuh/open-captain/releases) after 0.2.32 include a ready-made `open_captain_<model>_ram_trial.uf2` for every model. Download the file for your device and continue with [Run the trial](#run-the-trial). To try unreleased changes or 0.2.32, build it from source.
+
 ### Build a RAM trial
 
 Install Git, CMake, Ninja, Python 3, and Arm GNU Toolchain for `arm-none-eabi`. Make sure `arm-none-eabi-gcc` is on your `PATH`. Run these commands from the root of your Open Captain clone in a shell such as Bash or Zsh. If you already have Pico SDK 2.2.0 with TinyUSB initialized, set `PICO_SDK_PATH` to its absolute path and skip the clone.

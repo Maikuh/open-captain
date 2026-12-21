@@ -147,7 +147,7 @@ Small (600 lines) and self-contained, so it is the trial run for patterns:
 - **Shared modules.** `captainModels.subscribe()` returns an unsubscribe; components use it in `onMount`. `editor/lib` stays framework-free.
 - **Forms.** Use `bind:value` on fields held by state classes, and function bindings (`bind:value={() => get, (v) => set(v)}`) where setting a value has side effects. Fieldsets that don't apply are removed with `{#if}`; their values persist in the class.
 - **Styles.** Each component has a scoped `<style>` block. `editor.css` stays the tool-wide base: tokens, form controls, `.section-heading`, `.form-grid`, `.hint`, `[data-error]`, `.visually-hidden`. Status lines are `<p role="status" data-error>`.
-- **Types.** `tsc` checks `*.svelte.ts`. `svelte-check` cannot check `.svelte` and `.astro` files until TypeScript 7.1: its TS 6 path needs the JS API that TS 7.0 lacks, and `--experimental-ts7` requires 7.1. Until then, `astro build` catches compile errors and the browser tests catch behaviour.
+- **Types.** `svelte-check` with TypeScript 7.1 checks `.ts` and `.svelte` files and fails on warnings. `.astro` files are not checked, so `astro build` catches their compile errors.
 - **Tests.** `tests/test_midi_monitor_browser.ts` stubs Web MIDI with `addInitScript`. It was written against the vanilla monitor and passes unchanged on the Svelte one.
 
 ## Phase 5: Preset Editor to Svelte
@@ -205,7 +205,7 @@ Run the Playwright suite after every panel.
 | WASM staleness | Same job, new output path |
 | Browser | Playwright against `astro build` + `astro preview`; role/label selectors |
 | Site build | `astro build` in `checks.yml` and `pages.yml` |
-| Type check | `tsc` for `.ts` and `*.svelte.ts`; add `svelte-check --experimental-ts7` once TypeScript 7.1 is stable (`astro check` needs TS ≤ 6) |
+| Type check | `svelte-check` for `.ts` and `.svelte` |
 | Release script | Still runs the validator and monitor tests |
 
 ## Open decisions
