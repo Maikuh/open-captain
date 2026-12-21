@@ -51,14 +51,18 @@ target_link_libraries(open_captain PRIVATE captain_core captain_fatfs pico_stdli
     hardware_adc hardware_dma hardware_pio hardware_watchdog hardware_pwm hardware_spi hardware_uart tinyusb_device)
 target_include_directories(open_captain PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 set_target_properties(open_captain PROPERTIES OUTPUT_NAME "${image_name}")
+set(version_text "${PROJECT_VERSION}")
+if(NOT DEFINED CAPTAIN_RELEASE_TAG)
+    string(APPEND version_text "+dev")
+endif()
 target_compile_definitions(open_captain PRIVATE CAPTAIN_USB_VID=${CAPTAIN_USB_VID}
     CAPTAIN_USB_PID=${CAPTAIN_USB_PID} PICO_STACK_SIZE=0x1000 PICO_USE_STACK_GUARDS=1
-    CAPTAIN_DEVICE_LABEL="${device_label}" CAPTAIN_VERSION_TEXT="${PROJECT_VERSION}"
+    CAPTAIN_DEVICE_LABEL="${device_label}" CAPTAIN_VERSION_TEXT="${version_text}"
     CAPTAIN_RAM_TRIAL=$<BOOL:${CAPTAIN_RAM_TRIAL}>
     CAPTAIN_ENABLE_CHARGE=$<BOOL:${CAPTAIN_ENABLE_CHARGE}>)
 pico_generate_pio_header(open_captain ${CMAKE_CURRENT_SOURCE_DIR}/pixels.pio)
 pico_set_program_name(open_captain "Open Captain ${device_label}${program_suffix}")
-pico_set_program_version(open_captain "${PROJECT_VERSION}")
+pico_set_program_version(open_captain "${version_text}")
 pico_enable_stdio_usb(open_captain 0)
 pico_enable_stdio_uart(open_captain 0)
 pico_add_extra_outputs(open_captain)
