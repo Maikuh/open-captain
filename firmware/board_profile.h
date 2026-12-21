@@ -21,8 +21,8 @@
 
 /* The 10s power, radio and charger pins. */
 #define MC_BOARD_POWER (!MC_BOARD_COMPACT && !MC_BOARD_JACKS)
-/* Calibration is driven with footswitches A, B and the back switch. */
-#define MC_BOARD_CALIBRATION (!MC_BOARD_COMPACT && !MC_BOARD_JACKS)
+/* Calibration is driven with footswitches A, B and the back switch, or with the encoder on EXP/SW. */
+#define MC_BOARD_CALIBRATION (!MC_BOARD_COMPACT)
 
 /* The Lite 8 has no E switch, so its bottom-right D takes over. */
 #if defined(CAPTAIN_BOARD_LITE8)

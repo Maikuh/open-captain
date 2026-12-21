@@ -138,7 +138,7 @@ static bool ram_setup(void) {
         mc_display_setup(MC_SCREEN_SETUP_FAILED);
         for (;;) mc_display_poll();
     }
-    return run_setup(MC_SCREEN_RAM_TRIAL, MC_BOARD_CALIBRATION);
+    return run_setup(MC_SCREEN_RAM_TRIAL, MC_BOARD_CALIBRATION && !MC_BOARD_JACKS);
 }
 #endif
 

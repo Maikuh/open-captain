@@ -360,7 +360,7 @@ __attribute__((export_name("simulate_start")))
 void simulate_start(unsigned slot, uint16_t active, McMenuControls controls, uint16_t back_key) {
     simulated_keys = 0;
     const McPlatform platform = {.active_keys = active, .menu_controls = controls, .back_key = back_key,
-        .no_expression = controls != MC_MENU_ENCODER, .has_page = simulation_exists,
+        .no_expression = controls != MC_MENU_ENCODER && controls != MC_MENU_ENCODER_ONLY, .has_page = simulation_exists,
         .load_page = simulation_load, .show = simulation_view, .midi = simulation_midi};
     mc_controller_init(&simulator, platform, slot, simulated_keys, 0);
     mc_controller_notify_page(&simulator, MC_USB);
