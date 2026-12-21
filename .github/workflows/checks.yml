@@ -39,6 +39,7 @@ jobs:
           python3 editor/build-validator.py "$RUNNER_TEMP/$sdk"
           git diff --exit-code --stat -- editor/lib/validator-wasm.ts
       - run: bun install --frozen-lockfile
+      - run: bun audit --audit-level=high
       - run: bun run typecheck
       - run: bun run test
       - name: Build the site

@@ -104,6 +104,7 @@
     <p hidden={!session?.existing}>Current commands <code>{session?.existing}</code></p>
   </section>
   <form method="dialog" class="file-actions learn-footer">
+    <!-- svelte-ignore a11y_autofocus -->
     <button bind:this={cancelButton} type="submit" autofocus>Cancel</button>
     <button type="button" hidden={!review || !session?.existing} onclick={() => apply(true)}>Replace commands</button>
     <button class="primary" type="button" disabled={!review} onclick={() => apply(false)}>Append sequence</button>

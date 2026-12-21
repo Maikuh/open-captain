@@ -10,17 +10,20 @@
     "preview": "bun run --bun astro preview",
     "test": "bun tests/test_editor_validator.ts && bun tests/test_editor_parity.ts && bun tests/test_midi_monitor.ts && bun tests/test_setup_files.ts && bun tests/test_field_errors.ts",
     "test:browser": "node tests/test_editor_browser.ts && node tests/test_midi_monitor_browser.ts && node tests/test_midi_learn_browser.ts && node tests/test_site_browser.ts",
-    "typecheck": "tsc -p ."
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "devDependencies": {
-    "@astrojs/markdown-satteri": "0.4.10",
-    "@astrojs/starlight": "0.43.2",
-    "@astrojs/svelte": "9.1.6",
+    "@astrojs/markdown-satteri": "0.5.0",
+    "@astrojs/starlight": "0.43.3",
+    "@astrojs/svelte": "9.1.7",
+    "@sveltejs/ts-content-mapper": "0.2.1",
     "@types/bun": "1.4.5",
-    "astro": "7.4.14",
-    "playwright": "1.65.0",
+    "astro": "7.5.2",
+    "playwright": "1.66.1",
     "satteri": "0.11.7",
-    "svelte": "5.60.2",
-    "typescript": "7.0.2"
-  }
+    "svelte": "5.61.1",
+    "svelte-check": "4.8.1",
+    "typescript": "7.1.2"
+  },
+  "overrides": { "css-what": "8.1.0" }
 }

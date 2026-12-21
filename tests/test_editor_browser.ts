@@ -8,8 +8,6 @@ import { runBrowserTests, waitText, type TestContext } from "./browser.ts";
 
 declare global {
   interface Window {
-    showDirectoryPicker(): Promise<FileSystemDirectoryHandle>;
-    showSaveFilePicker(options: { suggestedName: string }): Promise<FileSystemFileHandle>;
     putFile(directory: FileSystemDirectoryHandle, name: string, text: string): Promise<void>;
     failWrite?: boolean;
   }
@@ -429,7 +427,7 @@ function fakeDrive(page: Page) {
 return page.addInitScript(() => {
   window.showDirectoryPicker = async () =>
     (await navigator.storage.getDirectory()).getDirectoryHandle("OPENCP", { create: true });
-  window.showSaveFilePicker = async ({ suggestedName }: { suggestedName: string }) =>
+  window.showSaveFilePicker = async ({ suggestedName = "" } = {}) =>
     (await navigator.storage.getDirectory()).getFileHandle(suggestedName, { create: true });
   window.putFile = async (directory, name, text) => {
     const file = await directory.getFileHandle(name, { create: true });

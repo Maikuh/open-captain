@@ -34,7 +34,7 @@
   function commit(event: Event) {
     // Render the fields the new message kind uses before reading them.
     flushSync();
-    const [, , off, on] = fields;
+    const on = fields[3];
     on?.setCustomValidity(enabled[3] && numbers[2] === numbers[3] ? "Use different on and off values." : "");
     const active = fields.filter((field, index) => enabled[index] && field);
     if (active.some((field) => !field.reportValidity())) return;

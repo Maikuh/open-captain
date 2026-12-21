@@ -12,7 +12,7 @@
   let { editor }: Props = $props();
   const logLimit = 40;
   let panel: HTMLDetailsElement;
-  let feedbackInput: HTMLInputElement;
+  let feedbackInput = $state<HTMLInputElement>()!;
   let running = $state(false);
   let status = $state("");
   let gesture = $state("0");

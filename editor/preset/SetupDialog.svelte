@@ -190,6 +190,7 @@
     </section>
   {/if}
   <form method="dialog" class="setup-close">
+    <!-- svelte-ignore a11y_autofocus -->
     <button autofocus>Close</button>
   </form>
 </dialog>

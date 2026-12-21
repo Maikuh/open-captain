@@ -92,6 +92,8 @@
       </select>
     </label>
   </div>
+  <!-- Focusable so the log scrolls from the keyboard. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" bind:this={scroll} tabindex="0" role="region" aria-label="MIDI activity log">
     <p class="empty" hidden={log.matching.length > 0}>
       {log.entries.length ? "No events match these filters." : "Select an input and press a footswitch to begin."}

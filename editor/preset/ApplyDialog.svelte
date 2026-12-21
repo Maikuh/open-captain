@@ -188,6 +188,7 @@
     {/each}
   </ul>
   <form method="dialog" class="file-actions setup-actions" aria-labelledby="apply-title" onsubmit={apply}>
+    <!-- svelte-ignore a11y_autofocus -->
     <button value="close" disabled={busy} autofocus>Close</button>
     <button bind:this={chooseButton} type="button" disabled={busy} onclick={choose}>Choose OPENCP drive</button>
     <button bind:this={confirmButton} class="primary" value="apply" disabled={busy} hidden={!preview}>Back up and apply</button>
