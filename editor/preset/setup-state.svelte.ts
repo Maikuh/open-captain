@@ -1,13 +1,8 @@
+import type { StoredSetup } from "../lib/session-store.ts";
 import { encodePage, decodePage, markerName, pagePath, setupPageSlot, setupPath, setupUsage, volumeDataBytes,
-  type Bytes, type SetupFiles } from "../lib/setup-files.ts";
+  type SetupFiles } from "../lib/setup-files.ts";
 import { captainValidator, validatorUnavailableMessage } from "../lib/validator.ts";
 import { exportText, fileName, type EditorState, type PageDraft } from "./editor-state.svelte.ts";
-
-/** The form the editor session keeps in IndexedDB. */
-export interface StoredSetup {
-  name: string;
-  files: [string, Bytes][];
-}
 
 export interface LoadedSetup {
   files: SetupFiles;
@@ -66,8 +61,8 @@ export class SetupState {
   }
 
   /** Replaces the open pages with the setup's pages. */
-  open(files: SetupFiles, name: string) {
-    this.load(files, { name, files: [...files] });
+  open(files: SetupFiles, name: string, capacity = 0) {
+    this.load(files, { name, files: [...files], capacity });
     const { pages } = this.editor;
     this.host.resetHistory();
     pages.clear();

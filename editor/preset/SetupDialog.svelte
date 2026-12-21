@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { folderEntries, planRestore, readSetup, setupArchive, driveCapacity, type RestorePlan,
+  import { capacityWarning, folderEntries, planRestore, readSetup, setupArchive, setupCapacity, driveCapacity, type RestorePlan,
     type SetupEntry, type SetupFiles } from "../lib/setup-files.ts";
   import { readZipDirectory } from "../lib/zip.ts";
   import type { EditorState, Status } from "./editor-state.svelte.ts";
@@ -66,14 +66,14 @@
     }
   }
 
-  function open(files: SetupFiles, name: string) {
+  function open(files: SetupFiles, name: string, capacity = 0) {
     const dirty = editor.pageNumbers.some((slot) => editor.isDirty(slot));
     if (dirty && !window.confirm("Replace the open pages and discard their unsaved edits?")) {
       report("Kept the open pages.");
       return;
     }
     restore = null;
-    const result = setup.open(files, name);
+    const result = setup.open(files, name, capacity);
     report(result.text, result.error);
   }
 
@@ -87,8 +87,8 @@
     const entries = folderEntries(takeFiles(folderInput));
     if (!entries.length) return;
     void withControls(async (stillOpen) => {
-      const files = await readSetup(entries);
-      if (stillOpen()) open(files, folderName(entries));
+      const [files, capacity] = await Promise.all([readSetup(entries), setupCapacity(entries)]);
+      if (stillOpen()) open(files, folderName(entries), capacity);
     });
   }
 
@@ -107,10 +107,12 @@
     if (!entries.length) return;
     restore = null;
     void withControls(async (stillOpen) => {
-      const [destination, desired] = await Promise.all([readSetup(entries), setup.edited()]);
+      const [destination, desired, capacity] =
+        await Promise.all([readSetup(entries), setup.edited(), setupCapacity(entries)]);
       if (!stillOpen()) return;
       restore = { ...planRestore(destination, desired), destination, name: folderName(entries) };
-      report("Compared setup files by content.");
+      const warning = capacityWarning(desired, capacity);
+      report("Compared setup files by content." + (warning && " " + warning), Boolean(warning));
     });
   }
 
@@ -129,7 +131,8 @@
       if (!stillOpen()) return;
       host.downloadFile("open-captain-edited-backup.zip", setupArchive(files));
       setup.markEditedSaved();
-      report("Downloaded the edited setup backup.");
+      const warning = capacityWarning(files, setup.loaded?.stored.capacity ?? 0);
+      report("Downloaded the edited setup backup." + (warning && " " + warning), Boolean(warning));
     });
   }
 </script>

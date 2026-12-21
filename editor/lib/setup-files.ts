@@ -94,6 +94,24 @@ export function setupUsage(files: Iterable<[string, Uint8Array]>) {
   return total * clusterBytes;
 }
 
+/** Drive size in KiB from the text of a VOLUME.ID file, or 0 when it holds something else. */
+function parseCapacity(text: string) {
+  const value = text.trim();
+  return value === "64" || value === "512" ? Number(value) : 0;
+}
+
+/** Drive size in KiB when the entries include VOLUME.ID, or 0. ZIP backups leave it out. */
+export async function setupCapacity(entries: SetupEntry[]) {
+  const volume = entries.find(({ name, size }) => /^(?:[^/]+\/)?VOLUME\.ID$/i.test(name) && size <= 4);
+  return volume ? parseCapacity(new TextDecoder().decode(await volume.read())) : 0;
+}
+
+/** Says when the setup is too big for a drive of a known size, or returns "". */
+export function capacityWarning(files: SetupFiles, capacityKiB: number) {
+  return capacityKiB && setupUsage(files) > volumeDataBytes(capacityKiB)
+    ? "This setup does not fit a " + capacityKiB + " KiB drive." : "";
+}
+
 export async function readSetup(entries: SetupEntry[]): Promise<SetupFiles> {
   const markers = entries.filter(({ name }) => /^(?:[^/]+\/)?OPENCP\.ID$/i.test(name));
   if (markers.length !== 1 || markers[0].size !== 6 ||
@@ -166,10 +184,7 @@ export async function readDrive(root: FileSystemDirectoryHandle): Promise<Drive>
       for await (const [fileName, file] of handle.entries()) await collect(file, directory + "/" + fileName);
     } else if (handle instanceof FileSystemFileHandle && directory === "volume.id") {
       const file = await handle.getFile();
-      if (file.size <= 4) {
-        const value = (await file.text()).trim();
-        if (value === "64" || value === "512") capacity = Number(value);
-      }
+      if (file.size <= 4) capacity = parseCapacity(await file.text());
     } else await collect(handle, name);
   }
   const files = await readSetup(entries);

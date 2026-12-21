@@ -1,3 +1,5 @@
+import type { Bytes } from "./setup-files.ts";
+
 export interface StoredPage {
   text: string;
   baseline: { text: string; slot: number | null };
@@ -14,7 +16,9 @@ export interface EditorSession {
 
 export interface StoredSetup {
   name: string;
-  files: [string, Uint8Array][];
+  files: [string, Bytes][];
+  /** KiB size of the drive the setup was read from, when it had a VOLUME.ID. */
+  capacity?: number;
 }
 
 export interface SessionSnapshot {

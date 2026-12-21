@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { planRestore, setupPath, setupUsage, volumeDataBytes } from "../editor/lib/setup-files.ts";
+import { capacityWarning, planRestore, setupCapacity, setupPath, setupUsage, volumeDataBytes } from "../editor/lib/setup-files.ts";
 
 for (const path of ["supersetup/page0.txt", "supersetup/page99.txt", "timeengine/timetrack1.txt"]) {
   assert.equal(setupPath(path.toUpperCase()), path);
@@ -35,7 +35,14 @@ assert.equal(volumeDataBytes(512), 1000 * 512);
 assert.equal(setupUsage([]), 4 * 512);
 assert.equal(setupUsage([["OPENCP.ID", new Uint8Array(6)], ["supersetup/page0.txt", new Uint8Array(513)]]), 7 * 512);
 // 58 KiB of page bytes fit in 64 KiB of files but not on the RAM drive.
-const pages = Array.from({ length: 58 }, (_, slot) => ["supersetup/page" + slot + ".txt", new Uint8Array(1024)] as [string, Uint8Array]);
+const pages = Array.from({ length: 58 }, (_, slot) => ["supersetup/page" + slot + ".txt", new Uint8Array(1024)] as [string, Uint8Array<ArrayBuffer>]);
 assert.ok(setupUsage(pages) > volumeDataBytes(64));
+assert.match(capacityWarning(new Map(pages), 64), /does not fit a 64 KiB drive/);
+assert.equal(capacityWarning(new Map(pages), 512), "");
+assert.equal(capacityWarning(new Map(pages), 0), "");
+const volume = (name: string, text: string) => ({ name, size: text.length, read: async () => bytes(text) });
+assert.equal(await setupCapacity([volume("OPENCP/OPENCP.ID", "OPEN1\n"), volume("OPENCP/VOLUME.ID", "64\n")]), 64);
+assert.equal(await setupCapacity([volume("VOLUME.ID", "99\n")]), 0);
+assert.equal(await setupCapacity([]), 0);
 
 console.log("Setup file paths, restore plans, and drive usage checked.");
