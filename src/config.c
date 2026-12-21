@@ -580,7 +580,7 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
                           const void **target) {
     static const char *const prefixes[] = {"short_dw", "long", "short_up", "long_up"};
     static const char *const modes[] = {
-        "normal", "tap", "select", "select1", "select2", "select3", "select4", "select5"
+        "normal", "tap", "momentary", "momentary_inverse", "select", "select1", "select2", "select3", "select4", "select5"
     };
     Tokens tokens = {.rest = value};
     unsigned n;

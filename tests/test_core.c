@@ -285,6 +285,28 @@ static void test_led_animation(void) {
     assert(!fixture.view.leds[1][0]);
 }
 
+static void test_momentary_light(void) {
+    start_text("[GlobalSetup]\nledbright=[100]\nexternalmidicontrol=[on]\n"
+               "[key1]\nledmode=[momentary]\nledcolor0=[0x000001]\nledcolor1=[0xff0000]\nshort_dw1=[1][CC][1][127]\nshort_up1=[1][CC][1][0]\n"
+               "[key2]\nledmode=[momentary_inverse]\nledcolor0=[0x000001]\nledcolor1=[0x00ff00]\nshort_dw1=[menu]\n");
+    poll(0, 0);
+    assert(fixture.view.leds[0][0] == 1 && fixture.view.leds[1][0] == 0x00ff00);
+    set_keys(MC_KEY_1, 10);
+    assert(fixture.view.leds[0][0] == 0xff0000);
+    set_keys(0, 40);
+    assert(fixture.view.leds[0][0] == 1);
+    input((uint8_t[]){0xbf, 1, 1}, 3);
+    poll(0, 60);
+    assert(fixture.view.leds[0][0] == 0xff0000);
+    input((uint8_t[]){0xbf, 1, 3}, 3);
+    poll(0, 70);
+    assert(fixture.view.leds[0][0] == 1);
+    set_keys(MC_KEY_2, 80);
+    assert(fixture.view.menu_open && fixture.view.leds[1][0] == 1);
+    set_keys(0, 110);
+    assert(fixture.view.leds[1][0] == 0x00ff00);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2162,6 +2184,7 @@ int main(void) {
     test_scene_ignores_hold();
     test_state_follows_incoming_midi();
     test_led_animation();
+    test_momentary_light();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

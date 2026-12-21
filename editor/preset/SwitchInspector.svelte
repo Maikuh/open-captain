@@ -16,7 +16,8 @@
   let { editor, onset, onlearn }: Props = $props();
 
   const ledModes = [
-    ["normal", "Independent"], ["tap", "Tap tempo"], ["select", "Scene group 1"], ["select1", "Scene group 2"],
+    ["normal", "Independent"], ["tap", "Tap tempo"], ["momentary", "Lit while held"],
+    ["momentary_inverse", "Lit until pressed"], ["select", "Scene group 1"], ["select1", "Scene group 2"],
     ["select2", "Scene group 3"], ["select3", "Scene group 4"], ["select4", "Scene group 5"], ["select5", "Scene group 6"],
   ];
   const snippets = [

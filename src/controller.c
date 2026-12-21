@@ -114,7 +114,9 @@ void ctl_action(McController *mc, unsigned index, McEvent event) {
     }
     if (list->first || list->name) mc->view.midi_feedback[0] = 0;
     ctl_queue(mc, list->first);
+    if (event == MC_DOWN) state->pressed = true;
     if (event == MC_UP || event == MC_LONG_UP) {
+        state->pressed = false;
         state->step = (uint8_t)((state->step + 1u) % config->steps);
     }
     mc->dirty = true;
@@ -211,7 +213,7 @@ static bool choose_page(McController *mc, unsigned page) {
         McKeyState *key = &mc->keys[i];
         key->step = key->displayed_step = key->feedback_step = 0;
         key->tap_at = 0;
-        key->eligible = key->held = key->menu_press = key->triggered = key->rgb_override = false;
+        key->eligible = key->held = key->menu_press = key->triggered = key->rgb_override = key->pressed = false;
     }
     mc->dirty = true;
     return true;
@@ -445,6 +447,7 @@ static void scan(McController *mc, uint16_t keys) {
             state->stable = state->raw;
             mc->view.held_keys ^= (uint16_t)(1u << i);
             mc->dirty = true;
+            if (!state->stable) state->pressed = false;
             if (state->stable) {
                 state->down_since = mc->now;
                 state->held = false;
@@ -499,6 +502,10 @@ static void display(McController *mc) {
         const McKeyConfig *key = &page->keys[i];
         const McKeyState *state = &mc->keys[i];
         unsigned step = state->triggered ? state->displayed_step : 0;
+        if (key->light_mode == MC_MOMENTARY || key->light_mode == MC_MOMENTARY_INVERSE) {
+            const bool lit = state->pressed == (key->light_mode == MC_MOMENTARY);
+            step = lit ? state->step + 1u : 0;
+        }
         unsigned light = page->led_brightness;
         const bool unselected = key->light_mode >= MC_SELECT &&
                                 mc->selected[key->light_mode - MC_SELECT] != (int)i;
@@ -546,7 +553,7 @@ static void sync_keys(McController *mc, uint16_t held) {
     mc->view.held_keys = held;
     for (unsigned i = 0; i < MC_KEYS; ++i) {
         mc->keys[i].raw = mc->keys[i].stable = (held & (1u << i)) != 0;
-        mc->keys[i].eligible = mc->keys[i].held = mc->keys[i].menu_press = false;
+        mc->keys[i].eligible = mc->keys[i].held = mc->keys[i].menu_press = mc->keys[i].pressed = false;
     }
 }
 

@@ -280,6 +280,19 @@ feedback = [PCSteps][1][0][-][2]
 
 In the Preset Editor, run the [simulator](#simulate-a-preset), enter a message such as `B0 1B 40` under **Incoming CC or PC**, and send it to the simulator. Switch A shows the second step's color and its next press runs step 3.
 
+### Light a ring while a switch is held
+
+Set `ledmode = [momentary]` to show `ledcolor1` only while the switch is held and `ledcolor0` after release. `[momentary_inverse]` does the opposite: the ring is lit until you press. In the editor these are **Lit while held** and **Lit until pressed**. They follow the press itself, including gestures from [external MIDI control](#external-midi-control), so incoming switch feedback does not change these rings. RGB SysEx still does until the next press.
+
+```text
+[key1]
+ledmode = [momentary]
+ledcolor0 = [0x000000]
+ledcolor1 = [0xFF3030]
+short_dw1 = [1][CC][33][127]
+short_up1 = [1][CC][33][0]
+```
+
 ### Ring animations
 
 Set `ledanimN` to animate a ring while it shows `ledcolorN`. `[flash]` blinks the ring and `[spin]` moves one bright LED around it. Both take 500 ms per cycle unless you add a period from 100 to 5000 ms, or `[beat]` to follow MIDI Clock or the tapped tempo. `[beat]` uses 500 ms until there is a tempo. `[off]` keeps the ring steady. In the editor, use **LED colors → Idle animation** and **Step animation**.

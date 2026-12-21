@@ -140,7 +140,7 @@ async function createValidator(): Promise<Validator> {
   const warningCodes = [1, 10];
   // Order follows McEvent, McLightMode and the line kinds in validator.c.
   const eventNames = ["short_dw", "long", "short_up", "long_up"];
-  const ledModes = ["normal", "tap", "select", "select1", "select2", "select3", "select4", "select5"];
+  const ledModes = ["normal", "tap", "momentary", "momentary_inverse", "select", "select1", "select2", "select3", "select4", "select5"];
   const lineKinds = { commands: 1, name: 2, color: 3, expression: 4 };
   const keyLabels = "12345abcde";
   const encoder = new TextEncoder();
