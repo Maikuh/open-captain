@@ -29,6 +29,23 @@ short_up1 = [1][CC][20][127]
 double1 = [1][CC][21][127]
 ```
 
+### CC ramps
+
+`[channel][CCRamp][CC][start][end][ms][release]` sweeps a CC from the start to the end value, for a volume swell or filter sweep without an expression pedal. The duration is 10 to 60000 ms. The last field sets what happens when you release the switch.
+
+| Release | Behavior |
+| --- | --- |
+| `hold` | Stop and keep the current value |
+| `reset` | Jump back to the start value |
+| `reverse` | Sweep back to the start at the same speed. Pressing again continues from there. |
+
+```text
+[key1]
+short_dw1 = [1][CCRamp][7][0][127][2000][reverse]
+```
+
+Assign the ramp to a press, hold, or double press to tie it to the switch. On `short_upN`, `long_upN`, or an expression endpoint it runs to the end by itself. A ramp sends at most one message every 10 ms, and only when the value changes. Up to four can run at once, a new ramp on the same channel and CC replaces the old one, and a page change or [MIDI panic](#midi-panic) cancels them all.
+
 ### Simulate a preset
 
 Open **Preset simulator** and select **Run current drafts**. Choose Tap, Press, Hold, Release, or Double press, then click a virtual footswitch. Tap runs a short press and release. Hold presses the switch if needed and runs its hold action. Select Release to run the corresponding release action and advance its cycle. The preview shows the display, ring colors, and MIDI messages by output with raw bytes. Open linked pages in the editor before running the preview to exercise page changes. Run again after editing to load the latest drafts and reset the cycle states.

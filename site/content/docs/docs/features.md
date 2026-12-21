@@ -10,9 +10,9 @@ Stock comparisons use the ten-switch FW 5.17.1. For hardware testing, see [Compa
 
 | Feature | Open Captain | Stock FW 5.x | Notes |
 | --- | :---: | :---: | --- |
-| [SuperMode footswitches](supermode.md) | ✅ | ✅ | Named press, hold, and release actions. Assign sequences and cycle through switch states. |
+| [SuperMode footswitches](supermode.md) | ✅ | ✅ | Named press, hold, release, and [double-press](supermode.md#double-press) actions. Assign sequences and cycle through switch states. |
 | [Exclusive scene groups](supermode.md#exclusive-scene-groups) | ✅ | ✅ | Select one scene per group and keep stomps independent. |
-| MIDI commands | ✅ | ✅ | PC, CC, CC toggles, notes, SysEx, System Common, and Real-Time. PC and CC banking. |
+| MIDI commands | ✅ | ✅ | PC, CC, CC toggles, [CC ramps](supermode.md#cc-ramps), notes, SysEx, System Common, and Real-Time. PC and CC banking. |
 | [MIDI routing and feedback](supermode.md#bidirectional-midi-and-sysex) | ✅ | ✅ | Two-way USB and DIN with MIDI thru, incoming CC control, and RGB SysEx feedback. |
 | [Per-switch CC and PC feedback](supermode.md#incoming-midi-feedback-for-a-switch) | ✅ | 🟡 | Open Captain maps host messages to switch states and cycle steps. Stock provides fixed external control CCs and RGB SysEx. |
 | [Ring animations](supermode.md#ring-animations) | ✅ | 🟡 | Flash or spin a ring per cycle step, at a fixed speed or on the beat. A host can select the state through feedback. Stock blinks on tap tempo. |

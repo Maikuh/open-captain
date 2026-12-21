@@ -104,6 +104,14 @@ typedef struct {
     bool high, selected, open;
 } McHostText;
 
+#define MC_RAMPS 4u
+typedef struct {
+    uint16_t command; /* Index in the page's commands, 0 when the slot is free. */
+    uint8_t owner, last;
+    bool reversing;
+    uint32_t position, updated_at, sent_at; /* Milliseconds along the ramp, and controller times. */
+} McRamp;
+
 typedef struct {
     McPlatform platform;
     McPage pages[2];
@@ -139,6 +147,7 @@ typedef struct {
     uint8_t loop_notes[16][16];
     uint16_t loop_sustain;
     bool dirty, delay_pending, tap_valid, command_midi;
+    McRamp ramps[MC_RAMPS];
     uint16_t jobs[MC_QUEUE];
     uint8_t read_job, write_job;
     uint8_t pending_page, page_slot;

@@ -464,6 +464,66 @@ static void test_double_press(void) {
     assert(fixture.midi_count == 8 && fixture.midi[7][2] == 2);
 }
 
+static void test_cc_ramp(void) {
+    static McPage rejected;
+    assert(!load_text(&rejected, "[key1]\nshort_dw1=[1][CCRamp][7][0][127][5][hold]\n"));
+    assert(!load_text(&rejected, "[key1]\nshort_dw1=[1][CCRamp][7][0][127][500]\n"));
+    start_text("[key1]\nshort_dw1=[1][CCRamp][7][0][100][1000][hold]\n"
+               "[key2]\nshort_dw1=[1][CCRamp][8][100][0][1000][reset]\n"
+               "[key3]\nshort_dw1=[1][CCRamp][9][0][100][1000][reverse]\n"
+               "[key4]\nshort_up1=[1][CCRamp][10][0][4][100][hold] [1][CC][11][1]\n"
+               "[key5]\nshort_dw1=[panic]\n[keyA]\nshort_dw1=[HID][delay][50][END] [1][CCRamp][12][0][100][1000][hold]\n");
+    #define LAST fixture.midi[fixture.midi_count - 1]
+    set_keys(MC_KEY_1, 10);
+    assert(fixture.midi_count == 1 && LAST[1] == 7 && LAST[2] == 0);
+    poll(MC_KEY_1, 526);
+    assert(fixture.midi_count == 2 && LAST[2] == 50);
+    poll(MC_KEY_1, 531);
+    assert(fixture.midi_count == 2);
+    set_keys(0, 600);
+    const unsigned stopped = fixture.midi_count;
+    poll(0, 900);
+    assert(fixture.midi_count == stopped && LAST[2] == 57);
+
+    set_keys(MC_KEY_2, 1000);
+    assert(LAST[1] == 8 && LAST[2] == 100);
+    poll(MC_KEY_2, 3000);
+    assert(LAST[2] == 0);
+    set_keys(0, 3100);
+    assert(LAST[2] == 100 && !controller.ramps[0].command);
+
+    set_keys(MC_KEY_3, 4000);
+    poll(MC_KEY_3, 4516);
+    assert(LAST[1] == 9 && LAST[2] == 50);
+    poll(0, 4516);
+    poll(0, 4531);
+    poll(0, 4731);
+    assert(LAST[2] == 29);
+    set_keys(MC_KEY_3, 4740);
+    poll(MC_KEY_3, 4856);
+    assert(LAST[2] == 39);
+    set_keys(0, 4900);
+    poll(0, 6000);
+    assert(LAST[2] == 0 && !controller.ramps[0].command);
+
+    set_keys(MC_KEY_4, 7000);
+    set_keys(0, 7050);
+    assert(LAST[1] == 11);
+    poll(0, 7200);
+    assert(LAST[1] == 10 && LAST[2] == 4 && !controller.ramps[0].command);
+
+    set_keys(MC_KEY_A, 8000);
+    set_keys(0, 8020);
+    const unsigned released = fixture.midi_count;
+    poll(0, 8200);
+    assert(fixture.midi_count == released);
+
+    set_keys(MC_KEY_1, 9000);
+    set_keys(MC_KEY_1 | MC_KEY_5, 9100);
+    assert(!controller.ramps[0].command);
+    #undef LAST
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2349,6 +2409,7 @@ int main(void) {
     test_page_select_cc();
     test_bank_preselect();
     test_double_press();
+    test_cc_ramp();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

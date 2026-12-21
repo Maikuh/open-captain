@@ -22,7 +22,7 @@
     ["select2", "Scene group 3"], ["select3", "Scene group 4"], ["select4", "Scene group 5"], ["select5", "Scene group 6"],
   ];
   const snippets = [
-    ["+ CC", "[1][CC][80][127]"], ["+ PC", "[1][PC][0][-]"], ["+ Tap tempo", "[1][CC][30][autotap]"],
+    ["+ CC", "[1][CC][80][127]"], ["+ PC", "[1][PC][0][-]"], ["+ CC ramp", "[1][CCRamp][7][0][127][2000][reverse]"], ["+ Tap tempo", "[1][CC][30][autotap]"],
     ["+ SysEx", "[SysEx][0x7E][0x7F][0x06][0x01][END]"], ["+ Next page", "[preset][value_inc]"],
     ["+ Previous page", "[preset][value_dec]"], ["+ Page picker", "[page_picker]"], ["+ MIDI panic", "[panic]"],
   ];

@@ -171,6 +171,23 @@ static bool channel_command(McPage *page, Tokens *tokens, unsigned channel, McCo
         return value_op(second, 127, command) &&
                (command->opcode != MC_CMD_TOGGLE || command->op == MC_SET);
     }
+    if (same(type, "ccramp")) {
+        unsigned start, end, duration;
+        if (!number(second, 127, &start) || !number(next_token(tokens), 127, &end) ||
+            !number(next_token(tokens), 60000, &duration) || duration < 10) return false;
+        const char *mode = next_token(tokens);
+        if (!mode) return false;
+        if (same(mode, "hold")) command->op = MC_RAMP_HOLD;
+        else if (same(mode, "reset")) command->op = MC_RAMP_RESET;
+        else if (same(mode, "reverse")) command->op = MC_RAMP_REVERSE;
+        else return false;
+        const uint8_t range[] = {(uint8_t)start, (uint8_t)end};
+        command->opcode = MC_CMD_RAMP;
+        command->value = (uint16_t)duration;
+        command->data = save(page, range, sizeof(range));
+        if (!command->data) tokens->capacity = true;
+        return command->data != 0;
+    }
     if (!same(type, "nt") || !number(second, 127, &number_b)) return false;
     const uint8_t note[] = {(uint8_t)(0x90u | (channel - 1u)), (uint8_t)number_a, (uint8_t)number_b};
     return put_midi(page, tokens, command, note, sizeof(note));

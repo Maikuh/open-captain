@@ -137,9 +137,10 @@ void ctl_action(McController *mc, unsigned index, McEvent event) {
     }
     if (list->first || list->name) mc->view.midi_feedback[0] = 0;
     ctl_queue(mc, list->first);
-    if (event == MC_DOWN) state->pressed = true;
+    if (event == MC_DOWN || event == MC_HOLD) state->pressed = true;
     if (event == MC_UP || event == MC_LONG_UP || event == MC_DOUBLE) {
         state->pressed = false;
+        ctl_release_ramps(mc, index);
         state->step = (uint8_t)((state->step + 1u) % config->steps);
     }
     mc->dirty = true;
@@ -244,6 +245,7 @@ static bool choose_page(McController *mc, unsigned page) {
     mc->view.menu_open = false;
     mc->view.setting_open = false;
     mc->tap_valid = false;
+    ctl_cancel_ramps(mc);
     mc->pending_channel = 0;
     mc_kemper_init(&mc->kemper, mc->now);
     mc->expressions[0] = candidate->expression[0];
@@ -427,11 +429,13 @@ static bool command_run(McController *mc, const McCommand *command) {
         case MC_CMD_PC: program(mc, command); break;
         case MC_CMD_CC:
         case MC_CMD_TOGGLE: control_change(mc, command); break;
+        case MC_CMD_RAMP: ctl_start_ramp(mc, (unsigned)(command - mc->view.page->commands)); break;
         case MC_CMD_PAGE: ctl_request_page(mc, command->op, command->value); break;
         case MC_CMD_PAGE_PICKER: ctl_picker_open(mc); break;
         case MC_CMD_MENU: ctl_open_menu(mc); break;
         case MC_CMD_PANIC:
             ctl_track_panic(mc);
+            ctl_cancel_ramps(mc);
             ctl_disarm_keys(mc);
             mc->read_job = mc->write_job;
             mc->pending_page = MC_NO_PAGE;
@@ -539,7 +543,10 @@ static void scan(McController *mc, uint16_t keys) {
             state->stable = state->raw;
             mc->view.held_keys ^= (uint16_t)(1u << i);
             mc->dirty = true;
-            if (!state->stable) state->pressed = false;
+            if (!state->stable) {
+                state->pressed = false;
+                ctl_release_ramps(mc, i);
+            }
             if (state->stable && state->double_pending) {
                 finish_press(mc, i, MC_DOUBLE);
                 state->pressed = true;
@@ -710,6 +717,7 @@ void mc_controller_poll(McController *mc, uint16_t keys, uint32_t now) {
     if (!mc->view.calibration_open) scan(mc, keys & mc->platform.active_keys);
     ctl_play_track(mc);
     jobs(mc);
+    ctl_poll_ramps(mc);
     ctl_kemper_poll(mc, now);
     display(mc);
 }

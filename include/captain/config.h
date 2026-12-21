@@ -25,8 +25,11 @@ typedef enum { MC_NORMAL, MC_TAP, MC_MOMENTARY, MC_MOMENTARY_INVERSE, MC_SELECT,
 typedef enum {
     MC_CMD_MIDI, MC_CMD_PC, MC_CMD_CC, MC_CMD_TOGGLE, MC_CMD_PAGE, MC_CMD_TRACK,
     MC_CMD_HID, MC_CMD_WAIT, MC_CMD_SONG_POSITION, MC_CMD_SONG_SELECT, MC_CMD_EXP,
-    MC_CMD_PAGE_PICKER, MC_CMD_MENU, MC_CMD_PANIC
+    MC_CMD_PAGE_PICKER, MC_CMD_MENU, MC_CMD_PANIC,
+    MC_CMD_RAMP /* Value is the duration in ms, data holds the start and end values. */
 } McOpcode;
+/* What a ramp does when its switch is released. */
+typedef enum { MC_RAMP_HOLD, MC_RAMP_RESET, MC_RAMP_REVERSE } McRampRelease;
 typedef enum { MC_SET, MC_INC, MC_DEC, MC_BANK_INC, MC_BANK_DEC, MC_AUTO,
                MC_AUTO_TAP, MC_RESET, MC_PLAY, MC_STOP, MC_RECORD, MC_RECORD_LOOP } McValueOp;
 typedef enum { MC_HID_SEND, MC_HID_PRESS, MC_HID_RELEASE, MC_HID_TEXT } McHidOp;

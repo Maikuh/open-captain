@@ -37,6 +37,12 @@ void ctl_capture_clock_pulse(McController *mc);
 McPort ctl_clock_input(const McController *mc);
 void ctl_local_tap(McController *mc, uint32_t elapsed_ms);
 
+/* controller_ramp.c: timed CC sweeps. */
+void ctl_start_ramp(McController *mc, unsigned id);
+void ctl_release_ramps(McController *mc, unsigned key);
+void ctl_cancel_ramps(McController *mc);
+void ctl_poll_ramps(McController *mc);
+
 /* controller_menu.c: menu, page picker, settings editor, encoder. */
 void ctl_open_menu(McController *mc);
 void ctl_picker_open(McController *mc);
