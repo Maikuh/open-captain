@@ -19,7 +19,8 @@ async function checkMobileMenu({ open }: TestContext) {
     assert.equal(await navigation.isVisible(), false, path);
     assert.equal(await menu.evaluate((summary) => summary === document.activeElement), true, path);
     await menu.click();
-    await page.mouse.click(180, 780);
+    // The footer has no links, so this click cannot leave the page.
+    await page.locator("footer").last().click({ position: { x: 2, y: 2 } });
     assert.equal(await navigation.isVisible(), false, path);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, path);
     await page.close();
