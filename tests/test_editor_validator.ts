@@ -75,6 +75,15 @@ async function main() {
   const unknown = validate("future_value = [1]");
   assert.equal(unknown.valid, true);
   assert.equal(unknown.diagnostics[0].warning, true);
+  const program = (value: number, setting = "") => validate(
+    "[key1]\nshort_dw1 = [1][CC][80][1] [1][PC][" + value + "][-]\n[GlobalSetup]\n" + setting);
+  assert.deepEqual(program(127).diagnostics, []);
+  assert.deepEqual(program(200, "pc_bank_select = [2]").diagnostics, []);
+  assert.deepEqual(program(623, "kemper_player = [on]").diagnostics, []);
+  const clamped = program(200);
+  assert.equal(clamped.valid, true);
+  assert.deepEqual(clamped.diagnostics.map(({ line, warning }) => [line, warning]), [[2, true]]);
+  assert.match(clamped.diagnostics[0].message, /above this page's limit/);
   assert.equal(validate("page_load_cc = [off]").valid, true);
   assert.equal(validate("page_load_cc = [0][102][1]").valid, false);
   assert.equal(validate("page_load_cc = [1][102][128]").valid, false);

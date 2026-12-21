@@ -122,7 +122,7 @@ interface RawLine {
 }
 
 async function createValidator(): Promise<Validator> {
-  // Codes follow McParseIssue in include/captain/config.h.
+  // Codes follow McParseIssue in include/captain/config.h, then the editor-only checks in validator.c.
   const messages = [
     "", "Unknown setting. The firmware ignores it.",
     "Invalid setting value. Check the brackets and allowed values.",
@@ -133,7 +133,9 @@ async function createValidator(): Promise<Validator> {
     "Line exceeds the firmware's 2,047-byte limit.",
     "Remove the null byte from this line.",
     "The parser could not read this line.",
+    "Program is above this page's limit, so the pedal sends the highest allowed program. Raise pc_bank_select or lower the value.",
   ];
+  const warningCodes = [1, 10];
   // Order follows McEvent, McLightMode and the line kinds in validator.c.
   const eventNames = ["short_dw", "long", "short_up", "long_up"];
   const ledModes = ["normal", "tap", "select", "select1", "select2", "select3", "select4", "select5"];
@@ -152,7 +154,7 @@ async function createValidator(): Promise<Validator> {
     editor: {
       diagnostic(line: number, code: number, address: number, length: number) {
         const setting = length ? decoder.decode(new Uint8Array(memory.buffer, address, length)) : "";
-        diagnostics.push({ line, setting, message: messages[code], warning: code === 1 });
+        diagnostics.push({ line, setting, message: messages[code], warning: warningCodes.includes(code) });
       },
       model_line(line: number, section: number, setting: number, length: number, kind: number, owner: number,
         step: number, event: number) {

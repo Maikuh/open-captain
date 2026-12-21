@@ -252,8 +252,7 @@ static void bank_messages(McController *mc, unsigned bank) {
 static void program(McController *mc, const McCommand *command) {
     const McPage *page = mc->view.page;
     const unsigned channel = command->channel - 1u;
-    int maximum = (page->pc_bank_select ? page->pc_bank_select : 1) * 128 - 1;
-    if (page->kemper_player) maximum = 623;
+    const int maximum = (int)mc_page_max_program(page);
     const int previous = mc->program[channel];
     const unsigned value = (unsigned)clamp(moved(command->op, previous, page->group_size,
                                                 command->value, maximum), 0, maximum);

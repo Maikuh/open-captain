@@ -103,6 +103,12 @@ void mc_page_defaults(McPage *page) {
     for (unsigned i = 0; i < MC_KEYS; ++i) page->keys[i].steps = 1;
 }
 
+unsigned mc_page_max_program(const McPage *page) {
+    enum { KEMPER_MAX_RIG = 623 };
+    if (page->kemper_player) return KEMPER_MAX_RIG;
+    return (page->pc_bank_select ? page->pc_bank_select : 1u) * 128u - 1u;
+}
+
 static uint16_t save(McPage *page, const void *data, size_t size) {
     if (size > MC_PAYLOAD - page->payload_used) return 0;
     const uint16_t offset = page->payload_used;

@@ -36,10 +36,25 @@ static int read_byte(void *context) {
     return reader->offset < reader->length ? input[reader->offset++] : -1;
 }
 
+/* An editor-only warning that follows the parser's McParseIssue codes. */
+enum { PROGRAM_RANGE = MC_PARSE_READ_ERROR + 1 };
+
+static unsigned command_lines[MC_COMMANDS + 1], located_commands;
+
 static void diagnostic(void *context, const McParseLine *line) {
     (void)context;
+    while (located_commands < page.command_count) command_lines[located_commands++] = line->line;
     if (line->issue) editor_diagnostic(line->line, line->issue, line->setting,
                                        line->setting ? strlen(line->setting) : 0);
+}
+
+/* The limit depends on settings that may follow the command, so this runs on the whole page. */
+static void check_program_range(void) {
+    for (unsigned i = 1; i < page.command_count; ++i) {
+        const McCommand *command = &page.commands[i];
+        if (command->opcode == MC_CMD_PC && command->op == MC_SET && command->value > mc_page_max_program(&page))
+            editor_diagnostic(command_lines[i], (McParseIssue)PROGRAM_RANGE, NULL, 0);
+    }
 }
 
 __attribute__((export_name("input_address")))
@@ -92,7 +107,10 @@ bool validate_page(size_t length) {
     Input reader = {0, length};
     McParseReport report;
     mc_page_defaults(&page);
-    return mc_page_parse_observed(&page, read_byte, &reader, &report, diagnostic);
+    located_commands = page.command_count;
+    const bool accepted = mc_page_parse_observed(&page, read_byte, &reader, &report, diagnostic);
+    check_program_range();
+    return accepted;
 }
 
 /* Kinds of storage a source line feeds, as reported to the editor's page model. */

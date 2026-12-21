@@ -81,6 +81,9 @@ typedef struct {
     uint16_t command_count, payload_used;
     unsigned error_line; /* First rejected line of the last parse, or 0. */
 } McPage;
+/* Highest program a page can send. Larger values are limited to it. */
+unsigned mc_page_max_program(const McPage *page);
+
 typedef struct { unsigned line, errors, unknown; char message[128]; } McParseReport;
 /* A reader returns 0..255 per byte, -1 at EOF, or -2 on I/O failure. */
 typedef int (*McReadByte)(void *context);
