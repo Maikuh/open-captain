@@ -10,6 +10,11 @@ static inline int clamp(int value, int low, int high) {
     return value > high ? high : value;
 }
 
+/* Between a press and the end of its gesture, when a step change has to wait. */
+static inline bool press_in_flight(const McKeyState *state) {
+    return (state->stable && state->eligible) || state->double_pending;
+}
+
 /* controller.c: switches, command queue, pages, MIDI output, LEDs. */
 void ctl_out(McController *mc, const uint8_t *bytes, unsigned length);
 void ctl_cc_out(McController *mc, unsigned channel, unsigned number, unsigned value);

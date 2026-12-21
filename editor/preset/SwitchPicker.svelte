@@ -16,7 +16,7 @@
   let picker: HTMLElement;
 
   const faceRows = [captainModels.keyOrder.slice(0, 5), captainModels.keyOrder.slice(5)];
-  const tapEvents: Record<string, string> = { short_dw: "1", long: "2", short_up: "3", long_up: "4" };
+  const tapEvents: Record<string, string> = { short_dw: "1", long: "2", short_up: "3", long_up: "4", double: "5" };
 
   const showFace = $derived(editor.model.id === "10s");
   const switches = $derived(new Map(editor.model.keys.map((key) => {

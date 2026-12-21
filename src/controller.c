@@ -65,7 +65,7 @@ void ctl_queue(McController *mc, unsigned command) {
 static void reset_key(McController *mc, unsigned index) {
     const McPage *page = mc->view.page;
     McKeyState *state = &mc->keys[index];
-    if (state->stable && state->eligible) state->feedback_step = 1;
+    if (press_in_flight(state)) state->feedback_step = 1;
     else state->step = 0;
     state->displayed_step = 0;
     state->triggered = state->rgb_override = false;
@@ -93,7 +93,7 @@ void ctl_select_scene(McController *mc, unsigned index) {
     for (unsigned i = 0; i < MC_KEYS; ++i) {
         if (i != index && page->keys[i].light_mode == mode && !page->keys[i].host_light) {
             McKeyState *other = &mc->keys[i];
-            if (other->stable && other->eligible) other->feedback_step = 1;
+            if (press_in_flight(other)) other->feedback_step = 1;
             else other->step = 0;
             other->displayed_step = 0;
             other->triggered = other->rgb_override = false;
@@ -138,7 +138,7 @@ void ctl_action(McController *mc, unsigned index, McEvent event) {
     if (list->first || list->name) mc->view.midi_feedback[0] = 0;
     ctl_queue(mc, list->first);
     if (event == MC_DOWN) state->pressed = true;
-    if (event == MC_UP || event == MC_LONG_UP) {
+    if (event == MC_UP || event == MC_LONG_UP || event == MC_DOUBLE) {
         state->pressed = false;
         state->step = (uint8_t)((state->step + 1u) % config->steps);
     }
@@ -258,6 +258,7 @@ static bool choose_page(McController *mc, unsigned page) {
         McKeyState *key = &mc->keys[i];
         key->step = key->displayed_step = key->feedback_step = 0;
         key->tap_at = 0;
+        key->double_pending = false;
         memset(key->reported, 0, sizeof(key->reported));
         key->eligible = key->held = key->menu_press = key->triggered = key->rgb_override = key->pressed = false;
     }
@@ -279,7 +280,7 @@ void ctl_disarm_keys(McController *mc) {
         McKeyState *state = &mc->keys[i];
         if (state->feedback_step) state->step = state->feedback_step - 1u;
         state->feedback_step = 0;
-        state->eligible = state->menu_press = false;
+        state->eligible = state->menu_press = state->double_pending = false;
     }
 }
 
@@ -506,6 +507,26 @@ static bool has_long_actions(const McController *mc, unsigned index) {
     return events[MC_HOLD].first || events[MC_HOLD].name || events[MC_LONG_UP].first || events[MC_LONG_UP].name;
 }
 
+static void finish_press(McController *mc, unsigned index, McEvent event) {
+    McKeyState *state = &mc->keys[index];
+    state->eligible = state->double_pending = false;
+    ctl_action(mc, index, event);
+    if (state->feedback_step) state->step = state->feedback_step - 1u;
+    state->feedback_step = 0;
+}
+
+static void release(McController *mc, unsigned index) {
+    McKeyState *state = &mc->keys[index];
+    const McList *second = &mc->view.page->keys[index].events[state->step][MC_DOUBLE];
+    if (!state->held && (second->first || second->name)) {
+        state->eligible = false;
+        state->double_pending = true;
+        state->released_at = mc->now;
+        return;
+    }
+    finish_press(mc, index, state->held && has_long_actions(mc, index) ? MC_LONG_UP : MC_UP);
+}
+
 static void scan(McController *mc, uint16_t keys) {
     for (unsigned i = 0; i < MC_KEYS; ++i) {
         McKeyState *state = &mc->keys[i];
@@ -519,7 +540,10 @@ static void scan(McController *mc, uint16_t keys) {
             mc->view.held_keys ^= (uint16_t)(1u << i);
             mc->dirty = true;
             if (!state->stable) state->pressed = false;
-            if (state->stable) {
+            if (state->stable && state->double_pending) {
+                finish_press(mc, i, MC_DOUBLE);
+                state->pressed = true;
+            } else if (state->stable) {
                 state->down_since = mc->now;
                 state->held = false;
                 state->eligible = !mc->view.picker_open && !mc->view.menu_open;
@@ -530,12 +554,12 @@ static void scan(McController *mc, uint16_t keys) {
                 state->menu_press = false;
                 ctl_menu_tap_hold(mc, mc->now - state->down_since);
             } else if (state->eligible) {
-                ctl_action(mc, i, state->held && has_long_actions(mc, i) ? MC_LONG_UP : MC_UP);
-                if (state->feedback_step) state->step = state->feedback_step - 1u;
-                state->feedback_step = 0;
-                state->eligible = false;
+                release(mc, i);
             }
         }
+        /* A press that is still debouncing may complete the pair. */
+        if (state->double_pending && !state->raw && mc->now - state->released_at >= mc->view.page->double_ms)
+            finish_press(mc, i, MC_UP);
         if (state->stable && state->eligible && !state->held &&
             mc->now - state->down_since >= mc->view.page->long_ms) {
             state->held = true;
@@ -631,6 +655,7 @@ static void sync_keys(McController *mc, uint16_t held) {
     for (unsigned i = 0; i < MC_KEYS; ++i) {
         mc->keys[i].raw = mc->keys[i].stable = (held & (1u << i)) != 0;
         mc->keys[i].eligible = mc->keys[i].held = mc->keys[i].menu_press = mc->keys[i].pressed = false;
+        mc->keys[i].double_pending = false;
     }
 }
 

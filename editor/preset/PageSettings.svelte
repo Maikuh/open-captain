@@ -44,6 +44,7 @@
     <SettingField {editor} {onset} kind="number" name="screenbright" label="Screen brightness" fallback="80" min={0} max={100} />
   {/if}
   <SettingField {editor} {onset} kind="number" name="ledbright" label="LED brightness" fallback="45" min={0} max={100} />
+  <SettingField {editor} {onset} kind="number" name="double_ms" label="Double press window (ms)" fallback="300" min={100} max={1000} />
 </div>
 <div class="checks">
   <SettingField {editor} {onset} kind="checkbox" name="ledselectlowlight" label="Dim unselected scenes" fallback="on" />

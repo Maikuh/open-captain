@@ -2,11 +2,11 @@ import { captainModels, type DeviceModel } from "./models.ts";
 import type { KeyModel, PageModel } from "./validator.ts";
 
 /** Gesture setting prefixes, in the order the switch inspector lists them. */
-export const gestures = ["short_dw", "short_up", "long", "long_up"] as const;
+export const gestures = ["short_dw", "short_up", "long", "long_up", "double"] as const;
 export type Gesture = (typeof gestures)[number];
 
 export const gestureLabels: Record<Gesture, string> = {
-  short_dw: "Press", short_up: "Short release", long: "Hold", long_up: "Long release",
+  short_dw: "Press", short_up: "Short release", long: "Hold", long_up: "Long release", double: "Double press",
 };
 
 const keyNames = captainModels.keyOrder;

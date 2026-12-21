@@ -40,8 +40,8 @@ void ctl_kemper_poll(McController *mc, uint32_t now) {
 typedef struct { McController *mc; McPort port; } Receive;
 
 static bool remote_cc(McController *mc, unsigned cc, unsigned value) {
-    if (cc >= 1 && cc <= MC_KEYS && value >= 1 && value <= 4) {
-        static const McEvent event[] = {MC_DOWN, MC_HOLD, MC_UP, MC_LONG_UP};
+    if (cc >= 1 && cc <= MC_KEYS && value >= 1 && value <= MC_EVENTS) {
+        static const McEvent event[] = {MC_DOWN, MC_HOLD, MC_UP, MC_LONG_UP, MC_DOUBLE};
         ctl_action(mc, cc - 1u, event[value - 1u]);
     } else if (cc >= 16 && cc <= 18 && value == 127) {
         static const McValueOp op[] = {MC_PLAY, MC_STOP, MC_RECORD};
@@ -168,7 +168,7 @@ static bool receive_key_feedback(McController *mc, const uint8_t *bytes, unsigne
         if (!match.matched) continue;
         if (kind == 0xb0u) matched_cc = true;
         if (match.next) {
-            if (state->stable && state->eligible) state->feedback_step = match.next;
+            if (press_in_flight(state)) state->feedback_step = match.next;
             else state->step = (uint8_t)(match.next - 1u);
         }
         state->triggered = match.displayed != 0;

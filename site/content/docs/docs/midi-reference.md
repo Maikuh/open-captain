@@ -68,6 +68,7 @@ Send on `externalmidicontrolch`. The raw CC status byte is `B0` on channel 1 and
 | 1–10 | 2 | Run hold action (`long`) | `BF 01 02` runs switch 1’s hold action |
 | 1–10 | 3 | Run short-release action (`short_up`) | `BF 01 03` runs switch 1’s short-release action |
 | 1–10 | 4 | Run long-release action (`long_up`) | `BF 01 04` runs switch 1’s long-release action |
+| 1–10 | 5 | Run double-press action (`double`) | `BF 01 05` runs switch 1’s double-press action |
 | 16 | 127 | Play the selected Time Engine track | `BF 10 7F` |
 | 17 | 127 | Stop the Time Engine | `BF 11 7F` |
 | 18 | 127 | Start a Time Engine recording | `BF 12 7F` |

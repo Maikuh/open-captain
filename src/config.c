@@ -83,6 +83,7 @@ void mc_page_defaults(McPage *page) {
     page->command_count = 1;
     page->payload_used = 1;
     page->long_ms = 1000;
+    page->double_ms = 300;
     page->tap_min = 20;
     page->tap_max = 256;
     page->led_brightness = 45;
@@ -481,6 +482,11 @@ static Field global_settings(McPage *page, const char *key, char *value, const v
         page->display_text_ch = (uint8_t)n;
         return VALID;
     }
+    if (same(key, "double_ms")) {
+        if (!number(first, 1000, &n) || n < 100) return INVALID;
+        page->double_ms = (uint16_t)n;
+        return VALID;
+    }
     if (same(key, "long_press_timing")) {
         const char *const seconds[] = {"1", "1.5", "2", "2.5", "3"};
         for (unsigned i = 0; i < COUNT_OF(seconds); ++i) {
@@ -600,7 +606,7 @@ static bool light_mode(const char *text, uint8_t *mode) {
 
 static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char *value,
                           const void **target) {
-    static const char *const prefixes[] = {"short_dw", "long", "short_up", "long_up"};
+    static const char *const prefixes[] = {"short_dw", "long", "short_up", "long_up", "double"};
     Tokens tokens = {.rest = value};
     unsigned n;
     for (unsigned i = 0; i < MC_EVENTS; ++i) {

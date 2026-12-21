@@ -20,7 +20,7 @@ export interface LinkReport {
 }
 
 /** Gestures by the firmware's McEvent number. */
-export const eventGestures: readonly Gesture[] = ["short_dw", "long", "short_up", "long_up"];
+export const eventGestures: readonly Gesture[] = ["short_dw", "long", "short_up", "long_up", "double"];
 const rowLimit = 80;
 
 function plural(count: number, one: string, many: string) {

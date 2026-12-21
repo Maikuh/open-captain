@@ -89,9 +89,10 @@ typedef struct {
 } McPlatform;
 
 typedef struct {
-    uint32_t raw_since, down_since, tap_at;
+    uint32_t raw_since, down_since, tap_at, released_at;
     uint8_t step, displayed_step, feedback_step;
     bool raw, stable, held, eligible, menu_press, triggered, rgb_override;
+    bool double_pending; /* Released once, and waiting to see whether a second press follows. */
     bool pressed; /* Between a press action and its release, from the switch or external control. */
     uint8_t reported[MC_FEEDBACK_SOURCES]; /* Step each feedback source last showed, 0 for off. */
     uint32_t override[3];

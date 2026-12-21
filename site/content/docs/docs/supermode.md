@@ -17,11 +17,21 @@ Open pages and recent edits are autosaved in this browser and return after a rel
 
 Under **LED colors**, pick an idle or cycle step preset to set the whole ring. Choose **Custom hex** to enter one RGB value for the ring or up to three bracketed values for individual LEDs.
 
-In the configuration text, footswitch sections match the pedal labels, with `[key1]` through `[key5]` across the top and `[keyA]` through `[keyE]` across the bottom. Use `short_dwN`, `longN`, `short_upN`, and `long_upN` to assign gestures, with matching `_name` fields for display labels. Adjacent commands run in order. A long hold runs the down and long actions before long release. When the current step has neither `longN` nor `long_upN`, a long press ends with `short_upN`, so a momentary switch always sends its release. Stock firmware skips the short release in that case. Assign `[preset][value_inc]` or `[preset][value_dec]` to step through presets.
+In the configuration text, footswitch sections match the pedal labels, with `[key1]` through `[key5]` across the top and `[keyA]` through `[keyE]` across the bottom. Use `short_dwN`, `longN`, `short_upN`, `long_upN`, and [`doubleN`](#double-press) to assign gestures, with matching `_name` fields for display labels. Adjacent commands run in order. A long hold runs the down and long actions before long release. When the current step has neither `longN` nor `long_upN`, a long press ends with `short_upN`, so a momentary switch always sends its release. Stock firmware skips the short release in that case. Assign `[preset][value_inc]` or `[preset][value_dec]` to step through presets.
+
+### Double press
+
+Add `doubleN` for an action on a second quick press, with `doubleN_name` for its label. The first press still runs `short_dwN` at once. Its `short_upN` waits up to 300 ms for a second press, and a second press in time runs `doubleN` in its place and advances the cycle. Switches without a double press keep their timing. Set the window under `[GlobalSetup]` with `double_ms = [100]` to `[1000]`, or with **Double press window** in the editor. Put the single-press action on `short_upN` so a double press does not also run it.
+
+```text
+[key1]
+short_up1 = [1][CC][20][127]
+double1 = [1][CC][21][127]
+```
 
 ### Simulate a preset
 
-Open **Preset simulator** and select **Run current drafts**. Choose Tap, Press, Hold, or Release, then click a virtual footswitch. Tap runs a short press and release. Hold presses the switch if needed and runs its hold action. Select Release to run the corresponding release action and advance its cycle. The preview shows the display, ring colors, and MIDI messages by output with raw bytes. Open linked pages in the editor before running the preview to exercise page changes. Run again after editing to load the latest drafts and reset the cycle states.
+Open **Preset simulator** and select **Run current drafts**. Choose Tap, Press, Hold, Release, or Double press, then click a virtual footswitch. Tap runs a short press and release. Hold presses the switch if needed and runs its hold action. Select Release to run the corresponding release action and advance its cycle. The preview shows the display, ring colors, and MIDI messages by output with raw bytes. Open linked pages in the editor before running the preview to exercise page changes. Run again after editing to load the latest drafts and reset the cycle states.
 
 The simulator runs the firmware’s switch logic in the browser and previews outgoing MIDI locally. Use the pedal to test saved Time Engine tracks and USB HID.
 

@@ -201,7 +201,7 @@ static void model_settings(void) {
         {"display_bank_offset", page.bank_offset}, {"pc_bank_select", page.pc_bank_select},
         {"wireless_id", page.wireless_id}, {"wireless_db", page.wireless_db},
         {"display_text_ch", page.display_text_ch}, {"pc_open_num", page.pc_open},
-        {"tapcountmin", page.tap_min}, {"tapcountmax", page.tap_max},
+        {"double_ms", page.double_ms}, {"tapcountmin", page.tap_min}, {"tapcountmax", page.tap_max},
     };
     for (size_t i = 0; i < sizeof(numbers) / sizeof(numbers[0]); ++i) setting_number(numbers[i].name, numbers[i].value);
     const struct { const char *name; bool value; } switches[] = {
@@ -389,6 +389,13 @@ static void simulation_switch(unsigned key, bool pressed) {
 __attribute__((export_name("simulate_gesture")))
 void simulate_gesture(unsigned key, unsigned gesture) {
     if (key >= MC_KEYS || !(simulator.platform.active_keys & (1u << key))) return;
+    if (gesture == 4) {
+        for (unsigned press = 0; press < 2; ++press) {
+            simulation_switch(key, true);
+            simulation_switch(key, false);
+        }
+        return;
+    }
     if (gesture == 0 || gesture == 1 || gesture == 2) simulation_switch(key, true);
     if (gesture == 2) {
         /* Let queued delays finish at their deadlines within the hold. */

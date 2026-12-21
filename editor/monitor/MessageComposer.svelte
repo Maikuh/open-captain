@@ -17,7 +17,7 @@
   let hexField = $state<HTMLTextAreaElement>();
   let turnOffButton = $state<HTMLButtonElement>();
 
-  const events = [["1", "Press"], ["2", "Hold"], ["3", "Short release"], ["4", "Long release"]];
+  const events = [["1", "Press"], ["2", "Hold"], ["3", "Short release"], ["4", "Long release"], ["5", "Double press"]];
   const sysExBlocked = $derived(draft.needsSysEx && !connection.sysexEnabled);
   const sendDisabled = $derived(sending || !connection.output || sysExBlocked);
   const help = $derived(!connection.output ? "Select a MIDI output to send." :

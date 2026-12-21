@@ -431,6 +431,39 @@ static void test_bank_preselect(void) {
     assert(fixture.midi_count == 3 && fixture.midi[2][1] == 44);
 }
 
+static void test_double_press(void) {
+    static McPage rejected;
+    assert(!load_text(&rejected, "[GlobalSetup]\ndouble_ms=[50]\n"));
+    start_text("[GlobalSetup]\ndouble_ms=[250]\n"
+               "[key1]\nkeytimes=[2]\nshort_dw1=[1][CC][1][1]\nshort_up1=[1][CC][1][2]\ndouble1=[1][CC][1][3]\n"
+               "short_up2=[1][CC][1][4]\n[key2]\nshort_up1=[1][CC][2][1]\n"
+               "[key3]\nlong1=[1][CC][3][1]\nlong_up1=[1][CC][3][2]\ndouble1=[1][CC][3][3]\n");
+    set_keys(MC_KEY_1, 10);
+    set_keys(0, 100);
+    assert(fixture.midi_count == 1);
+    set_keys(MC_KEY_1, 200);
+    assert(fixture.midi_count == 2 && fixture.midi[1][2] == 3);
+    poll(MC_KEY_1, 1500);
+    set_keys(0, 1600);
+    assert(fixture.midi_count == 2 && controller.keys[0].step == 1);
+    set_keys(MC_KEY_1, 1700);
+    set_keys(0, 1750);
+    assert(fixture.midi_count == 3 && fixture.midi[2][2] == 4);
+    set_keys(MC_KEY_1, 2000);
+    set_keys(0, 2100);
+    poll(0, 2360);
+    assert(fixture.midi_count == 4);
+    poll(0, 2366);
+    assert(fixture.midi_count == 5 && fixture.midi[4][2] == 2 && controller.keys[0].step == 1);
+    set_keys(MC_KEY_2, 3000);
+    set_keys(0, 3050);
+    assert(fixture.midi_count == 6);
+    set_keys(MC_KEY_3, 4000);
+    poll(MC_KEY_3, 5100);
+    set_keys(0, 5200);
+    assert(fixture.midi_count == 8 && fixture.midi[7][2] == 2);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2315,6 +2348,7 @@ int main(void) {
     test_feedback_sources();
     test_page_select_cc();
     test_bank_preselect();
+    test_double_press();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

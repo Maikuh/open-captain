@@ -126,6 +126,7 @@
         <option value="1">Press</option>
         <option value="2">Hold</option>
         <option value="3">Release</option>
+        <option value="4">Double press</option>
       </select>
     </label>
     <button type="button" disabled={running} onclick={run}>Run current drafts</button>
