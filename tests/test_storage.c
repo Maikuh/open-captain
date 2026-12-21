@@ -192,6 +192,56 @@ static void test_track_recovery(void) {
     assert(!exists(backup) && mc_storage_load_track(NULL, 2, &track) && track.length == 3);
 }
 
+static void put_le(uint8_t *bytes, unsigned count, uint32_t value) {
+    for (unsigned i = 0; i < count; ++i) bytes[i] = (uint8_t)(value >> (i * 8u));
+}
+
+/* A bitmap whose pixel index is (x + y) modulo 16, with the red channel following the index. */
+static void write_background(int height, unsigned bits, unsigned size) {
+    static uint8_t bitmap[54 + 64 + 240 * 120];
+    memset(bitmap, 0, sizeof(bitmap));
+    bitmap[0] = 'B';
+    bitmap[1] = 'M';
+    put_le(bitmap + 10, 4, 54 + 64);
+    put_le(bitmap + 14, 4, 40);
+    put_le(bitmap + 18, 4, 240);
+    put_le(bitmap + 22, 4, (uint32_t)height);
+    put_le(bitmap + 28, 2, bits);
+    for (unsigned i = 0; i < 16; ++i) bitmap[54 + i * 4 + 2] = (uint8_t)(i * 17);
+    for (unsigned y = 0; y < 240; ++y)
+        for (unsigned x = 0; x < 240; ++x)
+            bitmap[118 + (height > 0 ? 239 - y : y) * 120 + x / 2] |= (uint8_t)(((x + y) % 16) << (x & 1 ? 0 : 4));
+    FIL file;
+    UINT wrote;
+    assert(f_open(&file, "background.bmp", FA_CREATE_ALWAYS | FA_WRITE) == FR_OK);
+    assert(f_write(&file, bitmap, size, &wrote) == FR_OK && wrote == size && f_close(&file) == FR_OK);
+}
+
+static void test_background(void) {
+    enum { FULL = 118 + 240 * 120 };
+    uint16_t row[MC_BACKGROUND_SIZE];
+    mc_background_load();
+    assert(!mc_background_available() && !mc_background_row(0, row));
+    for (int height = -240; height <= 240; height += 480) {
+        write_background(height, 4, FULL);
+        mc_background_load();
+        assert(mc_background_available() && !mc_background_row(240, row));
+        for (unsigned y = 0; y < 240; ++y) {
+            assert(mc_background_row(y, row));
+            for (unsigned x = 0; x < 240; ++x) assert(row[x] == ((x + y) % 16 * 17 >> 3) << 11);
+        }
+    }
+    const struct { int height; unsigned bits, size; } bad[] = {
+        {240, 4, FULL - 1}, {240, 4, 40}, {120, 4, FULL}, {240, 24, FULL}, {240, 8, FULL}, {240, 0, FULL}};
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        write_background(bad[i].height, bad[i].bits, bad[i].size);
+        mc_background_load();
+        assert(!mc_background_available());
+    }
+    assert(f_unlink("background.bmp") == FR_OK);
+    mc_background_load();
+}
+
 int main(void) {
     assert(!mc_storage_mount());
     assert(mc_disk_blocks() == 128);
@@ -239,6 +289,7 @@ int main(void) {
     FILINFO hidden;
     assert(f_stat(".fseventsd/no_log", &hidden) == FR_OK && f_stat(".metadata_never_index", &hidden) == FR_OK);
     test_calibration();
+    test_background();
     test_clock_settings();
     test_settings_record_versions();
     test_legacy_settings();

@@ -26,7 +26,7 @@ Stock comparisons use the ten-switch FW 5.17.1. For hardware testing, see [Compa
 | [Deferred track saves](supermode.md#save-a-take-while-using-midi-clock) | ✅ | ❌ | Hold a completed take in memory while sending clock. |
 | [Wireless MIDI](gold-radio.md) | ✅ | ✅ | Gold and Blue select the radio from Open Captain’s rotary menu. A stock `wireless_2.4g` preset setting is accepted but leaves the choice to the menu. |
 | [Expression inputs](supermode.md#expression-pickup-curves-and-endpoint-actions) | ✅ | ✅ | Open Captain includes calibration, pickup, response curves, and heel/toe commands. |
-| [Display](supermode.md#display-and-expression) | ✅ | ✅ | Preset name, action, program, BPM, and battery status. Open Captain adds themes and [host-supplied labels](supermode.md#host-display-text). |
+| [Display](supermode.md#display-and-expression) | ✅ | ✅ | Preset name, action, program, BPM, and battery status. Open Captain adds themes, [host-supplied labels](supermode.md#host-display-text), [MIDI history](supermode.md#midi-history), and a [background image](supermode.md#background-image). |
 
 ## Presets and setup
 

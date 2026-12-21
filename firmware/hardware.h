@@ -33,6 +33,12 @@ void mc_expression_inputs_route(unsigned input, int pin);
 void mc_jacks_apply(const McJackMode modes[MC_JACKS]);
 uint16_t mc_jacks_keys(void);
 
+#define MC_BACKGROUND_SIZE 240u
+/* Reads BACKGROUND.BMP from the mounted setup volume. Without a usable image there is no background. */
+void mc_background_load(void);
+bool mc_background_available(void);
+bool mc_background_row(unsigned y, uint16_t colors[MC_BACKGROUND_SIZE]);
+
 void mc_display_dark(void);
 void mc_display_init(void);
 void mc_display_splash(void);

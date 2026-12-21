@@ -36,7 +36,7 @@ typedef struct {
     int cents;
     uint16_t held_keys;
     uint8_t expression_percent, battery_fill;
-    bool tuner, expression_bar, battery_icon, charging;
+    bool background, tuner, expression_bar, battery_icon, charging;
     McDisplayTheme theme;
 } Frame;
 
@@ -380,6 +380,7 @@ void mc_display_view(const McView *view) {
         line(&frame, 185, 2, palette->text, data);
     } else {
         frame.held_keys = view->held_keys;
+        frame.background = mc_background_available();
         const bool battery_in_range = view->battery_mv >= 1900u && view->battery_mv <= 3500u;
         frame.battery_icon = view->charging || (page->display_battery && battery_in_range);
         frame.charging = view->charging;
@@ -572,8 +573,10 @@ static void draw_battery_row(unsigned row, unsigned subrow, const Palette *palet
 
 static void draw_row(unsigned y, unsigned subrow) {
     const Palette *palette = &palettes[drawing.theme];
+    static uint16_t image[WIDTH];
+    const bool background = drawing.background && mc_background_row(y, image);
     for (unsigned x = 0; x < WIDTH; ++x) {
-        pixel(x, subrow, y == 51 && x >= 16 && x < 224 ? palette->divider : palette->background);
+        pixel(x, subrow, background ? image[x] : y == 51 && x >= 16 && x < 224 ? palette->divider : palette->background);
     }
     if (drawing.battery_icon && y >= BAT_TOP && y < BAT_TOP + BAT_HEIGHT * BAT_SCALE)
         draw_battery_row((y - BAT_TOP) / BAT_SCALE, subrow, palette);

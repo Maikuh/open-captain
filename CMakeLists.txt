@@ -56,7 +56,7 @@ else()
     target_compile_options(captain_tests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME controller COMMAND captain_tests)
     add_executable(captain_storage_tests tests/test_storage.c firmware/storage.c
-        firmware/ram_disk.c firmware/diskio_adapter.c)
+        firmware/ram_disk.c firmware/diskio_adapter.c firmware/background.c)
     target_compile_definitions(captain_storage_tests PRIVATE CAPTAIN_RAM_TRIAL=1)
     target_include_directories(captain_storage_tests PRIVATE firmware)
     target_link_libraries(captain_storage_tests PRIVATE captain_core captain_fatfs)

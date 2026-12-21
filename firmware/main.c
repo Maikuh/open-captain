@@ -142,6 +142,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
     if (MC_BOARD_CALIBRATION && calibrate) mc_calibration_run(calibration, configured, mc_display_poll);
     mc_board_prepare_play(calibration);
     mc_storage_init_pages();
+    if (!MC_BOARD_SEGMENTED) mc_background_load();
     const unsigned page = preferred_page == MC_NO_PAGE ? mc_storage_recall_page() : preferred_page;
     const McPlatform platform = {
         .active_keys = MC_BOARD_ACTIVE_KEYS,
