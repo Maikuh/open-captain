@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Browser, type Locator, type Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import { makeZipArchive, readZipDirectory } from "../editor/lib/zip.ts";
-import { serveSite } from "./site-server.ts";
+import { runBrowserTests, waitText, type TestContext } from "./browser.ts";
 
 declare global {
   interface Window {
@@ -25,19 +25,17 @@ function file(name: string, text: string) {
   return { name, mimeType: "text/plain", buffer: Buffer.from(text) };
 }
 
-async function waitText(locator: Locator, text: string) {
-  await locator.filter({ hasText: text }).first().waitFor();
-}
-
-async function openEditor(browser: Browser, errors: string[]) {
-  const page = await browser.newPage();
-  page.on("pageerror", (error) => errors.push(error.message));
-  await page.route("https://editor.test/**", serveSite);
-  return page;
-}
-
 async function waitForSave(page: Page) {
   await page.getByText("Drafts saved in this browser.", { exact: true }).waitFor();
+}
+
+function pageName(page: Page) {
+  return page.getByLabel("Page name", { exact: true });
+}
+
+async function rename(page: Page, name: string) {
+  await pageName(page).fill(name);
+  await pageName(page).press("Tab");
 }
 
 // The switch picker, its test link and the display preview follow the page and the model.
@@ -121,7 +119,7 @@ async function checkPageManagement(page: Page) {
   await waitText(status, "Created page2.txt.");
   assert.equal(await picker.inputValue(), "2");
   assert.deepEqual(await picker.locator("option").allTextContents(),
-    ["page0.txt · Updated", "page1.txt · MIDI (unsaved)", "page2.txt · MIDI (unsaved)"]);
+    ["page0.txt · Updated", "page1.txt · MIDI", "page2.txt · MIDI (unsaved)"]);
 
   const download = page.waitForEvent("download");
   await button("Download page").click();
@@ -251,20 +249,14 @@ async function checkValidationAndNavigation(page: Page) {
   assert.doesNotMatch(await source.inputValue(), /value_inc/);
 }
 
-// The session survives a reload: open pages, the selected page, and the setup behind its backups.
-async function checkSessionRestore(page: Page) {
-  await waitForSave(page);
-  await page.reload();
-  await page.getByText("Restored drafts from this browser.", { exact: true }).waitFor();
-  assert.equal(await page.getByLabel("Current page").inputValue(), "1");
-  assert.match(await page.getByLabel("Configuration text").inputValue(), /\[CCSTEPS\]\[1\]\[27\]/);
+const encoder = new TextEncoder();
 
-  const encoder = new TextEncoder();
+// Opens a setup backup holding page 3 and renames that page.
+async function openStageSetup(page: Page) {
   const zip = makeZipArchive([
     { name: "OPENCP.ID", bytes: encoder.encode("OPEN1\n") },
     { name: "supersetup/page3.txt", bytes: encoder.encode(original) },
   ]);
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Open setup", exact: true }).click();
   const setupDialog = page.getByRole("dialog", { name: "Open setup" });
   const chooser = page.waitForEvent("filechooser");
@@ -273,13 +265,25 @@ async function checkSessionRestore(page: Page) {
     buffer: Buffer.from(await zip.arrayBuffer()) });
   await setupDialog.getByText("Opened 1 page from stage.zip.").waitFor();
   await setupDialog.getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByLabel("Page name", { exact: true }).fill("Restored");
-  await page.getByLabel("Page name", { exact: true }).press("Tab");
-  await waitForSave(page);
+  await rename(page, "Restored");
+}
 
+// The session survives a reload: open pages, the selected page, and the setup behind its backups.
+async function checkSessionRestore(page: Page) {
+  await rename(page, "Kept");
+  await waitForSave(page);
+  await page.reload();
+  await page.getByText("Restored drafts from this browser.", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Current page").inputValue(), "1");
+  assert.equal(await pageName(page).inputValue(), "Kept");
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await openStageSetup(page);
+  await waitForSave(page);
   await page.reload();
   await page.getByText("Restored drafts from this browser.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Open setup", exact: true }).click();
+  const setupDialog = page.getByRole("dialog", { name: "Open setup" });
   await setupDialog.getByText("stage.zip · 1 setup files").waitFor();
   const download = page.waitForEvent("download");
   await setupDialog.getByRole("button", { name: "Download edited backup" }).click();
@@ -287,7 +291,6 @@ async function checkSessionRestore(page: Page) {
   const edited = entries.find(({ name }) => name === "supersetup/page3.txt");
   assert(edited, "The edited backup is missing page3.txt.");
   assert.match(new TextDecoder().decode(await edited.read()), /page_name\s*=\s*\[Restored\]/);
-  await checkRestorePreview(page);
 }
 
 async function downloadedNames(page: Page, start: () => Promise<void>) {
@@ -299,6 +302,8 @@ async function downloadedNames(page: Page, start: () => Promise<void>) {
 
 // Comparing a restore destination lists the writes and removals, and each download holds its files.
 async function checkRestorePreview(page: Page) {
+  await openStageSetup(page);
+  await page.getByRole("button", { name: "Open setup", exact: true }).click();
   const setupDialog = page.getByRole("dialog", { name: "Open setup" });
   const button = (name: string) => setupDialog.getByRole("button", { name, exact: true });
   assert.deepEqual(await downloadedNames(page, () => button("Download original backup").click()),
@@ -334,143 +339,207 @@ async function checkRestorePreview(page: Page) {
 }
 
 // Drafts from the localStorage autosave move to IndexedDB on the first visit after the update.
-async function checkLegacyDrafts(browser: Browser, errors: string[]) {
-  const page = await openEditor(browser, errors);
-  await page.addInitScript((text) => {
+async function checkLegacyDrafts({ open }: TestContext) {
+  const page = await open("/editor/", (page) => page.addInitScript((text) => {
     if (window.sessionStorage.getItem("seeded")) return;
     window.sessionStorage.setItem("seeded", "1");
     window.localStorage.setItem("open-captain.editor-drafts.v1", JSON.stringify({ activeSlot: 4,
       pages: [[4, { text, baseline: { text: "", slot: null }, placeholder: false }]] }));
-  }, updated);
-  await page.goto("https://editor.test/editor/");
+  }, updated));
   await page.getByText("Restored drafts from this browser.", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Configuration text").inputValue(), updated);
   await waitForSave(page);
   assert.equal(await page.evaluate(() => window.localStorage.getItem("open-captain.editor-drafts.v1")), null);
-  await page.close();
 }
 
-async function main() {
-  const browser = await chromium.launch();
-  try {
-    const errors: string[] = [];
-    const page = await openEditor(browser, errors);
-    await page.addInitScript(() => {
-      window.showDirectoryPicker = async () =>
-        (await navigator.storage.getDirectory()).getDirectoryHandle("OPENCP", { create: true });
-      window.showSaveFilePicker = async ({ suggestedName }: { suggestedName: string }) =>
-        (await navigator.storage.getDirectory()).getFileHandle(suggestedName, { create: true });
-      window.putFile = async (directory, name, text) => {
-        const file = await directory.getFileHandle(name, { create: true });
-        const stream = await file.createWritable();
-        await stream.write(text);
-        await stream.close();
-      };
-      const write = FileSystemFileHandle.prototype.createWritable;
-      FileSystemFileHandle.prototype.createWritable = function (...args: Parameters<typeof write>) {
-        if (window.failWrite && this.name === "page1.txt") throw new Error("Simulated drive disconnect");
-        return write.apply(this, args);
-      };
-    });
-    await page.goto("https://editor.test/editor/");
-    await page.evaluate(async (text) => {
-      const root = await window.showDirectoryPicker();
-      const pages = await root.getDirectoryHandle("supersetup", { create: true });
-      const tracks = await root.getDirectoryHandle("timeengine", { create: true });
-      await window.putFile(root, "OPENCP.ID", "OPEN1\n");
-      await window.putFile(root, "VOLUME.ID", "64\n");
-      await window.putFile(pages, "PAGE0.TXT", text);
-      await window.putFile(tracks, "timetrack1.txt", "x".repeat(64 * 1024 - 110));
-    }, original);
+// Opening a second tab leaves the first one saving; edits in both ask which version to keep.
+async function checkTwoTabs({ open }: TestContext) {
+  const first = await open("/editor/");
+  await rename(first, "First");
+  await waitForSave(first);
+  const second = await open("/editor/");
+  await second.getByText("Restored drafts from this browser.", { exact: true }).waitFor();
+  await second.waitForTimeout(500);
+  await rename(first, "First again");
+  await first.waitForTimeout(500);
+  assert.equal(await first.locator("#draft-status").textContent(), "Drafts saved in this browser.");
 
-    const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Open pages", exact: true }).click();
-    await (await chooser).setFiles([file("page0.txt", updated), file("page1.txt", cycle)]);
-    await page.getByRole("button", { name: "Apply to OPENCP", exact: true }).click();
-    const applyDialog = page.getByRole("dialog", { name: "Apply to OPENCP" });
-    const applyStatus = applyDialog.getByRole("status");
-    const applyChanges = applyDialog.getByRole("listitem");
-    const choose = applyDialog.getByRole("button", { name: "Choose OPENCP drive" });
-    const apply = applyDialog.getByRole("button", { name: "Back up and apply" });
-    await choose.click();
-    await waitText(applyStatus, "does not fit the 64 KiB setup drive");
-    assert.equal(await apply.isVisible(), false);
-    await page.evaluate(async () => {
-      const root = await window.showDirectoryPicker();
-      const tracks = await root.getDirectoryHandle("timeengine");
-      await window.putFile(tracks, "timetrack1.txt", "Original recorded track");
-      window.failWrite = true;
-    });
-    await choose.click();
-    await waitText(applyChanges, "Replace supersetup/page0.txt");
-    await waitText(applyChanges, "Add supersetup/page1.txt");
-    await apply.click();
-    await waitText(applyStatus, "1 of 2 pages verified. Simulated drive disconnect");
-    const partial = await page.evaluate(async () => {
-      const root = await window.showDirectoryPicker();
-      const pages = await root.getDirectoryHandle("supersetup");
-      const first = await (await pages.getFileHandle("PAGE0.TXT")).getFile();
-      const secondExists = await pages.getFileHandle("page1.txt").then(() => true, () => false);
-      const browserStorage = await navigator.storage.getDirectory();
-      const backup = await (await browserStorage.getFileHandle("open-captain-before-apply.zip")).getFile();
-      return { first: await first.text(), secondExists, archive: Array.from(new Uint8Array(await backup.arrayBuffer())) };
-    });
-    assert.equal(partial.first, updated);
-    assert.equal(partial.secondExists, false);
-    const archive = Buffer.from(partial.archive);
-    assert(archive.includes(Buffer.from(original)) && archive.includes(Buffer.from("Original recorded track")));
-    assert(!archive.includes(Buffer.from("VOLUME.ID")));
-
-    await page.evaluate(() => { window.failWrite = false; });
-    await choose.click();
-    await waitText(applyChanges, "Add supersetup/page1.txt");
-    assert.equal(await applyChanges.count(), 1);
-    await apply.click();
-    await waitText(applyStatus, "Applied 1 page.");
-    await choose.click();
-    await waitText(applyStatus, "The open pages already match OPENCP.");
-    assert.equal(await applyChanges.count(), 0);
-    assert.equal(await page.evaluate(async () => {
-      const root = await window.showDirectoryPicker();
-      const pages = await root.getDirectoryHandle("supersetup");
-      return (await (await pages.getFileHandle("page1.txt")).getFile()).text();
-    }), cycle);
-
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    await page.getByLabel("Current page").selectOption("1");
-    await page.getByText("Incoming MIDI feedback", { exact: true }).click();
-    const feedback = page.getByRole("group", { name: "Feedback for the selected switch" });
-    await feedback.getByLabel("Message").selectOption("ccsteps");
-    await feedback.getByLabel("CC number").fill("27");
-    await feedback.getByLabel("Values by step").fill("0, 64, 127");
-    await feedback.getByLabel("Values by step").press("Tab");
-    assert.match(await page.getByLabel("Configuration text").inputValue(), /feedback\s*=\s*\[CCSTEPS\]\[1\]\[27\]\[0\]\[64\]\[127\]/);
-    await page.getByText("Preset simulator", { exact: true }).click();
-    await page.getByRole("button", { name: "Run current drafts" }).click();
-    const switchOne = page.getByRole("group", { name: "Virtual footswitches" }).getByRole("button").first();
-    await switchOne.waitFor();
-    await page.getByLabel("Incoming CC or PC (hex)").fill("B0 1B 40");
-    await page.getByRole("button", { name: "Send to simulator" }).click();
-    assert.equal(await switchOne.getAttribute("title"), "#00ff00 #00ff00 #00ff00");
-    await switchOne.click();
-    await waitText(page.getByRole("list", { name: "Simulated MIDI output" }), "Program Change 3");
-    await checkSwitchPicker(page);
-    await checkSwitchInspector(page);
-    await checkPageManagement(page);
-    await checkPageSettings(page);
-    await checkValidationAndNavigation(page);
-    await checkSessionRestore(page);
-    await checkLegacyDrafts(browser, errors);
-    assert.deepEqual(errors, []);
-    console.log("Chromium checked capacity, backup, interrupted apply, retry, simulated host feedback, " +
-      "switch picker, switch inspector, page management, page settings, validation, navigation, session restore, " +
-      "restore preview, and draft migration.");
-  } finally {
-    await browser.close();
-  }
+  await rename(second, "Second");
+  const choice = second.getByRole("group", { name: "Choose a draft version" });
+  await choice.waitFor();
+  await choice.getByRole("button", { name: "Keep this tab's version" }).click();
+  await waitForSave(second);
+  assert.equal(await choice.isVisible(), false);
+  await rename(first, "Third");
+  first.once("dialog", (dialog) => dialog.accept());
+  await first.getByRole("button", { name: "Load the other version" }).click();
+  await first.getByText("Restored drafts from this browser.", { exact: true }).waitFor();
+  assert.equal(await pageName(first).inputValue(), "Second");
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
+// Values the pedal would cut or reject stay out of the page until they are fixed.
+async function checkFieldLimits(page: Page) {
+  const source = page.getByLabel("Configuration text");
+  const valid = (field: Locator) => field.evaluate((input: HTMLInputElement) => input.validity.valid);
+  await rename(page, "é".repeat(16));
+  assert.equal(await valid(pageName(page)), false);
+  assert.doesNotMatch(await source.inputValue(), /é/);
+  await rename(page, "é".repeat(15));
+  assert.equal(await valid(pageName(page)), true);
+  assert.match(await source.inputValue(), /page_name\s*=\s*\[é{15}\]/);
+
+  await page.getByText("MIDI settings", { exact: true }).click();
+  const loadCc = page.getByLabel("Page load CC", { exact: true });
+  await loadCc.fill("[17][102][0]");
+  await loadCc.press("Tab");
+  assert.equal(await valid(loadCc), false);
+  assert.doesNotMatch(await source.inputValue(), /page_load_cc/);
+}
+
+// The simulator runs the drafts, reacts to incoming MIDI, and lists its output as plain messages.
+async function checkSimulator(page: Page) {
+  await page.getByText("Incoming MIDI feedback", { exact: true }).click();
+  const feedback = page.getByRole("group", { name: "Feedback for the selected switch" });
+  await feedback.getByLabel("Message").selectOption("ccsteps");
+  await feedback.getByLabel("CC number").fill("27");
+  await feedback.getByLabel("Values by step").fill("0, 64, 127");
+  await feedback.getByLabel("Values by step").press("Tab");
+  assert.match(await page.getByLabel("Configuration text").inputValue(), /feedback\s*=\s*\[CCSTEPS\]\[1\]\[27\]\[0\]\[64\]\[127\]/);
+  await page.getByText("Preset simulator", { exact: true }).click();
+  await page.getByRole("button", { name: "Run current drafts" }).click();
+  await page.getByRole("group", { name: "Simulated display" }).waitFor();
+  const switchOne = page.getByRole("group", { name: "Virtual footswitches" }).getByRole("button").first();
+  await page.getByLabel("Incoming CC or PC (hex)").fill("B0 1B 40");
+  await page.getByRole("button", { name: "Send to simulator" }).click();
+  assert.equal(await switchOne.getAttribute("title"), "#00ff00 #00ff00 #00ff00");
+  await switchOne.click();
+  const output = page.getByRole("list", { name: "Simulated MIDI output" });
+  await waitText(output, "Program Change 3");
+  assert.equal(await output.getByRole("listitem").first().evaluate((item) => {
+    const probe = document.createElement("i");
+    probe.style.color = "var(--danger)";
+    item.append(probe);
+    const danger = getComputedStyle(probe).color;
+    probe.remove();
+    return getComputedStyle(item).color === danger;
+  }), false);
+}
+
+function fakeDrive(page: Page) {
+return page.addInitScript(() => {
+  window.showDirectoryPicker = async () =>
+    (await navigator.storage.getDirectory()).getDirectoryHandle("OPENCP", { create: true });
+  window.showSaveFilePicker = async ({ suggestedName }: { suggestedName: string }) =>
+    (await navigator.storage.getDirectory()).getFileHandle(suggestedName, { create: true });
+  window.putFile = async (directory, name, text) => {
+    const file = await directory.getFileHandle(name, { create: true });
+    const stream = await file.createWritable();
+    await stream.write(text);
+    await stream.close();
+  };
+  const write = FileSystemFileHandle.prototype.createWritable;
+  FileSystemFileHandle.prototype.createWritable = function (...args: Parameters<typeof write>) {
+    if (window.failWrite && this.name === "page1.txt") throw new Error("Simulated drive disconnect");
+    return write.apply(this, args);
+  };
 });
+}
+
+// Apply checks capacity, backs up, survives a failed write, and resumes with what is left.
+async function checkApply({ open }: TestContext) {
+  const page = await open("/editor/", fakeDrive);
+await page.evaluate(async (text) => {
+  const root = await window.showDirectoryPicker();
+  const pages = await root.getDirectoryHandle("supersetup", { create: true });
+  const tracks = await root.getDirectoryHandle("timeengine", { create: true });
+  await window.putFile(root, "OPENCP.ID", "OPEN1\n");
+  await window.putFile(root, "VOLUME.ID", "64\n");
+  await window.putFile(pages, "PAGE0.TXT", text);
+  await window.putFile(tracks, "timetrack1.txt", "x".repeat(64 * 1024 - 110));
+}, original);
+
+const chooser = page.waitForEvent("filechooser");
+await page.getByRole("button", { name: "Open pages", exact: true }).click();
+await (await chooser).setFiles([file("page0.txt", updated), file("page1.txt", cycle)]);
+await page.getByRole("button", { name: "Apply to OPENCP", exact: true }).click();
+const applyDialog = page.getByRole("dialog", { name: "Apply to OPENCP" });
+const applyStatus = applyDialog.getByRole("status");
+const applyChanges = applyDialog.getByRole("listitem");
+const choose = applyDialog.getByRole("button", { name: "Choose OPENCP drive" });
+const apply = applyDialog.getByRole("button", { name: "Back up and apply" });
+await choose.click();
+await waitText(applyStatus, "does not fit the 64 KiB setup drive");
+assert.equal(await apply.isVisible(), false);
+await page.evaluate(async () => {
+  const root = await window.showDirectoryPicker();
+  const tracks = await root.getDirectoryHandle("timeengine");
+  await window.putFile(tracks, "timetrack1.txt", "Original recorded track");
+  window.failWrite = true;
+});
+await choose.click();
+await waitText(applyChanges, "Replace supersetup/page0.txt");
+await waitText(applyChanges, "Add supersetup/page1.txt");
+await apply.click();
+await waitText(applyStatus, "1 of 2 pages verified. Simulated drive disconnect");
+const partial = await page.evaluate(async () => {
+  const root = await window.showDirectoryPicker();
+  const pages = await root.getDirectoryHandle("supersetup");
+  const first = await (await pages.getFileHandle("PAGE0.TXT")).getFile();
+  const secondExists = await pages.getFileHandle("page1.txt").then(() => true, () => false);
+  const browserStorage = await navigator.storage.getDirectory();
+  const backup = await (await browserStorage.getFileHandle("open-captain-before-apply.zip")).getFile();
+  return { first: await first.text(), secondExists, archive: Array.from(new Uint8Array(await backup.arrayBuffer())) };
+});
+assert.equal(partial.first, updated);
+assert.equal(partial.secondExists, false);
+const archive = Buffer.from(partial.archive);
+assert(archive.includes(Buffer.from(original)) && archive.includes(Buffer.from("Original recorded track")));
+assert(!archive.includes(Buffer.from("VOLUME.ID")));
+
+await page.evaluate(() => { window.failWrite = false; });
+await choose.click();
+await waitText(applyChanges, "Add supersetup/page1.txt");
+assert.equal(await applyChanges.count(), 1);
+await apply.click();
+await waitText(applyStatus, "Applied 1 page.");
+await choose.click();
+await waitText(applyStatus, "The open pages already match OPENCP.");
+assert.equal(await applyChanges.count(), 0);
+assert.equal(await page.evaluate(async () => {
+  const root = await window.showDirectoryPicker();
+  const pages = await root.getDirectoryHandle("supersetup");
+  return (await (await pages.getFileHandle("page1.txt")).getFile()).text();
+}), cycle);
+
+}
+
+async function openPages(page: Page) {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Open pages", exact: true }).click();
+  await (await chooser).setFiles([file("page0.txt", updated), file("page1.txt", cycle)]);
+}
+
+/** Runs a check on the two sample pages with page 1 selected. */
+function onSamplePages(check: (page: Page) => Promise<void>) {
+  return async ({ open }: TestContext) => {
+    const page = await open("/editor/");
+    await openPages(page);
+    await page.getByLabel("Current page").selectOption("1");
+    await check(page);
+  };
+}
+
+await runBrowserTests([
+  { name: "apply", run: checkApply },
+  { name: "simulator", run: onSamplePages(checkSimulator) },
+  { name: "switch-picker", run: onSamplePages(checkSwitchPicker) },
+  { name: "switch-inspector", run: onSamplePages(checkSwitchInspector) },
+  { name: "page-management", run: onSamplePages(checkPageManagement) },
+  { name: "page-settings", run: onSamplePages(checkPageSettings) },
+  { name: "field-limits", run: onSamplePages(checkFieldLimits) },
+  { name: "validation-and-navigation", run: onSamplePages(checkValidationAndNavigation) },
+  { name: "session-restore", run: onSamplePages(checkSessionRestore) },
+  { name: "restore-preview", run: async ({ open }) => checkRestorePreview(await open("/editor/")) },
+  { name: "legacy-drafts", run: checkLegacyDrafts },
+  { name: "two-tabs", run: checkTwoTabs },
+]);
