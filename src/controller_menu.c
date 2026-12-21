@@ -138,13 +138,17 @@ unsigned mc_setting_value(McSettings settings, McSetting setting) {
     }
 }
 
-static void edit_setting(McController *mc, McSetting setting, int delta, bool click) {
-    static const unsigned counts[] = { [MC_SETTING_CLOCK] = MC_CLOCK_MODE_COUNT,
+unsigned mc_setting_choices(McSetting setting) {
+    static const uint8_t choices[MC_SETTING_COUNT] = { [MC_SETTING_CLOCK] = MC_CLOCK_MODE_COUNT,
         [MC_SETTING_TAP_LED] = MC_TAP_LED_MODE_COUNT, [MC_SETTING_TRACK_START] = MC_TRACK_START_MODE_COUNT,
         [MC_SETTING_WIRELESS] = 2, [MC_SETTING_JACK_1] = MC_JACK_MODE_COUNT,
         [MC_SETTING_JACK_2] = MC_JACK_MODE_COUNT };
-    if ((unsigned)setting >= MC_SETTING_COUNT) return;
-    const unsigned count = counts[setting];
+    return (unsigned)setting < MC_SETTING_COUNT ? choices[setting] : 0;
+}
+
+static void edit_setting(McController *mc, McSetting setting, int delta, bool click) {
+    const unsigned count = mc_setting_choices(setting);
+    if (!count) return;
     if (delta) {
         const unsigned step = delta > 0 ? 1u : count - 1u;
         mc->view.setting_choice = (mc->view.setting_choice + step) % count;

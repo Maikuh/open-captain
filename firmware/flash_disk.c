@@ -1,4 +1,6 @@
 #include "hardware.h"
+
+#include "captain/crc32.h"
 #include "captain/state_log.h"
 #include "hardware/flash.h"
 #include "hardware/regs/addressmap.h"
@@ -60,16 +62,6 @@ static const uint8_t *flash_at(uint32_t offset) { return (const uint8_t *)(XIP_B
 static uint32_t record_offset(unsigned index) { return RECORD_START + index * (uint32_t)sizeof(Record); }
 static uint32_t slot_offset(uint32_t slot) { return SLOT_START + slot * FLASH_SECTOR_SIZE; }
 
-static uint32_t crc32(const void *data, unsigned size) {
-    const uint8_t *bytes = data;
-    uint32_t crc = UINT32_MAX;
-    while (size--) {
-        crc ^= *bytes++;
-        for (unsigned bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ (crc & 1u ? 0xedb88320u : 0u);
-    }
-    return ~crc;
-}
-
 static void run_flash_write(void *param) {
     const FlashWrite *write = param;
     if (write->erase) flash_range_erase(write->offset, FLASH_SECTOR_SIZE);
@@ -107,7 +99,7 @@ static unsigned free_record(void) {
 static bool pending_record(unsigned index, Record *record) {
     memcpy(record, flash_at(record_offset(index)), sizeof(*record));
     return record->magic == RECORD_MAGIC && record->done == UINT32_MAX &&
-           record->header_crc == crc32(record, offsetof(Record, header_crc)) &&
+           record->header_crc == mc_crc32(record, offsetof(Record, header_crc)) &&
            record->slot < JOURNAL_SLOTS && record->target < DISK_SIZE &&
            record->target % FLASH_SECTOR_SIZE == 0;
 }
@@ -132,7 +124,7 @@ static bool recover(void) {
     Record record;
     if (!free || !pending_record(free - 1, &record)) return true;
     /* Only a flash fault leaves a committed slot that fails its checksum: keep the target. */
-    if (crc32(flash_at(slot_offset(record.slot)), FLASH_SECTOR_SIZE) != record.data_crc) {
+    if (mc_crc32(flash_at(slot_offset(record.slot)), FLASH_SECTOR_SIZE) != record.data_crc) {
         static const uint32_t done = 0;
         return program_bytes(record_offset(free - 1) + offsetof(Record, done), &done, sizeof(done));
     }
@@ -159,11 +151,11 @@ bool mc_disk_sync(void) {
         .magic = RECORD_MAGIC,
         .target = cache_base,
         .slot = index % JOURNAL_SLOTS,
-        .data_crc = crc32(flash_cache, sizeof(flash_cache)),
+        .data_crc = mc_crc32(flash_cache, sizeof(flash_cache)),
         .done = UINT32_MAX,
         .unused = {UINT32_MAX, UINT32_MAX},
     };
-    record.header_crc = crc32(&record, offsetof(Record, header_crc));
+    record.header_crc = mc_crc32(&record, offsetof(Record, header_crc));
     if (!flash_write(slot_offset(record.slot), true, flash_cache, sizeof(flash_cache)) ||
         !program_bytes(record_offset(index), &record, sizeof(record)) ||
         !apply_record(index, &record)) return false;
