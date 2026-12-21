@@ -68,7 +68,7 @@ static void finish_recording(McController *mc, uint32_t duration) {
     const bool fixed = mc->view.track_fixed;
     ctl_stop_track(mc);
     const char *result = "Empty take";
-    if (!fixed || mc->track.length) {
+    if (mc->track.length) {
         mc->take_duration = duration;
         mc->view.track_unsaved = true;
         if (mc_clock_outputs(mc->clock.mode)) result = "Take unsaved";

@@ -223,6 +223,17 @@ static void test_values_and_track(void) {
     assert(fixture.view.track_state == 0);
 }
 
+static void test_empty_take(void) {
+    const uint8_t record[] = {0xbf, 18, 127}, stop[] = {0xbf, 17, 127};
+    start(0, 0);
+    input(record, sizeof(record));
+    assert(controller.view.track_state == MC_TRACK_RECORDING);
+    poll(0, 50);
+    input(stop, sizeof(stop));
+    assert(controller.view.track_state == MC_TRACK_IDLE && !controller.view.track_unsaved);
+    assert(!fixture.tracks_saved && !strcmp(controller.view.action, "Empty take"));
+}
+
 static void count_message(void *context, const uint8_t *bytes, unsigned length) {
     midi(context, MC_DIN, bytes, length);
 }
@@ -1963,6 +1974,7 @@ int main(void) {
     test_gestures();
     test_remote_and_page();
     test_values_and_track();
+    test_empty_take();
     test_midi_framing();
     test_usb_packets();
     test_kemper();
