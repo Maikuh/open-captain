@@ -2,7 +2,8 @@
 import "./editor.css";
 import Editor from "./preset/PresetEditor.svelte";
 
-const monitorUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "monitor/";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const monitorUrl = base + "monitor/";
 ---
 
 <div class="captain-tool captain-editor not-content">
@@ -10,7 +11,7 @@ const monitorUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "monitor/";
     <div class="intro">
       <p>Edit SuperMode pages for your <code>OPENCP</code> setup drive. Check what the pedal sends with the <a href={monitorUrl}>MIDI monitor</a>.</p>
     </div>
-    <Editor client:only="svelte" monitorUrl={monitorUrl}>
+    <Editor client:only="svelte" monitorUrl={monitorUrl} docsUrl={base + "docs/"}>
       <div slot="fallback" class="editor-loading"></div>
     </Editor>
     <footer>

@@ -6,6 +6,8 @@ The persistent build targets the **ten-switch PaintAudio MIDI Captain** Gold, Bl
 
 ## Install or update
 
+**Install firmware** in the [Preset Editor](/editor/) walks through these steps for your model. It tells stock firmware from Open Captain over USB or from the setup drive, saves a ZIP of the drive, and checks the version after the install. The manual steps for the 10s are below.
+
 1. Download `open_captain_10s.uf2` from [GitHub Releases](https://github.com/Maikuh/open-captain/releases) when available, or [build it from source](https://github.com/Maikuh/open-captain/blob/main/README.md#build-from-source).
 2. Back up the pedal's configuration. From stock FW5, keep the matching factory UF2 and a copy of its entire setup drive. From Open Captain, back up `OPENCP`.
 3. Open the `RPI-RP2` boot drive. From stock FW5, hold **1** at power-on to mount the stock setup drive, then use the matching `MIDICAPTAINBOOT.HTML` in desktop Chrome or Edge. From Open Captain, power off fully and hold **footswitch 1 + rotary knob press** at power-on. Release the controls when `RPI-RP2` appears.

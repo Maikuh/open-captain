@@ -130,6 +130,10 @@ Send `F0 7D 4F 43 01 F7` over USB. The reply on USB is 36 bytes and starts with 
 
 Each counter is an unsigned 32-bit value encoded in five 7-bit bytes, least significant group first. For example, `01 01 00 00 00` decodes to 129. The other counters accumulate from power-on. Firmware up to 0.2.32 replies with 26 bytes and omits counters 5 and 6, and 0.2.33 replies with 31 bytes and omits counter 6. The MIDI Monitor’s **Open Captain MIDI diagnostics** option decodes the reply.
 
+## Identity SysEx
+
+Send `F0 7D 4F 43 06 F7` over USB to ask which firmware is running. The reply is `F0 7D 4F 43 07 <text> F7`, where the ASCII text holds the model, version, and `installed` or `RAM trial`, separated by semicolons. Versions up to 0.2.33 do not reply.
+
 ## Live state SysEx
 
 The Preset Editor's [live mode](supermode.md#mirror-the-pedal-in-the-editor) uses these messages over USB. Send `F0 7D 4F 43 03 01 F7` to subscribe and repeat it at least every five seconds, or `F0 7D 4F 43 03 00 F7` to stop. The pedal sends the full state on subscribing, then only what changes, at most every 20 ms.

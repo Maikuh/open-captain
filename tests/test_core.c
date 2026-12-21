@@ -655,6 +655,21 @@ static void test_live_reports(void) {
     assert(capture.count == 9);
 }
 
+static void test_identity(void) {
+    MidiCapture capture = {0};
+    source_text = "";
+    McPlatform platform = {.context = &capture, .load_page = source_page, .midi = capture_route};
+    const uint8_t request[] = {0xf0, 0x7d, 'O', 'C', 6, 0xf7};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    input(request, sizeof(request));
+    assert(!capture.count);
+    platform.identity = "10s;1.2.3;installed";
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    input(request, sizeof(request));
+    assert(capture.port == MC_USB && capture.length == 25 && capture.bytes[4] == 7);
+    assert(!memcmp(capture.bytes + 5, platform.identity, 19) && capture.bytes[24] == 0xf7);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2536,6 +2551,7 @@ int main(void) {
     test_long_sysex_thru();
     test_midi_log();
     test_live_reports();
+    test_identity();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

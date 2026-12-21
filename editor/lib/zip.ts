@@ -21,7 +21,7 @@ export interface ZipEntry {
 }
 
 export function makeZipArchive(entries: ZipInput[]) {
-  // Stored ZIP entries with ASCII paths.
+  // Stored ZIP entries. Paths beyond ASCII set the UTF-8 flag.
   const encoder = new TextEncoder();
   const localRecords: Uint8Array<ArrayBuffer>[] = [];
   const directory: Uint8Array<ArrayBuffer>[] = [];
@@ -35,6 +35,7 @@ export function makeZipArchive(entries: ZipInput[]) {
     const localFields = new DataView(local.buffer);
     localFields.setUint32(0, 0x04034b50, true);
     localFields.setUint16(4, 20, true);
+    if (path.some((byte) => byte > 0x7f)) localFields.setUint16(6, 0x0800, true);
     localFields.setUint16(12, 0x21, true); // DOS date, January 1, 1980.
     localFields.setUint32(14, zipCrc(bytes), true);
     localFields.setUint32(18, bytes.length, true);

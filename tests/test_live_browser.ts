@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { Page } from "playwright";
-import { runBrowserTests } from "./browser.ts";
+import { runBrowserTests, type TestContext } from "./browser.ts";
 
 declare global {
   interface Window {
@@ -13,7 +13,7 @@ const reportHeader = [0xf0, 0x7d, 0x4f, 0x43];
 
 // A stand-in pedal: one input and one output named as the firmware names its USB port.
 function installFakePedal() {
-  const port = (id: string, type: "input" | "output") => ({
+  const port = (id: string, type: "input" | "output") => Object.assign(new EventTarget(), {
     id, type, name: "Open Captain", manufacturer: "Open Captain", state: "connected",
     onmidimessage: null as ((event: { data: Uint8Array }) => void) | null,
     async open() { return this; },
@@ -22,7 +22,11 @@ function installFakePedal() {
   });
   const input = port("in-1", "input"), output = port("out-1", "output");
   window.sentMidi = [];
-  window.pedalSends = (bytes) => input.onmidimessage?.({ data: Uint8Array.from(bytes) });
+  window.pedalSends = (bytes) => {
+    const data = Uint8Array.from(bytes);
+    input.onmidimessage?.({ data });
+    input.dispatchEvent(Object.assign(new Event("midimessage"), { data }));
+  };
   Object.defineProperty(navigator, "requestMIDIAccess", { value: async ({ sysex = false } = {}) => ({
     inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]]), sysexEnabled: sysex, onstatechange: null }) });
 }
@@ -30,7 +34,22 @@ function installFakePedal() {
 const emit = (page: Page, bytes: number[]) => page.evaluate((data) => window.pedalSends(data), bytes);
 const state = (slot: number, held: number, channel: number) => [...reportHeader, 4, slot, held & 127, held >> 7, channel, 100, 0xf7];
 
-await runBrowserTests([{ name: "live-mode", async run({ open }) {
+async function checkInstall({ open }: TestContext) {
+  const page = await open("/editor/", (page) => page.addInitScript(installFakePedal));
+  await page.getByRole("button", { name: "Install firmware" }).click();
+  const dialog = page.getByRole("dialog", { name: "Install or update firmware" });
+  await dialog.getByText("MIDICAPTAINBOOT.HTML", { exact: false }).waitFor();
+  await dialog.getByRole("button", { name: "Check over USB" }).click();
+  await page.waitForFunction(() => window.sentMidi.length > 0);
+  await emit(page, [...reportHeader, 7, ...new TextEncoder().encode("10s;0.2.34;installed"), 0xf7]);
+  await dialog.locator("#install-status").getByText("Open Captain 0.2.34 for 10s, installed.").waitFor();
+  await dialog.getByText("Hold footswitch 1 and press the rotary knob down", { exact: false }).waitFor();
+  assert.equal(await dialog.getByRole("link", { name: "Recovery steps for this model" }).getAttribute("href"),
+    "/docs/recovery/#enter-bootsel-from-open-captain");
+  assert.equal(await dialog.getByRole("button", { name: "Download drive backup" }).isDisabled(), true);
+}
+
+await runBrowserTests([{ name: "install", run: checkInstall }, { name: "live-mode", async run({ open }) {
   const page = await open("/editor/", (page) => page.addInitScript(installFakePedal));
   const live = page.locator("#live-mode");
   await live.getByText("Live mode", { exact: true }).click();

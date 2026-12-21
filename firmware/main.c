@@ -4,6 +4,12 @@
 #include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 
+#if CAPTAIN_RAM_TRIAL
+#define MC_INSTALL_TYPE "RAM trial"
+#else
+#define MC_INSTALL_TYPE "installed"
+#endif
+
 static McController controller;
 static uint32_t last_poll_us, max_poll_gap_us;
 
@@ -145,6 +151,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
     if (!MC_BOARD_SEGMENTED) mc_background_load();
     const unsigned page = preferred_page == MC_NO_PAGE ? mc_storage_recall_page() : preferred_page;
     const McPlatform platform = {
+        .identity = CAPTAIN_DEVICE_LABEL ";" CAPTAIN_VERSION_TEXT ";" MC_INSTALL_TYPE,
         .active_keys = MC_BOARD_ACTIVE_KEYS,
         .menu_controls = MC_BOARD_MENU_CONTROLS,
         .back_key = MC_BOARD_BACK_KEY,

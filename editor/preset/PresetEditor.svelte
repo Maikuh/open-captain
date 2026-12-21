@@ -3,6 +3,7 @@
   import ModelSelect from "../components/ModelSelect.svelte";
   import { captainModels } from "../lib/models.ts";
   import ApplyDialog from "./ApplyDialog.svelte";
+  import InstallDialog from "./InstallDialog.svelte";
   import LearnDialog from "./LearnDialog.svelte";
   import LivePanel from "./LivePanel.svelte";
   import NavigationPanel from "./NavigationPanel.svelte";
@@ -16,7 +17,7 @@
   import SwitchPicker from "./SwitchPicker.svelte";
   import ValidationPanel from "./ValidationPanel.svelte";
 
-  let { monitorUrl }: { monitorUrl: string } = $props();
+  let { monitorUrl, docsUrl }: { monitorUrl: string; docsUrl: string } = $props();
   const controller = new PresetController();
   const { state: editor, history, setup } = controller;
   const canApply = typeof window.showDirectoryPicker === "function" && typeof window.showSaveFilePicker === "function";
@@ -25,6 +26,7 @@
   let shell: HTMLDivElement;
   let setupDialog: SetupDialog;
   let applyDialog: ApplyDialog;
+  let installDialog: InstallDialog;
   let learnDialog: LearnDialog;
   let switchPicker: SwitchPicker;
   let sourcePanel: SourcePanel;
@@ -83,6 +85,7 @@
 <div bind:this={shell} class="preset-shell" data-restoring={restoring || undefined}>
   <SetupDialog bind:this={setupDialog} {editor} {setup} host={controller.setupHost} />
   <ApplyDialog bind:this={applyDialog} {editor} host={controller.setupHost} />
+  <InstallDialog bind:this={installDialog} {editor} {docsUrl} ondownload={(name, blob) => controller.setupHost.downloadFile(name, blob)} />
   <LearnDialog bind:this={learnDialog} {editor} onapply={(commands, replace) => controller.applyLearned(commands, replace)} />
   <div id="model-select"><ModelSelect id="preset-model" /></div>
   <div id="page-manager">
@@ -91,7 +94,7 @@
       ondownload={() => controller.downloadPage()} ondownloadall={() => controller.downloadAll()}
       onrestore={(redo) => controller.restoreEdit(redo)} onclose={() => controller.closePage()}
       onselect={(slot) => controller.choosePage(slot)}
-      onopensetup={() => setupDialog.show()} onapply={() => applyDialog.show()}
+      onopensetup={() => setupDialog.show()} onapply={() => applyDialog.show()} oninstall={() => installDialog.show()}
       onkeep={() => controller.keepThisVersion()} />
   </div>
   <div class="workspace">

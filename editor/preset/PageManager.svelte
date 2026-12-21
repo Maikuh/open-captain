@@ -15,6 +15,7 @@
     onclose: () => void;
     onopensetup: () => void;
     onapply: () => void;
+    oninstall: () => void;
     /** Saves this tab's drafts over the ones another tab saved. */
     onkeep: () => void;
     /** Applying writes to the drive through the File System Access API. */
@@ -22,7 +23,7 @@
   }
 
   let { editor, history, oncreate, onopen, ondownload, ondownloadall, onrestore, onselect, onclose,
-    onopensetup, onapply, onkeep, canApply }: Props = $props();
+    onopensetup, onapply, oninstall, onkeep, canApply }: Props = $props();
   let fileInput: HTMLInputElement;
   let undoButton: HTMLButtonElement;
   let redoButton: HTMLButtonElement;
@@ -49,6 +50,7 @@
   <input bind:this={fileInput} type="file" accept=".txt,text/plain" multiple hidden onchange={openFiles}>
   <button type="button" disabled={editor.busy} onclick={onopensetup}>Open setup</button>
   <button type="button" disabled={editor.busy} hidden={!canApply} onclick={onapply}>Apply to OPENCP</button>
+  <button type="button" onclick={oninstall}>Install firmware</button>
   <button class="primary" type="button" disabled={editor.busy} onclick={ondownload}>Download page</button>
   <button type="button" disabled={editor.busy} onclick={ondownloadall}>Download all (.zip)</button>
   <button bind:this={undoButton} type="button" disabled={editor.busy || !history.canUndo} onclick={() => restore(false)}>Undo</button>

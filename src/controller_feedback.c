@@ -216,6 +216,17 @@ static bool select_page(McController *mc, const uint8_t *bytes, unsigned length)
     return true;
 }
 
+static bool identify(McController *mc, const uint8_t *bytes, unsigned length) {
+    static const uint8_t request[] = {0xf0, 0x7d, 'O', 'C', 6, 0xf7};
+    if (length != sizeof(request) || memcmp(bytes, request, sizeof(request)) || !mc->platform.identity) return false;
+    uint8_t reply[MC_MIDI_MAX] = {0xf0, 0x7d, 'O', 'C', 7};
+    unsigned used = 5;
+    for (const char *c = mc->platform.identity; *c && used < sizeof(reply) - 1u; ++c) reply[used++] = (uint8_t)*c & 0x7fu;
+    reply[used++] = 0xf7;
+    ctl_send(mc, MC_USB, reply, used);
+    return true;
+}
+
 static void received(void *context, const uint8_t *bytes, unsigned length) {
     const Receive *rx = context;
     McController *mc = rx->mc;
@@ -240,6 +251,7 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
         ctl_send(mc, MC_USB, reply, sizeof(reply));
         return;
     }
+    if (rx->port == MC_USB && identify(mc, bytes, length)) return;
     if (rx->port == MC_USB && ctl_live_request(mc, bytes, length)) return;
     if (length == 1 && mc->clock.mode != MC_CLOCK_OFF) {
         const McPort input = ctl_clock_input(mc);
