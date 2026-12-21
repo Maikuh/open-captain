@@ -58,6 +58,22 @@ Open **Live mode** in the Preset Editor, choose **Connect pedal**, and grant the
 
 Click a switch in the panel to run its gesture on the pedal. This uses the [external control CCs](#external-midi-control), so the page on the pedal needs `externalmidicontrol = [on]`. Live mode works over USB while the pedal is playing, and reports stop when you close the panel's connection or the tab. USB Setup disconnects it. The pedal keeps running its installed pages until you apply your edits.
 
+### Edit presets from an AI assistant
+
+An experimental [MCP](https://modelcontextprotocol.io/) server lets an AI client edit pages from plain-language requests, such as "switch 3 toggles CC 22, red when on". It gives the client the syntax guide, the firmware's parser, and the simulator. The client gets each edit as a diff that has been checked by the parser, and the server never reads or writes files itself. Review the diff before you let the client save it.
+
+Clone the [repository](https://github.com/Maikuh/open-captain), then add the server to your client. It needs Node 22.18 or newer and no other packages.
+
+```json
+{
+  "mcpServers": {
+    "open-captain": { "command": "node", "args": ["/path/to/open-captain/scripts/preset-mcp.ts"] }
+  }
+}
+```
+
+The page text you share goes to the AI service your client uses.
+
 ### Learn a MIDI sequence
 
 1. In the editor, select the page, footswitch, gesture, and cycle step you want to assign. Choose **Learn MIDI** and grant the browser MIDI access.

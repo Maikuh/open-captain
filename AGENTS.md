@@ -86,6 +86,7 @@ The editor renders from the firmware's page model but edits page files line by l
 - `editor/lib/` — framework-free typed modules (models, page text, zip, MIDI messages, validator, setup files). `tsconfig.json` typechecks all of `editor/` including components, and `tests/*.ts`. Astro files are not typechecked.
 - `editor/preset/` — Preset Editor. `preset-controller.ts` holds the commands over `EditorState` (`*.svelte.ts` runes state): pages, history, validation, autosave to `localStorage`, setup apply via File System Access. Components are Svelte 5.
 - `editor/monitor/` — MIDI Monitor (Web MIDI).
+- `scripts/preset-mcp.ts` — stdio MCP server over `editor/lib/preset-tools.ts`, which edits page text and runs the WASM validator and simulator. It takes and returns text and never writes files.
 - `site/` is Astro's `srcDir`. Docs are Markdown in `site/content/docs/docs/`. The sidebar list is in `astro.config.mjs`. `site/pages/{editor,monitor}/index.astro` mount the Svelte islands. `site/plugins/site-links.mjs` rewrites repo-relative links (`x.md` → `x/`, links to example files) so docs can link like the repo does. `legacy-redirects.mjs` keeps the old VitePress `/docs/x.html` URLs working.
 - `engineering/web-migration.md` records the VitePress → Astro/Svelte migration plan and decisions.
 

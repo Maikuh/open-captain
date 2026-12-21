@@ -2,7 +2,7 @@
   import { onDestroy } from "svelte";
   import VirtualSwitches from "../components/VirtualSwitches.svelte";
   import { describeMidi, hexBytes } from "../lib/midi-messages.ts";
-  import { captainModels, type DeviceModel } from "../lib/models.ts";
+  import { simulatorLayout, type DeviceModel } from "../lib/models.ts";
   import { captainValidator, type Simulation, type SimulationView } from "../lib/validator.ts";
   import type { EditorState } from "./editor-state.svelte.ts";
 
@@ -84,10 +84,7 @@
         .map(([slot, page]) => [slot, page.text]));
       log = [];
       model = preview;
-      const mask = preview.keys.reduce((value, key) => value | (1 << captainModels.keyOrder.indexOf(key)), 0);
-      // McMenuControls: encoder, four-switch, tap-and-hold, encoder only.
-      const menuControls = preview.encoderOnly ? 3 : preview.segmented ? 2 : preview.menuKey ? 1 : 0;
-      const backKey = preview.backKey ? 1 << captainModels.keyOrder.indexOf(preview.backKey) : 0;
+      const { mask, menuControls, backKey } = simulatorLayout(preview);
       simulation = validate.simulate(editor.activeSlot, drafts, mask, menuControls, (port, bytes) => {
         log.push((port === 0 ? "USB" : "DIN") + " · " + describeMidi(bytes) + " · " + hexBytes(bytes));
         if (log.length > logLimit) log.shift();

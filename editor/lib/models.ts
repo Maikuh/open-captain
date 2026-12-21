@@ -85,3 +85,14 @@ export const captainModels = (() => {
 
   return { keyOrder, models, subscribe, select, label, unavailableKeys, starter, current: () => selected };
 })();
+
+/** The switch mask, menu controls (McMenuControls), and back key that the firmware simulator needs for a model. */
+export function simulatorLayout(model: DeviceModel) {
+  const bit = (key: string) => 1 << captainModels.keyOrder.indexOf(key);
+  return {
+    mask: model.keys.reduce((value, key) => value | bit(key), 0),
+    // Encoder, four-switch, tap-and-hold, encoder only.
+    menuControls: model.encoderOnly ? 3 : model.segmented ? 2 : model.menuKey ? 1 : 0,
+    backKey: model.backKey ? bit(model.backKey) : 0,
+  };
+}
