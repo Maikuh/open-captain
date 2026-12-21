@@ -230,15 +230,21 @@ bool mc_usb_hid(void *context, McHidOp op, const uint8_t *data, unsigned length)
     return true;
 }
 
+/* A sleeping host reads nothing, and would act on queued messages when it wakes. */
+void tud_suspend_cb(bool remote_wakeup) {
+    (void)remote_wakeup;
+    mc_midi_queue_clear(&midi_tx);
+}
+
 void mc_usb_midi(const uint8_t *bytes, unsigned length) {
-    if (setup_mode || !tud_midi_mounted()) return;
+    if (setup_mode || !tud_midi_mounted() || tud_suspended()) return;
     uint8_t packets[MC_USB_PACKET_MAX][4];
     const unsigned count = mc_midi_usb_packets(bytes, length, packets);
     if (count) mc_midi_queue_send(&midi_tx, &packets, count, mc_midi_is_release(bytes, length));
 }
 
 void mc_usb_midi_panic(void) {
-    if (!setup_mode && tud_midi_mounted()) mc_midi_queue_panic(&midi_tx);
+    if (!setup_mode && tud_midi_mounted() && !tud_suspended()) mc_midi_queue_panic(&midi_tx);
 }
 
 uint32_t mc_usb_midi_dropped(void) { return midi_tx.dropped; }
