@@ -417,7 +417,7 @@ static Field global_settings(McPage *page, const char *key, char *value, const v
         {"ledselectlowlight", offsetof(McPage, dim_selection), 0},
         {"pc_bank_preselect", offsetof(McPage, bank_preselect), 0},
         PAGE_FIELD(battery_charge, 0), PAGE_FIELD(kemper_player, 0),
-        PAGE_FIELD(display_battery, 0), PAGE_FIELD(display_expression, 0), PAGE_FIELD(debug_power, 0)
+        PAGE_FIELD(display_midi_log, 0), PAGE_FIELD(display_battery, 0), PAGE_FIELD(display_expression, 0), PAGE_FIELD(debug_power, 0)
     };
     Tokens tokens = {.rest = value};
     const char *first = next_token(&tokens);

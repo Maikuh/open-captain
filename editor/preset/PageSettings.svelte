@@ -48,6 +48,9 @@
 </div>
 <div class="checks">
   <SettingField {editor} {onset} kind="checkbox" name="ledselectlowlight" label="Dim unselected scenes" fallback="on" />
+  {#if hasScreen}
+    <SettingField {editor} {onset} kind="checkbox" name="display_midi_log" label="MIDI history on the display" fallback="off" />
+  {/if}
   {#if isTenSwitch}
     <SettingField {editor} {onset} kind="checkbox" name="display_expression" label="Expression meter" fallback="on" />
     <SettingField {editor} {onset} kind="checkbox" name="display_battery" label="Battery icon" fallback="off" />

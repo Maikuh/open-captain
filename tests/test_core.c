@@ -598,6 +598,19 @@ static void test_long_sysex_thru(void) {
     assert(!fixture.midi_count && !controller.thru.cut);
 }
 
+static void test_midi_log(void) {
+    start_text("[GlobalSetup]\ndisplay_midi_log=[on]\n[key1]\nshort_dw1=[1][CC][20][1]\n");
+    input((uint8_t[]){0xf8, 0xc0, 5}, 3);
+    set_keys(MC_KEY_1, 10);
+    assert(!strcmp(fixture.view.midi_log[0].text, "<PC 5 / Ch 1") && !strcmp(fixture.view.midi_log[1].text, ">CC20 1 / Ch 1"));
+    for (uint8_t i = 0; i < 5; ++i) input((uint8_t[]){0xb0, 7, i}, 3);
+    poll(MC_KEY_1, 40);
+    assert(!strcmp(fixture.view.midi_log[0].text, "<CC7 0 / Ch 1") && !strcmp(fixture.view.midi_log[4].text, "<CC7 4 / Ch 1"));
+    start_text("");
+    input((uint8_t[]){0xc0, 5}, 2);
+    assert(!controller.view.midi_log[0].text[0]);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2487,6 +2500,7 @@ int main(void) {
     test_cc_ramp();
     test_din_thru();
     test_long_sysex_thru();
+    test_midi_log();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

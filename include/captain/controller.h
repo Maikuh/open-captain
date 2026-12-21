@@ -38,6 +38,8 @@ typedef struct {
 McSetting mc_menu_setting(McMenuItem item);
 unsigned mc_setting_value(McSettings settings, McSetting setting);
 
+#define MC_MIDI_LOG 5u
+
 typedef struct {
     const McPage *page;
     unsigned page_index, program, bank;
@@ -47,6 +49,7 @@ typedef struct {
     uint32_t leds[MC_KEYS][3];
     char action[32], remote_name[32], host_text[32], tuner[12];
     char picker_name[32], midi_feedback[32];
+    McMidiLogLine midi_log[MC_MIDI_LOG]; /* Oldest first; empty lines come last. */
     uint16_t held_keys;
     uint8_t expression_input, expression_value, picker_slot;
     McExpressionZone expression_cue;

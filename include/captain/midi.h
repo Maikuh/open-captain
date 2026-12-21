@@ -15,6 +15,9 @@ typedef struct {
 /* Longer SysEx arrives as fragments of MC_SYSEX_CHUNK bytes. The first starts with F0, the last ends
  * with F7, and a message its sender breaks off is closed with a lone F7. */
 #define MC_SYSEX_CHUNK (MC_MIDI_MAX - 1u)
+/* Fits one display row: a direction mark, then a compact form of the message. */
+typedef struct { char text[20]; } McMidiLogLine;
+void mc_midi_log_line(McMidiLogLine *line, bool incoming, const uint8_t *bytes, unsigned length);
 void mc_midi_byte(McMidiParser *parser, uint8_t byte, McMidiMessage message, void *context);
 unsigned mc_midi_size(uint8_t status);
 void mc_midi_summary(char *text, size_t size, const uint8_t *bytes, unsigned length);

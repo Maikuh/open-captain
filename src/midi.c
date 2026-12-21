@@ -110,6 +110,12 @@ void mc_midi_summary(char *text, size_t size, const uint8_t *bytes, unsigned len
     }
 }
 
+void mc_midi_log_line(McMidiLogLine *line, bool incoming, const uint8_t *bytes, unsigned length) {
+    char summary[40];
+    mc_midi_summary(summary, sizeof(summary), bytes, length);
+    snprintf(line->text, sizeof(line->text), "%c%.18s", incoming ? '<' : '>', summary);
+}
+
 void mc_midi_byte(McMidiParser *p, uint8_t byte, McMidiMessage message, void *context) {
     if (byte >= 0xf8) {
         message(context, &byte, 1);

@@ -224,6 +224,7 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
         ctl_thru(mc, rx->port, bytes, length);
         return;
     }
+    ctl_log_midi(mc, true, bytes, length);
     static const uint8_t diagnostics[] = {0xf0, 0x7d, 'O', 'C', 1, 0xf7};
     if (rx->port == MC_USB && mc->platform.midi_diagnostics && mc->platform.midi &&
         length == sizeof(diagnostics) && !memcmp(bytes, diagnostics, sizeof(diagnostics))) {

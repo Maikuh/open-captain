@@ -132,6 +132,15 @@ int main(void) {
     view.program = 16383;
     page.display_group = 10;
     draw_checked();
+    page.display_midi_log = true;
+    for (unsigned i = 0; i < MC_MIDI_LOG; ++i)
+        mc_midi_log_line(&view.midi_log[i], i & 1, (const uint8_t[]){0xbf, 127, 127}, 3);
+    draw_checked();
+    assert(!strcmp(view.midi_log[1].text, "<CC127 127 / Ch 16"));
+    bool shown = false;
+    for (unsigned i = 0; i < requested.count; ++i) shown |= !strcmp(requested.lines[i].text, view.midi_log[4].text);
+    assert(shown);
+    page.display_midi_log = false;
     view.menu_open = true;
     for (unsigned item = 0; item < MC_MENU_COUNT; ++item) {
         view.menu_item = (McMenuItem)item;

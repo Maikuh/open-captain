@@ -209,7 +209,7 @@ static void model_settings(void) {
         {"externalmidicontrol", page.external},
         {"ledselectlowlight", page.dim_selection},
         {"pc_bank_preselect", page.bank_preselect}, {"battery_charge", page.battery_charge}, {"kemper_player", page.kemper_player},
-        {"display_battery", page.display_battery}, {"display_expression", page.display_expression},
+        {"display_midi_log", page.display_midi_log}, {"display_battery", page.display_battery}, {"display_expression", page.display_expression},
         {"debug_power", page.debug_power},
     };
     for (size_t i = 0; i < sizeof(switches) / sizeof(switches[0]); ++i) setting_switch(switches[i].name, switches[i].value);

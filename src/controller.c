@@ -15,12 +15,23 @@ static void show_midi(McController *mc, const uint8_t *bytes, unsigned length) {
     mc->dirty = true;
 }
 
+void ctl_log_midi(McController *mc, bool incoming, const uint8_t *bytes, unsigned length) {
+    if (!mc->view.page->display_midi_log || bytes[0] >= 0xf8) return;
+    McMidiLogLine *lines = mc->view.midi_log;
+    unsigned used = 0;
+    while (used < MC_MIDI_LOG && lines[used].text[0]) ++used;
+    if (used == MC_MIDI_LOG) memmove(lines, lines + 1, (--used) * sizeof(lines[0]));
+    mc_midi_log_line(&lines[used], incoming, bytes, length);
+    mc->dirty = true;
+}
+
 void ctl_out(McController *mc, const uint8_t *bytes, unsigned length) {
     if (!mc->platform.midi) return;
     if (length == 3 && (bytes[0] & 0xf0u) == 0xb0)
         mc->known_cc[bytes[0] & 0x0fu][bytes[1]] = bytes[2];
     ctl_send(mc, MC_USB, bytes, length);
     ctl_send(mc, mc_view_midi_port(&mc->view), bytes, length);
+    ctl_log_midi(mc, false, bytes, length);
     if (mc->command_midi) show_midi(mc, bytes, length);
     ctl_remember_recording(mc, bytes, length);
 }
@@ -238,6 +249,7 @@ static bool choose_page(McController *mc, unsigned page) {
     mc->view.action[0] = 0;
     mc->view.remote_name[0] = 0;
     mc->view.host_text[0] = 0;
+    memset(mc->view.midi_log, 0, sizeof(mc->view.midi_log));
     memset(mc->host_text, 0, sizeof(mc->host_text));
     mc->view.tuner_active = false;
     mc->view.page_error = false;
