@@ -6,7 +6,7 @@
 #include <string.h>
 
 enum {
-    ADC_FIRST_PIN = 26, TRACK_MS = 240, PRESENT_TRACK_MS = 600, MOVING_TRACK_MS = 1200, MOVING_MS = 150,
+    ADC_FIRST_PIN = 26, PRESENT_TRACK_MS = 600, MOVING_TRACK_MS = 1200, MOVING_MS = 150,
     TRACK_SAMPLE_MS = 7,
     RECOVERY_FIRST_MS = 8, RECOVERY_MAX_MS = 64, RECOVERY_TOLERANCE = 7
 };
@@ -91,7 +91,6 @@ static void track(McController *mc, unsigned index, uint32_t now, ExpressionInpu
 
 /* Each probe pauses tracking, so a connected pedal is rechecked less often and not mid-sweep. */
 static uint32_t probe_interval(const ExpressionInput *input, uint32_t now) {
-    if (!input->presence.present) return TRACK_MS;
     return now - input->last_change < MOVING_MS ? MOVING_TRACK_MS : PRESENT_TRACK_MS;
 }
 
