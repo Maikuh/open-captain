@@ -3,6 +3,7 @@
   import { colorText, eventCommands, eventName, gestureLabels, gestures, keyModel, keySetting } from "../lib/page-model.ts";
   import type { EditorState } from "./editor-state.svelte.ts";
   import FeedbackFields from "./FeedbackFields.svelte";
+  import FeedbackSource from "./FeedbackSource.svelte";
   import LedAnimationField from "./LedAnimationField.svelte";
   import LedColorField from "./LedColorField.svelte";
 
@@ -116,6 +117,16 @@
 <button id="learn-midi" type="button" disabled={editor.busy} onclick={onlearn}>Learn MIDI</button>
 <p id="command-help" class="hint">Commands run left to right. The SysEx example sends an Identity Request.</p>
 <FeedbackFields feedback={key.feedback} stepCount={key.steps} oncommit={(setting) => onset("feedback", setting)} />
+<details>
+  <summary>More feedback sources</summary>
+  <p class="hint" id="feedback-sources-help">Each source shows the LED colors of the step with its number while it is on. The highest source that is on wins.</p>
+  <div class="form-grid">
+    {#each [2, 3, 4] as source (source)}
+      <FeedbackSource {source} value={keySetting(editor.page, editor.selectedKey, "feedback" + source)}
+        oncommit={(setting) => onset("feedback" + source, setting)} />
+    {/each}
+  </div>
+</details>
 <details class="led-settings">
   <summary>LED colors</summary>
   <p class="hint">A preset sets the whole ring. Custom hex accepts one RGB value or three for individual LEDs.</p>

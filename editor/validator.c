@@ -241,26 +241,42 @@ static void model_animations(unsigned key) {
     }
 }
 
+static void model_key_settings(unsigned key) {
+    const McKeyConfig *config = &page.keys[key];
+    model_animations(key);
+    for (unsigned i = 0; i < MC_FEEDBACK_SOURCES - 1u; ++i) {
+        const McFeedbackSource *source = &config->sources[i];
+        if (!source->status) continue;
+        const unsigned channel = (source->status & 0x0fu) + 1u;
+        char name[12], value[32];
+        snprintf(name, sizeof(name), "feedback%u", i + 2u);
+        if ((source->status & 0xf0u) == 0xb0u)
+            snprintf(value, sizeof(value), "[cc][%u][%u][%u][%u]", channel, source->number, source->off, source->on);
+        else snprintf(value, sizeof(value), "[pc][%u][%u]", channel, source->number);
+        key_setting(key, name, value);
+    }
+    if (config->reset_mode) {
+        char value[12] = "[select]";
+        if (config->reset_mode > MC_SELECT)
+            snprintf(value, sizeof(value), "[select%u]", (config->reset_mode - MC_SELECT) % 10u);
+        key_setting(key, "ledreset", value);
+    }
+    if (config->split_leds) {
+        char value[24] = "";
+        for (unsigned led = 0; led < 3; ++led)
+            strcat(value, config->led_gestures & (1u << led) ? "[long]" : "[short]");
+        key_setting(key, "ledgesture", value);
+    }
+    if (config->host_light) key_setting(key, "ledcontrol", "[host]");
+}
+
 static void model_keys(void) {
     for (unsigned key = 0; key < MC_KEYS; ++key) {
         const McKeyConfig *config = &page.keys[key];
         const McKeyFeedback *feedback = &config->feedback;
         editor_model_key(key, config->steps, config->light_mode, feedback->status, feedback->number,
                          feedback->off, feedback->on, feedback->count, feedback->values);
-        model_animations(key);
-        if (config->reset_mode) {
-            char value[12] = "[select]";
-            if (config->reset_mode > MC_SELECT)
-                snprintf(value, sizeof(value), "[select%u]", (config->reset_mode - MC_SELECT) % 10u);
-            key_setting(key, "ledreset", value);
-        }
-        if (config->split_leds) {
-            char value[24] = "";
-            for (unsigned led = 0; led < 3; ++led)
-                strcat(value, config->led_gestures & (1u << led) ? "[long]" : "[short]");
-            key_setting(key, "ledgesture", value);
-        }
-        if (config->host_light) key_setting(key, "ledcontrol", "[host]");
+        model_key_settings(key);
         for (unsigned step = 0; step < MC_STEPS; ++step) {
             for (unsigned event = 0; event < MC_EVENTS; ++event) {
                 const McList *list = &config->events[step][event];

@@ -257,6 +257,7 @@ static bool choose_page(McController *mc, unsigned page) {
         McKeyState *key = &mc->keys[i];
         key->step = key->displayed_step = key->feedback_step = 0;
         key->tap_at = 0;
+        memset(key->reported, 0, sizeof(key->reported));
         key->eligible = key->held = key->menu_press = key->triggered = key->rgb_override = key->pressed = false;
     }
     mc->dirty = true;

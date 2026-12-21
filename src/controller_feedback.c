@@ -106,6 +106,53 @@ static bool receive_host_text(McController *mc, McPort port, unsigned cc, unsign
     return false;
 }
 
+typedef struct {
+    bool matched;
+    uint8_t displayed, next; /* One-based. Zero shows the idle color, or leaves the next step alone. */
+} SourceMatch;
+
+static SourceMatch match_feedback(const McKeyConfig *key, const uint8_t *bytes) {
+    const McKeyFeedback *feedback = &key->feedback;
+    const SourceMatch none = {0};
+    if (feedback->status != bytes[0]) return none;
+    const bool cc = (bytes[0] & 0xf0u) == 0xb0u;
+    if (cc && bytes[1] != feedback->number) return none;
+    const uint8_t value = cc ? bytes[2] : bytes[1];
+    if (feedback->count) {
+        for (unsigned step = 0; step < feedback->count; ++step)
+            if (feedback->values[step] == value)
+                return (SourceMatch){true, (uint8_t)(step + 1u), (uint8_t)((step + 1u) % key->steps + 1u)};
+        return none;
+    }
+    if (cc && value != feedback->on && value != feedback->off) return none;
+    const bool on = value == (cc ? feedback->on : feedback->number);
+    return (SourceMatch){true, on, key->steps == 2 ? (uint8_t)(on + 1u) : 0};
+}
+
+/* The highest-numbered source that is on wins, and the ring falls back to the next one when it turns off. */
+static SourceMatch match_sources(McKeyState *state, const McKeyConfig *key, const uint8_t *bytes) {
+    const bool cc = (bytes[0] & 0xf0u) == 0xb0u;
+    SourceMatch match = match_feedback(key, bytes);
+    if (match.matched) state->reported[0] = match.displayed;
+    bool combined = false;
+    for (unsigned i = 1; i < MC_FEEDBACK_SOURCES; ++i) {
+        const McFeedbackSource *source = &key->sources[i - 1u];
+        if (!source->status) continue;
+        combined = true;
+        if (source->status != bytes[0] || (cc && (bytes[1] != source->number ||
+            (bytes[2] != source->on && bytes[2] != source->off)))) continue;
+        const bool on = cc ? bytes[2] == source->on : bytes[1] == source->number;
+        state->reported[i] = on ? (uint8_t)(i + 1u) : 0;
+        match.matched = true;
+    }
+    if (!match.matched || !combined) return match;
+    match.displayed = 0;
+    for (unsigned i = 0; i < MC_FEEDBACK_SOURCES; ++i)
+        if (state->reported[i]) match.displayed = state->reported[i];
+    match.next = match.displayed > key->steps ? 0 : (uint8_t)(match.displayed % key->steps + 1u);
+    return match;
+}
+
 static bool receive_key_feedback(McController *mc, const uint8_t *bytes, unsigned length) {
     const unsigned kind = bytes[0] & 0xf0u;
     if (!((kind == 0xb0u && length == 3) || (kind == 0xc0u && length == 2))) return false;
@@ -116,39 +163,18 @@ static bool receive_key_feedback(McController *mc, const uint8_t *bytes, unsigne
         if (!(mc->platform.active_keys & (1u << i))) continue;
         const McKeyConfig *key = &mc->view.page->keys[i];
         if ((key->light_mode >= MC_SELECT) != (n < MC_KEYS)) continue;
-        const McKeyFeedback *feedback = &key->feedback;
-        if (feedback->status != bytes[0]) continue;
-        unsigned displayed = 0;
-        unsigned next = 0; /* One-based, zero leaves the next step alone. */
-        if (feedback->count) {
-            if (kind == 0xb0u && bytes[1] != feedback->number) continue;
-            const uint8_t value = kind == 0xb0u ? bytes[2] : bytes[1];
-            for (unsigned step = 0; step < feedback->count; ++step) {
-                if (feedback->values[step] == value) {
-                    displayed = step + 1u;
-                    break;
-                }
-            }
-            if (!displayed) continue;
-            next = displayed % key->steps + 1u;
-        } else {
-            const bool matches_number = bytes[1] == feedback->number;
-            if (kind == 0xb0u) {
-                if (!matches_number || (bytes[2] != feedback->on && bytes[2] != feedback->off)) continue;
-                displayed = bytes[2] == feedback->on;
-            } else displayed = matches_number;
-            if (key->steps == 2) next = displayed + 1u;
-        }
-        if (kind == 0xb0u) matched_cc = true;
         McKeyState *state = &mc->keys[i];
-        if (next) {
-            if (state->stable && state->eligible) state->feedback_step = (uint8_t)next;
-            else state->step = (uint8_t)(next - 1u);
+        const SourceMatch match = match_sources(state, key, bytes);
+        if (!match.matched) continue;
+        if (kind == 0xb0u) matched_cc = true;
+        if (match.next) {
+            if (state->stable && state->eligible) state->feedback_step = match.next;
+            else state->step = (uint8_t)(match.next - 1u);
         }
-        state->triggered = displayed != 0;
-        state->displayed_step = (uint8_t)displayed;
+        state->triggered = match.displayed != 0;
+        state->displayed_step = match.displayed;
         state->rgb_override = false;
-        if (displayed) ctl_select_scene(mc, i);
+        if (match.displayed) ctl_select_scene(mc, i);
         else if (key->light_mode >= MC_SELECT &&
                  mc->selected[key->light_mode - MC_SELECT] == (int)i)
             mc->selected[key->light_mode - MC_SELECT] = -1;

@@ -369,6 +369,30 @@ static void test_scene_resets_stomps(void) {
     assert(controller.selected[1] == 1 && !fixture.view.leds[2][0] && fixture.view.leds[4][0] == 0xff0000);
 }
 
+static void test_feedback_sources(void) {
+    static McPage rejected;
+    assert(!load_text(&rejected, "[key1]\nfeedback2=[CCSteps][1][22][0][1]\nkeytimes=[2]\n"));
+    start_text("[GlobalSetup]\nledbright=[100]\n"
+               "[key1]\nfeedback=[CC][1][21][0][127]\nfeedback2=[CC][1][22][0][127]\nfeedback3=[CC][1][23][0][127]\n"
+               "ledcolor0=[0x000001]\nledcolor1=[0xff0000]\nledcolor2=[0x00ff00]\nledcolor3=[0x0000ff]\n"
+               "[key2]\nkeytimes=[2]\nfeedback=[CC][1][21][0][127]\nfeedback2=[PC][1][9]\n"
+               "ledcolor1=[0xff0000]\nledcolor2=[0x00ff00]\n");
+    const struct { uint8_t cc, value; uint32_t color; } steps[] = {
+        {21, 127, 0xff0000}, {23, 127, 0x0000ff}, {22, 127, 0x0000ff}, {22, 50, 0x0000ff}, {23, 0, 0x00ff00},
+        {22, 0, 0xff0000}, {21, 0, 0x000001}};
+    for (unsigned i = 0; i < sizeof(steps) / sizeof(steps[0]); ++i) {
+        input((uint8_t[]){0xb0, steps[i].cc, steps[i].value}, 3);
+        poll(0, 10 + i);
+        assert(fixture.view.leds[0][0] == steps[i].color);
+    }
+    input((uint8_t[]){0xb0, 21, 127, 0xc0, 9}, 5);
+    poll(0, 50);
+    assert(fixture.view.leds[1][0] == 0x00ff00 && controller.keys[1].step == 0);
+    input((uint8_t[]){0xc0, 8}, 2);
+    poll(0, 60);
+    assert(fixture.view.leds[1][0] == 0xff0000 && controller.keys[1].step == 1);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2250,6 +2274,7 @@ int main(void) {
     test_host_controlled_light();
     test_gesture_leds();
     test_scene_resets_stomps();
+    test_feedback_sources();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

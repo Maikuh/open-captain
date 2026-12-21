@@ -615,6 +615,12 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
     const char *first = next_token(&tokens);
     if (!first) return tokens.bad ? INVALID : UNKNOWN;
     if (same(name, "feedback")) return key_feedback(&key->feedback, first, &tokens) ? VALID : INVALID;
+    if (!strncmp(name, "feedback", 8) && decimal(name + 8, MC_FEEDBACK_SOURCES, &n) && n >= 2) {
+        McKeyFeedback feedback;
+        if (!key_feedback(&feedback, first, &tokens) || feedback.count) return INVALID;
+        key->sources[n - 2u] = (McFeedbackSource){feedback.status, feedback.number, feedback.off, feedback.on};
+        return VALID;
+    }
     if (same(name, "keytimes")) {
         if (!number(first, MC_STEPS, &n) || !n) return INVALID;
         key->steps = (uint8_t)n;

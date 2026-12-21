@@ -88,6 +88,8 @@ Set a mapping under the switch’s preset section or use **Incoming MIDI feedbac
 | CC by cycle step | `feedback = [CCSteps][1][27][0][64][127]` | `B0 1B 40` shows step 2 and makes the next press run step 3. |
 | Program Change by cycle step | `feedback = [PCSteps][1][0][-][2]` | `C0 02` shows step 3 and makes the next press wrap to step 1 in a three-step cycle. |
 
+Add `feedback2` through `feedback4` to combine several on/off messages on one switch. Source N shows `ledcolorN`, and the highest-numbered source that is on wins.
+
 For a simple green/off test, add this to the switch 1 section, then send the stomp messages above. See [feedback and scene groups](supermode.md#incoming-midi-feedback-for-a-switch) for setting up multi-step switches and exclusive scenes.
 
 ```text

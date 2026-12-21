@@ -280,6 +280,18 @@ keytimes = [3]
 feedback = [PCSteps][1][0][-][2]
 ```
 
+When a host reports related states on separate messages, add `feedback2` through `feedback4`. Each takes one `[CC]` or `[PC]` on/off mapping, and `feedbackN` shows `ledcolorN` while it is on. The highest-numbered source that is on wins, and the ring falls back to the next one when it turns off. Colors above `keytimes` are allowed and leave the next press alone. In the editor, use **More feedback sources**.
+
+```text
+[key1]
+feedback = [CC][1][21][0][127]
+feedback2 = [CC][1][22][0][127]
+feedback3 = [CC][1][23][0][127]
+ledcolor1 = [0xFF0000]
+ledcolor2 = [0x00FF00]
+ledcolor3 = [0xFFFFFF]
+```
+
 In the Preset Editor, run the [simulator](#simulate-a-preset), enter a message such as `B0 1B 40` under **Incoming CC or PC**, and send it to the simulator. Switch A shows the second step's color and its next press runs step 3.
 
 ### Light a ring while a switch is held

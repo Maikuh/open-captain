@@ -93,6 +93,7 @@ typedef struct {
     uint8_t step, displayed_step, feedback_step;
     bool raw, stable, held, eligible, menu_press, triggered, rgb_override;
     bool pressed; /* Between a press action and its release, from the switch or external control. */
+    uint8_t reported[MC_FEEDBACK_SOURCES]; /* Step each feedback source last showed, 0 for off. */
     uint32_t override[3];
 } McKeyState;
 

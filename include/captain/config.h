@@ -54,6 +54,9 @@ typedef struct {
     uint8_t status, number, off, on;
     uint8_t count, values[MC_STEPS]; /* UINT8_MAX skips a cycle step. */
 } McKeyFeedback;
+/* An extra on/off source. Source N of the switch shows ledcolorN while it is on. */
+typedef struct { uint8_t status, number, off, on; } McFeedbackSource;
+#define MC_FEEDBACK_SOURCES 4u
 typedef enum { MC_ANIM_NONE, MC_ANIM_FLASH, MC_ANIM_SPIN } McAnimationMode;
 #define MC_ANIM_DEFAULT_MS 500u
 /* A zero period follows the beat. */
@@ -69,6 +72,7 @@ typedef struct {
     bool split_leds;
     bool host_light; /* Only incoming MIDI changes the ring and scene selection. */
     McKeyFeedback feedback;
+    McFeedbackSource sources[MC_FEEDBACK_SOURCES - 1u];
 } McKeyConfig;
 typedef struct {
     char name[32];
