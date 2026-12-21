@@ -10,10 +10,12 @@ body:
         - 10s Gold
         - 10s Blue
         - 10s STD
+        - Lite 8
         - Mini 6
         - Nano 4
         - Duo
         - One
+        - EXP/SW
     validations:
       required: true
   - type: input
