@@ -1,5 +1,14 @@
 # Open Captain
 
+[![CI](https://img.shields.io/github/actions/workflow/status/Maikuh/open-captain/checks.yml?branch=main&label=CI)](https://github.com/Maikuh/open-captain/actions/workflows/checks.yml?query=branch%3Amain)
+[![Latest release](https://img.shields.io/github/v/release/Maikuh/open-captain)](https://github.com/Maikuh/open-captain/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Maikuh/open-captain/total)](https://github.com/Maikuh/open-captain/releases)
+[![License: MIT](https://img.shields.io/github/license/Maikuh/open-captain)](LICENSE)
+
+<p align="center">
+  <a href="https://maikuh.github.io/open-captain/"><img src=".github/captain-10s.svg" alt="Drawing of the ten-switch MIDI Captain running Open Captain" width="720"></a>
+</p>
+
 Open Captain is independent, MIT-licensed C firmware for the PaintAudio MIDI Captain. It focuses on SuperMode and uses a single 10s firmware image for Gold, Blue, and STD. Lite 8, Mini 6, Nano 4, Duo, One, and the EXP/SW Captain have experimental RAM trials.
 
 Visit the [Open Captain website](https://maikuh.github.io/open-captain/) for documentation, the Preset Editor, and the MIDI Monitor.
