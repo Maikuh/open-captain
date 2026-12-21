@@ -153,6 +153,41 @@ static void test_gestures(void) {
     assert(fixture.midi_count == 9 && fixture.midi[8][2] == 0);
 }
 
+static const char *source_text;
+
+static bool source_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    return !page && load_text(target, source_text);
+}
+
+/* Starts the controller on a page given as text. */
+static void start_text(const char *text) {
+    memset(&fixture, 0, sizeof(fixture));
+    source_text = text;
+    const McPlatform platform = {.context = &fixture, .load_page = source_page, .midi = midi, .show = show};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+}
+
+static void test_long_press_without_long_actions(void) {
+    start_text("[key1]\nshort_dw1=[1][CC][33][127]\nshort_up1=[1][CC][33][0]\n"
+               "[key2]\nshort_up1=[1][CC][34][0]\nlong1=[1][CC][35][1]\n"
+               "[key3]\nkeytimes=[2]\nshort_up1=[1][CC][36][1]\nshort_up2=[1][CC][36][2]\nlong_up2=[1][CC][36][3]\n");
+    set_keys(MC_KEY_1, 10);
+    poll(MC_KEY_1, 1100);
+    set_keys(0, 2000);
+    assert(fixture.midi_count == 2 && fixture.midi[1][1] == 33 && !fixture.midi[1][2]);
+    set_keys(MC_KEY_2, 3000);
+    poll(MC_KEY_2, 4100);
+    set_keys(0, 5000);
+    assert(fixture.midi_count == 3 && fixture.midi[2][1] == 35);
+    for (uint32_t at = 6000; at <= 9000; at += 3000) {
+        set_keys(MC_KEY_3, at);
+        poll(MC_KEY_3, at + 1100);
+        set_keys(0, at + 2000);
+    }
+    assert(fixture.midi_count == 5 && fixture.midi[3][2] == 1 && fixture.midi[4][2] == 3);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2026,6 +2061,7 @@ int main(void) {
     test_state_log();
     test_power_display_updates();
     test_gestures();
+    test_long_press_without_long_actions();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

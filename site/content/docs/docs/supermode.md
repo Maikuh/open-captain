@@ -17,7 +17,7 @@ Open pages and recent edits are autosaved in this browser and return after a rel
 
 Under **LED colors**, pick an idle or cycle step preset to set the whole ring. Choose **Custom hex** to enter one RGB value for the ring or up to three bracketed values for individual LEDs.
 
-In the configuration text, footswitch sections match the pedal labels, with `[key1]` through `[key5]` across the top and `[keyA]` through `[keyE]` across the bottom. Use `short_dwN`, `longN`, `short_upN`, and `long_upN` to assign gestures, with matching `_name` fields for display labels. Adjacent commands run in order. A long hold runs the down and long actions before long release. Assign `[preset][value_inc]` or `[preset][value_dec]` to step through presets.
+In the configuration text, footswitch sections match the pedal labels, with `[key1]` through `[key5]` across the top and `[keyA]` through `[keyE]` across the bottom. Use `short_dwN`, `longN`, `short_upN`, and `long_upN` to assign gestures, with matching `_name` fields for display labels. Adjacent commands run in order. A long hold runs the down and long actions before long release. When the current step has neither `longN` nor `long_upN`, a long press ends with `short_upN`, so a momentary switch always sends its release. Stock firmware skips the short release in that case. Assign `[preset][value_inc]` or `[preset][value_dec]` to step through presets.
 
 ### Simulate a preset
 

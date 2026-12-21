@@ -407,6 +407,11 @@ static void jobs(McController *mc) {
     }
 }
 
+static bool has_long_actions(const McController *mc, unsigned index) {
+    const McList *events = mc->view.page->keys[index].events[mc->keys[index].step];
+    return events[MC_HOLD].first || events[MC_HOLD].name || events[MC_LONG_UP].first || events[MC_LONG_UP].name;
+}
+
 static void scan(McController *mc, uint16_t keys) {
     for (unsigned i = 0; i < MC_KEYS; ++i) {
         McKeyState *state = &mc->keys[i];
@@ -430,7 +435,7 @@ static void scan(McController *mc, uint16_t keys) {
                 state->menu_press = false;
                 ctl_menu_tap_hold(mc, mc->now - state->down_since);
             } else if (state->eligible) {
-                ctl_action(mc, i, state->held ? MC_LONG_UP : MC_UP);
+                ctl_action(mc, i, state->held && has_long_actions(mc, i) ? MC_LONG_UP : MC_UP);
                 if (state->feedback_step) state->step = state->feedback_step - 1u;
                 state->feedback_step = 0;
                 state->eligible = false;
