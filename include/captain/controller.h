@@ -121,6 +121,15 @@ typedef struct {
     uint32_t cut; /* Long SysEx cut short, and messages lost while one passed through. */
 } McThru;
 
+#define MC_LIVE_STATE 5u
+/* What the Preset Editor's live mode last received. */
+typedef struct {
+    bool active, state_known;
+    uint8_t state[MC_LIVE_STATE];
+    uint16_t rings_known;
+    uint32_t leds[MC_KEYS][3], renewed_at, reported_at;
+} McLive;
+
 #define MC_RAMPS 4u
 typedef struct {
     uint16_t command; /* Index in the page's commands, 0 when the slot is free. */
@@ -166,6 +175,7 @@ typedef struct {
     bool dirty, delay_pending, tap_valid, command_midi;
     McRamp ramps[MC_RAMPS];
     McThru thru;
+    McLive live;
     uint16_t jobs[MC_QUEUE];
     uint8_t read_job, write_job;
     uint8_t pending_page, page_slot;

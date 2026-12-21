@@ -50,5 +50,12 @@ assert.equal(describe(0xf0, 0x7d, 0x4f, 0x43, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
   3, 0, 0, 0, 0, 0xf7),
 "USB TX drops 0 · DIN/RF TX drops 0 · DIN/RF RX overruns 0 · Max poll gap 9 µs · Commands dropped 3");
 assert.match(describe(0xf0, 0x7d, 0x4f, 0x43, 2, ...Array(25).fill(0), 7, 0, 0, 0, 0, 0xf7), /Commands dropped 0 · Long SysEx cuts 7$/);
+assert.deepEqual(messages.liveRequestMessage(true), [0xf0, 0x7d, 0x4f, 0x43, 3, 1, 0xf7]);
+assert.deepEqual(messages.readLiveReport(Uint8Array.of(0xf0, 0x7d, 0x4f, 0x43, 4, 7, 1, 4, 16, 50, 0xf7), 100),
+  { kind: "state", page: 7, held: 0x201, controlChannel: 16, brightness: 50 });
+assert.deepEqual(messages.readLiveReport(Uint8Array.of(0xf0, 0x7d, 0x4f, 0x43, 5, 2, 32, 0, 0, 0, 64, 0, 0, 0, 0, 0xf7), 50),
+  { kind: "ring", key: 1, colors: ["#800000", "#00ff00", "#000000"], brightness: 50 });
+assert.equal(messages.readLiveReport(Uint8Array.of(0xf0, 0x7d, 0x4f, 0x43, 5, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xf7), 50), null);
+assert.equal(messages.readLiveReport(Uint8Array.of(0xb0, 1, 2), 50), null);
 assert.equal(messages.hexBytes([0xf0, 0, 4, 0x10]), "F0 00 04 10");
 console.log("MIDI monitor encoding and decoding checks passed.");

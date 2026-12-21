@@ -4,6 +4,7 @@
   import { captainModels } from "../lib/models.ts";
   import ApplyDialog from "./ApplyDialog.svelte";
   import LearnDialog from "./LearnDialog.svelte";
+  import LivePanel from "./LivePanel.svelte";
   import NavigationPanel from "./NavigationPanel.svelte";
   import PageManager from "./PageManager.svelte";
   import PageSettings from "./PageSettings.svelte";
@@ -111,6 +112,7 @@
   <SourcePanel bind:this={sourcePanel} {editor} onedit={(text) => controller.edit(text, true)}
     onblur={() => history.endTyping()} onhistory={(redo) => controller.restoreEdit(redo)} />
   <Simulator {editor} />
+  <LivePanel {editor} onfollow={(key, slot) => controller.followPedal(key, slot)} />
   <section class="validation" aria-labelledby="validation-title">
     <ValidationPanel {editor} oncheck={() => controller.checkPage()} onjump={(line) => sourcePanel.showLine(line)} />
   </section>

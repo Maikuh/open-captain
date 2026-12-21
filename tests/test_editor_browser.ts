@@ -511,6 +511,45 @@ assert.equal(await page.evaluate(async () => {
 
 }
 
+// The lighting, feedback and page fields write the settings the firmware reads back.
+async function checkSwitchLights(page: Page) {
+  const source = page.getByLabel("Configuration text");
+  const wrote = async (pattern: RegExp) => assert.match(await source.inputValue(), pattern);
+  await page.getByLabel("LED mode").selectOption("momentary");
+  await page.getByLabel("LED control").selectOption("Host only");
+  await page.getByLabel("Reset on scene change").selectOption("Scene group 2");
+  await wrote(/ledmode = \[momentary\]/);
+  await wrote(/ledcontrol = \[host\]/);
+  await wrote(/ledreset = \[select1\]/);
+  await page.getByText("LED colors", { exact: true }).click();
+  await page.getByLabel("Step animation").selectOption("Flash on the beat");
+  await page.getByLabel("LEDs show").selectOption("Short, short, long toggles");
+  await wrote(/ledanim1 = \[flash\]\[beat\]/);
+  await wrote(/ledgesture = \[short\]\[short\]\[long\]/);
+  assert.equal(await page.getByLabel("Step animation").inputValue(), "[flash][beat]");
+
+  await page.getByText("More feedback sources", { exact: true }).click();
+  const second = page.getByLabel("Source 2");
+  await second.fill("[CC][1][22]");
+  await second.press("Tab");
+  assert.equal(await second.evaluate((input: HTMLInputElement) => input.validity.valid), false);
+  await second.fill("[CC][1][22][0][127]");
+  await second.press("Tab");
+  await wrote(/feedback2 = \[CC\]\[1\]\[22\]\[0\]\[127\]/);
+
+  await page.getByLabel("Gesture", { exact: true }).selectOption("double");
+  await page.getByRole("button", { name: "+ Ramp" }).click();
+  await wrote(/double1 = \[1\]\[CCRamp\]\[7\]\[0\]\[127\]\[2000\]\[reverse\]/);
+  await page.getByText("MIDI settings", { exact: true }).click();
+  await page.getByLabel("MIDI thru").selectOption("all");
+  await page.getByLabel("Page select CCs").fill("[1][64]");
+  await page.getByLabel("Page select CCs").press("Tab");
+  await wrote(/midithrough = \[all\]/);
+  await wrote(/page_select_cc = \[1\]\[64\]/);
+  await page.getByRole("button", { name: "Check page" }).click();
+  await page.getByText(/ready|valid|no errors/i).first().waitFor();
+}
+
 async function openPages(page: Page) {
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Open pages", exact: true }).click();
@@ -532,6 +571,7 @@ await runBrowserTests([
   { name: "simulator", run: onSamplePages(checkSimulator) },
   { name: "switch-picker", run: onSamplePages(checkSwitchPicker) },
   { name: "switch-inspector", run: onSamplePages(checkSwitchInspector) },
+  { name: "switch-lights", run: onSamplePages(checkSwitchLights) },
   { name: "page-management", run: onSamplePages(checkPageManagement) },
   { name: "page-settings", run: onSamplePages(checkPageSettings) },
   { name: "field-limits", run: onSamplePages(checkFieldLimits) },

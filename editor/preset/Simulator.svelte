@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import VirtualSwitches from "../components/VirtualSwitches.svelte";
   import { describeMidi, hexBytes } from "../lib/midi-messages.ts";
   import { captainModels, type DeviceModel } from "../lib/models.ts";
   import { captainValidator, type Simulation, type SimulationView } from "../lib/validator.ts";
@@ -24,7 +25,6 @@
   let frame: number | undefined;
   let advancedAt = 0;
 
-  let switches = $derived((model?.keys ?? []).map((key) => ({ key, index: captainModels.keyOrder.indexOf(key) })));
   let label = $derived.by(() => {
     if (!view || !model) return "";
     const { action, program, slot, bpm, menu, pageError, group, offset } = view;
@@ -139,20 +139,7 @@
       <strong id="simulator-action">{label}</strong>
       <span id="simulator-caption">{caption}</span>
     </div>
-    <div class="switches simulator-switches" role="group" aria-label="Virtual footswitches"
-      style:--switch-columns={model.rows[0].length} data-vertical={model.segmented || undefined}>
-      {#each switches as { key, index } (key)}
-        {@const colors = ringColors(index)}
-        <button type="button" class="footswitch simulator-switch" onclick={() => press(index)}
-          aria-pressed={Boolean((view?.held ?? 0) & (1 << index))}
-          title={colors.every((color) => color === "#000000") ? "Ring off" : colors.join(" ")}>
-          {captainModels.label(model, key)}
-          <span class="simulator-ring" aria-hidden="true">
-            {#each colors as color, led (led)}<i style:background-color={color}></i>{/each}
-          </span>
-        </button>
-      {/each}
-    </div>
+    <VirtualSwitches {model} label="Virtual footswitches" held={view?.held ?? 0} colors={ringColors} onpress={press} />
     <form class="file-actions" aria-label="Simulate incoming MIDI" onsubmit={receive}>
       <label>Incoming CC or PC (hex)
         <input bind:this={feedbackInput} bind:value={feedback} type="text" required spellcheck="false"

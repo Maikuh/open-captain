@@ -52,6 +52,12 @@ Open **Preset simulator** and select **Run current drafts**. Choose Tap, Press, 
 
 The simulator runs the firmware’s switch logic in the browser and previews outgoing MIDI locally. Use the pedal to test saved Time Engine tracks and USB HID.
 
+### Mirror the pedal in the editor
+
+Open **Live mode** in the Preset Editor, choose **Connect pedal**, and grant the browser MIDI and SysEx access. The editor picks the ports named Open Captain, or you can select them. It then shows which switches are held and the color of every ring as the pedal sees them. Pressing a switch on the pedal selects it in the editor, along with its page when that page is open.
+
+Click a switch in the panel to run its gesture on the pedal. This uses the [external control CCs](#external-midi-control), so the page on the pedal needs `externalmidicontrol = [on]`. Live mode works over USB while the pedal is playing, and reports stop when you close the panel's connection or the tab. USB Setup disconnects it. The pedal keeps running its installed pages until you apply your edits.
+
 ### Learn a MIDI sequence
 
 1. In the editor, select the page, footswitch, gesture, and cycle step you want to assign. Choose **Learn MIDI** and grant the browser MIDI access.

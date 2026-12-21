@@ -156,6 +156,13 @@ export class PresetController {
     this.#autosave.schedule();
   }
 
+  /** Shows the switch pressed on a connected pedal, on its page when that page is open. */
+  followPedal(key: string, slot: number) {
+    if (this.state.busy) return;
+    if (slot !== this.state.activeSlot && this.#pages.has(slot)) this.choosePage(slot);
+    if (this.state.model.keys.includes(key)) this.selectSwitch(key);
+  }
+
   // Pages
 
   #title(text: string) {

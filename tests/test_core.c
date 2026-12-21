@@ -159,6 +159,16 @@ static bool no_room(void *context, McPort port, unsigned length) {
     return length < 40;
 }
 
+typedef struct { unsigned count, length; McPort port; uint8_t bytes[MC_MIDI_MAX]; } MidiCapture;
+
+static void capture_route(void *context, McPort port, const uint8_t *bytes, unsigned length) {
+    MidiCapture *capture = context;
+    ++capture->count;
+    capture->port = port;
+    capture->length = length;
+    memcpy(capture->bytes, bytes, length);
+}
+
 static const char *source_text;
 
 static bool source_page(void *context, unsigned page, McPage *target) {
@@ -609,6 +619,40 @@ static void test_midi_log(void) {
     start_text("");
     input((uint8_t[]){0xc0, 5}, 2);
     assert(!controller.view.midi_log[0].text[0]);
+}
+
+static void test_live_reports(void) {
+    MidiCapture capture = {0};
+    source_text = "[GlobalSetup]\nledbright=[100]\nexternalmidicontrol=[on]\nexternalmidicontrolch=[5]\n"
+                  "[key1]\nledcolor0=[0x000000]\nledcolor1=[0xff8000][0xff8000][0x0000ff]\n";
+    const McPlatform platform = {.context = &capture, .load_page = source_page, .midi = capture_route,
+        .active_keys = MC_KEY_1 | MC_KEY_2};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    const uint8_t on[] = {0xf0, 0x7d, 'O', 'C', 3, 1, 0xf7}, off[] = {0xf0, 0x7d, 'O', 'C', 3, 0, 0xf7};
+    poll(0, 10);
+    assert(!capture.count);
+    input(on, sizeof(on));
+    poll(0, 11);
+    assert(capture.count == 3 && capture.port == MC_USB && capture.length == 16 && capture.bytes[5] == 2);
+    set_keys(MC_KEY_1, 40);
+    poll(MC_KEY_1, 80);
+    const uint8_t ring[] = {0xf0, 0x7d, 'O', 'C', 5, 1, 127, 64, 0, 127, 64, 0, 0, 0, 127, 0xf7};
+    assert(capture.count == 5 && !memcmp(capture.bytes, ring, sizeof(ring)));
+    set_keys(0, 100);
+    poll(0, 140);
+    const uint8_t state[] = {0xf0, 0x7d, 'O', 'C', 4, 0, 0, 0, 5, 100, 0xf7};
+    assert(capture.count == 6 && !memcmp(capture.bytes, state, sizeof(state)));
+    poll(0, 5100);
+    set_keys(MC_KEY_1, 5200);
+    poll(MC_KEY_1, 5300);
+    assert(capture.count == 6);
+    input(on, sizeof(on));
+    poll(MC_KEY_1, 5301);
+    assert(capture.count == 9);
+    input(off, sizeof(off));
+    set_keys(0, 5400);
+    poll(0, 5500);
+    assert(capture.count == 9);
 }
 
 static void test_remote_and_page(void) {
@@ -1451,16 +1495,6 @@ static void test_boot_fallback_expression_and_tempo(void) {
     poll(1u << 8, 3066);
     set_keys(0, 3100);
     assert(fixture.view.bpm == 150 && fixture.midi_count == 7 && fixture.midi[6][1] == 81);
-}
-
-typedef struct { unsigned count, length; McPort port; uint8_t bytes[MC_MIDI_MAX]; } MidiCapture;
-
-static void capture_route(void *context, McPort port, const uint8_t *bytes, unsigned length) {
-    MidiCapture *capture = context;
-    ++capture->count;
-    capture->port = port;
-    capture->length = length;
-    memcpy(capture->bytes, bytes, length);
 }
 
 static bool thru_page(void *context, unsigned page, McPage *target) {
@@ -2501,6 +2535,7 @@ int main(void) {
     test_din_thru();
     test_long_sysex_thru();
     test_midi_log();
+    test_live_reports();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

@@ -38,6 +38,10 @@ void ctl_capture_clock_pulse(McController *mc);
 McPort ctl_clock_input(const McController *mc);
 void ctl_local_tap(McController *mc, uint32_t elapsed_ms);
 
+/* controller_live.c: switch and LED reports over USB for the editor's live mode. */
+bool ctl_live_request(McController *mc, const uint8_t *bytes, unsigned length);
+void ctl_live_poll(McController *mc);
+
 /* controller_ramp.c: timed CC sweeps. */
 void ctl_start_ramp(McController *mc, unsigned id);
 void ctl_release_ramps(McController *mc, unsigned key);

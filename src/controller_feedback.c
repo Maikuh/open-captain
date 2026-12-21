@@ -240,6 +240,7 @@ static void received(void *context, const uint8_t *bytes, unsigned length) {
         ctl_send(mc, MC_USB, reply, sizeof(reply));
         return;
     }
+    if (rx->port == MC_USB && ctl_live_request(mc, bytes, length)) return;
     if (length == 1 && mc->clock.mode != MC_CLOCK_OFF) {
         const McPort input = ctl_clock_input(mc);
         if (rx->port == input) {

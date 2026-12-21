@@ -130,6 +130,15 @@ Send `F0 7D 4F 43 01 F7` over USB. The reply on USB is 36 bytes and starts with 
 
 Each counter is an unsigned 32-bit value encoded in five 7-bit bytes, least significant group first. For example, `01 01 00 00 00` decodes to 129. The other counters accumulate from power-on. Firmware up to 0.2.32 replies with 26 bytes and omits counters 5 and 6, and 0.2.33 replies with 31 bytes and omits counter 6. The MIDI Monitor’s **Open Captain MIDI diagnostics** option decodes the reply.
 
+## Live state SysEx
+
+The Preset Editor's [live mode](supermode.md#mirror-the-pedal-in-the-editor) uses these messages over USB. Send `F0 7D 4F 43 03 01 F7` to subscribe and repeat it at least every five seconds, or `F0 7D 4F 43 03 00 F7` to stop. The pedal sends the full state on subscribing, then only what changes, at most every 20 ms.
+
+| Report | Message (hex) |
+| --- | --- |
+| State | `F0 7D 4F 43 04 <page> <held 1–7> <held 8–10> <control channel> <brightness> F7`. Held switches are bits, lowest first. The channel is 0 when the page has external control off. |
+| Ring | `F0 7D 4F 43 05 <switch> <R1 G1 B1> <R2 G2 B2> <R3 G3 B3> F7`, with switch and color bytes as in [RGB SysEx](#rgb-sysex). Colors already include the page brightness. |
+
 ## Kemper Player feedback
 
 On pages with `kemper_player = [on]`, the [Kemper Player integration](supermode.md#kemper-profiler-player) accepts CC32 for bank and Program Change for rig selection on the channels the page sends Program Changes on, or on any channel when the page sends none. In the Player SysEx messages below, `a` and `b` can be any 7-bit values. `hi` and `lo` form a 14-bit value with the high seven bits first.

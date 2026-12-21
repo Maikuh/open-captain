@@ -734,6 +734,7 @@ void mc_controller_poll(McController *mc, uint16_t keys, uint32_t now) {
     ctl_thru_poll(mc);
     ctl_kemper_poll(mc, now);
     display(mc);
+    ctl_live_poll(mc);
 }
 
 void mc_controller_power(McController *mc, unsigned supply_mv, unsigned battery_mv, bool charging) {
