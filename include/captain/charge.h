@@ -15,4 +15,7 @@ typedef struct {
 bool mc_charge_update(McCharge *charge, bool requested, uint16_t supply_mv, uint16_t battery_mv,
                       uint32_t now);
 
+/* Stops charging for a while without restarting the charge limits. */
+void mc_charge_pause(McCharge *charge);
+
 #endif

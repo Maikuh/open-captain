@@ -338,7 +338,7 @@ static void poll_power(McController *mc, uint32_t now) {
                            !mc->view.calibration_open;
     if (!requested && charge.enabled) {
         gpio_put(CHARGER_ENABLE, false);
-        charge.enabled = false;
+        mc_charge_pause(&charge);
         mc_controller_power(mc, mc->view.supply_mv, mc->view.battery_mv, false);
     }
 #endif
@@ -483,7 +483,7 @@ void mc_board_enter_setup(void) {
 #endif
 #if CAPTAIN_ENABLE_CHARGE
     gpio_put(CHARGER_ENABLE, false);
-    charge = (McCharge){0};
+    mc_charge_pause(&charge);
 #endif
 }
 

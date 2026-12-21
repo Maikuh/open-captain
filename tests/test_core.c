@@ -1965,6 +1965,24 @@ static void test_charge_control(void) {
     assert(mc_charge_update(&charge, true, 5000, 1900, 1000));
 }
 
+static void test_charge_limits_survive_pause(void) {
+    enum { MINUTE = 60000 };
+    McCharge charge = {0};
+    uint32_t now = 1000;
+    assert(mc_charge_update(&charge, true, 5000, 2500, now));
+    for (unsigned i = 0; i < 200; ++i) assert(mc_charge_update(&charge, true, 5000, 2500, now += MINUTE));
+    mc_charge_pause(&charge);
+    assert(!charge.enabled);
+    now += 60u * MINUTE;
+    assert(mc_charge_update(&charge, true, 5000, 2500, now));
+    for (unsigned i = 0; i < 39; ++i) assert(mc_charge_update(&charge, true, 5000, 2500, now += MINUTE));
+    assert(!mc_charge_update(&charge, true, 5000, 2500, now += MINUTE));
+    mc_charge_pause(&charge);
+    assert(!mc_charge_update(&charge, true, 5000, 2500, now += MINUTE));
+    assert(!mc_charge_update(&charge, true, 0, 2500, now += MINUTE));
+    assert(mc_charge_update(&charge, true, 5000, 2500, now += MINUTE));
+}
+
 static void test_power_display_updates(void) {
     static McPage page;
     mc_page_defaults(&page);
@@ -1993,6 +2011,7 @@ static void test_power_display_updates(void) {
 
 int main(void) {
     test_charge_control();
+    test_charge_limits_survive_pause();
     test_state_log();
     test_power_display_updates();
     test_gestures();

@@ -12,6 +12,8 @@ static void stop(McCharge *charge, bool lock) {
     charge->peak_mv = 0;
 }
 
+void mc_charge_pause(McCharge *charge) { stop(charge, false); }
+
 bool mc_charge_update(McCharge *charge, bool requested, uint16_t supply_mv, uint16_t battery_mv, uint32_t now) {
     const bool dropped = charge->previous_battery_mv > battery_mv + BATTERY_DROP_MV;
     charge->previous_battery_mv = battery_mv;
