@@ -28,7 +28,10 @@ ctest --test-dir build-release-host --output-on-failure
 pages=(examples/*/page*.txt examples/*/supersetup/page*.txt)
 build-release-host/captain_check "${pages[@]}"
 bun tests/test_editor_validator.ts "${pages[@]}"
+bun tests/test_editor_parity.ts
 bun tests/test_midi_monitor.ts
+bun tests/test_setup_files.ts
+bun tests/test_field_errors.ts
 
 cmake -S . -B build-release -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DPICO_BOARD=pico -DPICO_SDK_PATH="$PICO_SDK_PATH" \
