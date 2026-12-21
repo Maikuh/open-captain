@@ -56,6 +56,8 @@ async function connect(page: Page) {
 }
 
 async function checkTestLink(page: Page) {
+  // The static page shows the default message until hydration applies the link.
+  await page.getByLabel("Ring color").waitFor();
   assert.equal(await page.getByLabel("Captain model").inputValue(), "10s");
   assert.equal(await page.getByLabel("Message", { exact: true }).inputValue(), "led");
   assert.equal(await page.getByLabel("Footswitch").inputValue(), "2");
