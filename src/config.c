@@ -561,6 +561,21 @@ static bool key_feedback(McKeyFeedback *target, const char *type, Tokens *tokens
     return true;
 }
 
+static bool key_animation(McAnimation *target, const char *mode, Tokens *tokens) {
+    enum { MIN_PERIOD_MS = 100, MAX_PERIOD_MS = 5000 };
+    static const NamedByte modes[] = {{"flash", MC_ANIM_FLASH}, {"spin", MC_ANIM_SPIN}};
+    McAnimation animation = {.mode = named_byte(modes, COUNT_OF(modes), mode) & 3u};
+    if (!animation.mode && !same(mode, "off")) return false;
+    unsigned period = MC_ANIM_DEFAULT_MS;
+    const char *speed = animation.mode ? next_token(tokens) : NULL;
+    if (speed && same(speed, "beat")) period = 0;
+    else if (speed && (!number(speed, MAX_PERIOD_MS, &period) || period < MIN_PERIOD_MS)) return false;
+    if (next_token(tokens) || tokens->bad) return false;
+    animation.period_ms = period & 0x3fffu;
+    *target = animation;
+    return true;
+}
+
 static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char *value,
                           const void **target) {
     static const char *const prefixes[] = {"short_dw", "long", "short_up", "long_up"};
@@ -604,6 +619,8 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
         }
         return INVALID;
     }
+    if (!strncmp(name, "ledanim", 7) && decimal(name + 7, MC_STEPS, &n))
+        return key_animation(&key->animations[n], first, &tokens) ? VALID : INVALID;
     if (!strncmp(name, "ledcolor", 8) && decimal(name + 8, MC_STEPS, &n)) {
         unsigned color;
         *target = key->colors[n];

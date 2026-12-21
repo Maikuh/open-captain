@@ -1,8 +1,9 @@
 <script lang="ts">
   import { nameError } from "../lib/field-errors.ts";
-  import { colorText, eventCommands, eventName, gestureLabels, gestures, keyModel } from "../lib/page-model.ts";
+  import { colorText, eventCommands, eventName, gestureLabels, gestures, keyModel, keySetting } from "../lib/page-model.ts";
   import type { EditorState } from "./editor-state.svelte.ts";
   import FeedbackFields from "./FeedbackFields.svelte";
+  import LedAnimationField from "./LedAnimationField.svelte";
   import LedColorField from "./LedColorField.svelte";
 
   interface Props {
@@ -105,5 +106,9 @@
       label="Selected step LED colors" placeholder="[0x287BFF][0xFFFFFF][0x287BFF]"
       value={colorText(editor.page, editor.selectedKey, editor.currentStep)}
       oncommit={(colors) => onset("ledcolor" + editor.currentStep, colors)} />
+    <LedAnimationField label="Idle animation" value={keySetting(editor.page, editor.selectedKey, "ledanim0")}
+      oncommit={(animation) => onset("ledanim0", animation)} />
+    <LedAnimationField label="Step animation" value={keySetting(editor.page, editor.selectedKey, "ledanim" + editor.currentStep)}
+      oncommit={(animation) => onset("ledanim" + editor.currentStep, animation)} />
   </div>
 </details>

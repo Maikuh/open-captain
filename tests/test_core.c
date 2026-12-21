@@ -250,6 +250,41 @@ static void test_state_follows_incoming_midi(void) {
     assert(fixture.midi[9][1] == 22 && !fixture.midi[9][2]);
 }
 
+static void test_led_animation(void) {
+    static McPage rejected;
+    assert(!load_text(&rejected, "[key1]\nledanim1=[flash][50]\n"));
+    assert(!load_text(&rejected, "[key1]\nledanim1=[wobble]\n"));
+    start_text("[GlobalSetup]\nledbright=[100]\n[key1]\nkeytimes=[3]\nfeedback=[CCSteps][1][27][0][64][127]\n"
+               "ledcolor0=[0x000000]\nledcolor1=[0x101010]\nledcolor2=[0xff0000]\nledanim2=[flash][400]\n"
+               "ledcolor3=[0x00ff00]\nledanim3=[spin][300]\n[key2]\nledcolor0=[0x0000ff]\nledanim0=[flash][beat]\n");
+    input((uint8_t[]){0xb0, 27, 64}, 3);
+    poll(0, 800);
+    assert(!fixture.midi_count && fixture.view.leds[0][0] == 0xff0000 && !fixture.view.leds[1][0]);
+    poll(0, 1000);
+    assert(!fixture.view.leds[0][0] && fixture.view.leds[1][0]);
+    poll(0, 1200);
+    assert(fixture.view.leds[0][0] == 0xff0000 && fixture.view.leds[1][0]);
+    poll(0, 1300);
+    assert(!fixture.view.leds[1][0]);
+    input((uint8_t[]){0xb0, 27, 0}, 3);
+    poll(0, 1450);
+    assert(fixture.view.leds[0][0] == 0x101010);
+    input((uint8_t[]){0xb0, 27, 127}, 3);
+    for (unsigned led = 0; led < 3; ++led) {
+        poll(0, 1500 + led * 100);
+        for (unsigned i = 0; i < 3; ++i) assert(fixture.view.leds[0][i] == (i == led ? 0x00ff00u : 0x001e00u));
+    }
+
+    mc_controller_set_settings(&controller, (McSettings){.clock_mode = MC_CLOCK_SEND_USB});
+    mc_controller_clock_poll(&controller, 0);
+    mc_controller_clock_poll(&controller, 100000);
+    poll(0, 2000);
+    assert(fixture.view.leds[1][0]);
+    mc_controller_clock_poll(&controller, 400000);
+    poll(0, 2001);
+    assert(!fixture.view.leds[1][0]);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -2126,6 +2161,7 @@ int main(void) {
     test_long_press_without_long_actions();
     test_scene_ignores_hold();
     test_state_follows_incoming_midi();
+    test_led_animation();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

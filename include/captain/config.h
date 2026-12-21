@@ -53,9 +53,14 @@ typedef struct {
     uint8_t status, number, off, on;
     uint8_t count, values[MC_STEPS]; /* UINT8_MAX skips a cycle step. */
 } McKeyFeedback;
+typedef enum { MC_ANIM_NONE, MC_ANIM_FLASH, MC_ANIM_SPIN } McAnimationMode;
+#define MC_ANIM_DEFAULT_MS 500u
+/* A zero period follows the beat. */
+typedef struct { uint16_t mode : 2, period_ms : 14; } McAnimation;
 typedef struct {
     McList events[MC_STEPS][MC_EVENTS];
     uint32_t colors[MC_STEPS + 1][3];
+    McAnimation animations[MC_STEPS + 1];
     uint16_t color_set;
     uint8_t steps, light_mode;
     McKeyFeedback feedback;

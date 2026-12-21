@@ -15,6 +15,7 @@ Stock comparisons use the ten-switch FW 5.17.1. For hardware testing, see [Compa
 | MIDI commands | ✅ | ✅ | PC, CC, CC toggles, notes, SysEx, System Common, and Real-Time. PC and CC banking. |
 | [MIDI routing and feedback](supermode.md#bidirectional-midi-and-sysex) | ✅ | ✅ | Two-way USB and DIN with MIDI thru, incoming CC control, and RGB SysEx feedback. |
 | [Per-switch CC and PC feedback](supermode.md#incoming-midi-feedback-for-a-switch) | ✅ | 🟡 | Open Captain maps host messages to switch states and cycle steps. Stock provides fixed external control CCs and RGB SysEx. |
+| [Ring animations](supermode.md#ring-animations) | ✅ | 🟡 | Flash or spin a ring per cycle step, at a fixed speed or on the beat. A host can select the state through feedback. Stock blinks on tap tempo. |
 | [MIDI panic](supermode.md#midi-panic) | ✅ | 🟡 | Open Captain uses one action to stop Time Engine and clear held notes and sustain across all channels. |
 | [USB HID](supermode.md#keyboard-number-keys) | ✅ | ✅ | Keyboard shortcuts, number row, numeric keypad, mouse, and media. |
 | [Tap tempo and RGB rings](supermode.md#tap-tempo) | ✅ | ✅ | Tap BPM, scaled CC, and RGB colors. Open Captain can dim or turn off LEDs between flashes. |

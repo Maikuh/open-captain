@@ -477,6 +477,21 @@ static uint32_t scaled(uint32_t rgb, unsigned percent) {
     return red << 16 | green << 8 | blue;
 }
 
+static unsigned animation_phase(const McController *mc, McAnimation animation) {
+    if (!animation.period_ms && mc->clock.mode != MC_CLOCK_OFF && mc->view.bpm)
+        return mc_clock_beat_phase(&mc->clock);
+    const uint32_t beat_ms = mc->view.bpm ? mc->clock.local_beat_us / 1000u : 0;
+    const uint32_t period = animation.period_ms ? animation.period_ms : beat_ms ? beat_ms : MC_ANIM_DEFAULT_MS;
+    return mc->now % period * MC_BEAT_PHASES / period;
+}
+
+static unsigned animated_light(const McController *mc, McAnimation animation, unsigned led, unsigned light) {
+    if (animation.mode == MC_ANIM_NONE) return light;
+    const unsigned phase = animation_phase(mc, animation);
+    if (animation.mode == MC_ANIM_FLASH) return phase < MC_BEAT_PHASES / 2u ? light : 0;
+    return phase * 3u / MC_BEAT_PHASES == led ? light : light / 8u;
+}
+
 static void display(McController *mc) {
     const McPage *page = mc->view.page;
     bool changed = mc->dirty;
@@ -485,8 +500,9 @@ static void display(McController *mc) {
         const McKeyState *state = &mc->keys[i];
         unsigned step = state->triggered ? state->displayed_step : 0;
         unsigned light = page->led_brightness;
-        if (key->light_mode >= MC_SELECT &&
-            mc->selected[key->light_mode - MC_SELECT] != (int)i) {
+        const bool unselected = key->light_mode >= MC_SELECT &&
+                                mc->selected[key->light_mode - MC_SELECT] != (int)i;
+        if (unselected) {
             if (page->dim_selection && page->low_light) {
                 light /= page->low_light;
                 step = 1;
@@ -512,10 +528,11 @@ static void display(McController *mc) {
                 else light /= 10;
             }
         }
+        const McAnimation animation = unselected ? (McAnimation){0} : key->animations[step];
         if (!(key->color_set & (1u << step))) step = 0;
         for (unsigned led = 0; led < 3; ++led) {
             const uint32_t color = state->rgb_override ? scaled(state->override[led], page->led_brightness)
-                                                      : scaled(key->colors[step][led], light);
+                                                      : scaled(key->colors[step][led], animated_light(mc, animation, led, light));
             changed |= mc->view.leds[i][led] != color;
             mc->view.leds[i][led] = color;
         }

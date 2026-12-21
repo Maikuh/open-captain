@@ -31,6 +31,10 @@ __attribute__((import_module("editor"), import_name("page_link")))
 void editor_page_link(unsigned key, unsigned step, unsigned event,
                       unsigned target, unsigned missing);
 
+/* A switch setting in the bracketed form the parser accepts. Only settings away from their default are sent. */
+__attribute__((import_module("editor"), import_name("model_key_setting")))
+void editor_model_key_setting(unsigned key, const char *name, size_t name_length, const char *value, size_t value_length);
+
 static int read_byte(void *context) {
     Input *reader = context;
     return reader->offset < reader->length ? input[reader->offset++] : -1;
@@ -220,12 +224,30 @@ static void model_settings(void) {
     }
 }
 
+static void key_setting(unsigned key, const char *name, const char *value) {
+    editor_model_key_setting(key, name, strlen(name), value, strlen(value));
+}
+
+static void model_animations(unsigned key) {
+    for (unsigned step = 0; step <= MC_STEPS; ++step) {
+        const McAnimation animation = page.keys[key].animations[step];
+        if (animation.mode == MC_ANIM_NONE) continue;
+        const char *const mode = animation.mode == MC_ANIM_SPIN ? "spin" : "flash";
+        char name[12], value[20];
+        snprintf(name, sizeof(name), "ledanim%u", step);
+        if (animation.period_ms) snprintf(value, sizeof(value), "[%s][%u]", mode, (unsigned)animation.period_ms);
+        else snprintf(value, sizeof(value), "[%s][beat]", mode);
+        key_setting(key, name, value);
+    }
+}
+
 static void model_keys(void) {
     for (unsigned key = 0; key < MC_KEYS; ++key) {
         const McKeyConfig *config = &page.keys[key];
         const McKeyFeedback *feedback = &config->feedback;
         editor_model_key(key, config->steps, config->light_mode, feedback->status, feedback->number,
                          feedback->off, feedback->on, feedback->count, feedback->values);
+        model_animations(key);
         for (unsigned step = 0; step < MC_STEPS; ++step) {
             for (unsigned event = 0; event < MC_EVENTS; ++event) {
                 const McList *list = &config->events[step][event];

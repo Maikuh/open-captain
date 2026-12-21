@@ -280,6 +280,24 @@ feedback = [PCSteps][1][0][-][2]
 
 In the Preset Editor, run the [simulator](#simulate-a-preset), enter a message such as `B0 1B 40` under **Incoming CC or PC**, and send it to the simulator. Switch A shows the second step's color and its next press runs step 3.
 
+### Ring animations
+
+Set `ledanimN` to animate a ring while it shows `ledcolorN`. `[flash]` blinks the ring and `[spin]` moves one bright LED around it. Both take 500 ms per cycle unless you add a period from 100 to 5000 ms, or `[beat]` to follow MIDI Clock or the tapped tempo. `[beat]` uses 500 ms until there is a tempo. `[off]` keeps the ring steady. In the editor, use **LED colors → Idle animation** and **Step animation**.
+
+Combine the animation with step feedback to let a host choose the state. This looper switch is dim blue when idle, blinks red while recording, and is solid green while playing.
+
+```text
+[key1]
+keytimes = [3]
+feedback = [CCSteps][1][27][0][64][127]
+ledcolor1 = [0x000030]
+ledcolor2 = [0xFF0000]
+ledanim2 = [flash][400]
+ledcolor3 = [0x00FF00]
+```
+
+Unselected scenes stay steady, and an RGB SysEx color replaces the animation.
+
 ### MIDI panic
 
 Assign `[panic]` as the first command of a hold gesture, or use **+ MIDI panic** in the editor. It cancels queued commands and stops the Time Engine, then sends Sustain Off and All Notes Off on all 16 channels over USB and the selected DIN/wireless route. A finished unsaved take remains in memory. The [Stage example](/examples/supersetup/page0.txt) has panic on a hold of **D**.

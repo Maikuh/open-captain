@@ -16,7 +16,7 @@ const ringHex = /^(?:\[\s*0x[0-9a-f]{1,6}\s*\]\s*){1,3}$/i;
 export function emptyPageModel(): PageModel {
   return {
     valid: true, sections: new Map(), lines: [], settings: new Map(), expression: new Map(),
-    keys: [...keyNames].map(() => ({ steps: 1, ledMode: "normal", events: new Map(), colors: new Map(), feedback: null })),
+    keys: [...keyNames].map(() => ({ steps: 1, ledMode: "normal", events: new Map(), colors: new Map(), settings: new Map(), feedback: null })),
   };
 }
 
@@ -42,6 +42,11 @@ export function eventCommands(page: PageModel, key: string, name: string) {
 
 export function eventName(page: PageModel, key: string, name: string) {
   return keyModel(page, key).events.get(name)?.name ?? "";
+}
+
+/** A bracketed switch setting, or `fallback` when the switch uses its default. */
+export function keySetting(page: PageModel, key: string, name: string, fallback = "[off]") {
+  return keyModel(page, key).settings.get(name) ?? fallback;
 }
 
 export function colorText(page: PageModel, key: string, index: number) {
