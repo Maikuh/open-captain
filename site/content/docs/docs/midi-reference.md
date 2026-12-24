@@ -56,7 +56,7 @@ F0 00 04 10 <switch> <R1 G1 B1> <R2 G2 B2> <R3 G3 B3> F7
 | Switch E amber (`#FFA000`) | `F0 00 04 10 0A 7F 50 00 7F 50 00 7F 50 00 F7` |
 | Switch E with red, green, and blue LEDs | `F0 00 04 10 0A 7F 00 00 00 7F 00 00 00 7F F7` |
 
-The page’s `ledbright` setting scales the result. The override clears when a page loads or an action or matching feedback updates that switch’s LED state. A host can use [Page load CC](supermode.md#page-picker) to know when to resend colors.
+The page’s `ledbright` setting scales the result. The override clears when a page loads or an action or matching feedback updates that switch’s LED state. With [`ledcontrol = [host]`](supermode.md#let-the-host-own-a-ring), actions keep the override. A host can use [Page load CC](supermode.md#page-picker) to know when to resend colors.
 
 ## External control CC
 
@@ -68,12 +68,15 @@ Send on `externalmidicontrolch`. The raw CC status byte is `B0` on channel 1 and
 | 1–10 | 2 | Run hold action (`long`) | `BF 01 02` runs switch 1’s hold action |
 | 1–10 | 3 | Run short-release action (`short_up`) | `BF 01 03` runs switch 1’s short-release action |
 | 1–10 | 4 | Run long-release action (`long_up`) | `BF 01 04` runs switch 1’s long-release action |
+| 1–10 | 5 | Run double-press action (`double`) | `BF 01 05` runs switch 1’s double-press action |
 | 16 | 127 | Play the selected Time Engine track | `BF 10 7F` |
 | 17 | 127 | Stop the Time Engine | `BF 11 7F` |
 | 18 | 127 | Start a Time Engine recording | `BF 12 7F` |
 | 19 | 1–99 | Select an existing track by number | `BF 13 01` selects track 1 |
 | 20 | 0–99 | Load an existing `pageN.txt` by its slot | `BF 14 00` loads `page0.txt` |
 | 21–30 | 1–10 | Set a switch’s next cycle step and update its LED | `BF 15 02` sets switch 1 to step 2 and uses `ledcolor1` |
+
+To load pages with one CC number each instead of CC20's value, set [`page_select_cc`](supermode.md#load-a-page-from-the-host).
 
 Each gesture value runs its assigned action directly. The cycle-step CC updates the switch without running its action and requires the step to exist in that switch’s `keytimes` cycle. It uses `ledcolor0` for value `1`, `ledcolor1` for value `2`, and so on.
 
@@ -87,6 +90,8 @@ Set a mapping under the switch’s preset section or use **Incoming MIDI feedbac
 | Scene selection | `feedback = [PC][1][0]` | `C0 00` to select. Other programs on channel 1 deselect it. |
 | CC by cycle step | `feedback = [CCSteps][1][27][0][64][127]` | `B0 1B 40` shows step 2 and makes the next press run step 3. |
 | Program Change by cycle step | `feedback = [PCSteps][1][0][-][2]` | `C0 02` shows step 3 and makes the next press wrap to step 1 in a three-step cycle. |
+
+Add `feedback2` through `feedback4` to combine several on/off messages on one switch. Source N shows `ledcolorN`, and the highest-numbered source that is on wins.
 
 For a simple green/off test, add this to the switch 1 section, then send the stomp messages above. See [feedback and scene groups](supermode.md#incoming-midi-feedback-for-a-switch) for setting up multi-step switches and exclusive scenes.
 
@@ -112,7 +117,7 @@ On models with a color screen, set `display_text_ch = [1]` under `[GlobalSetup]`
 
 ## Diagnostics SysEx
 
-Send `F0 7D 4F 43 01 F7` over USB. The reply on USB is 31 bytes and starts with `F0 7D 4F 43 02`. Five counters follow in this order, then `F7` ends the message.
+Send `F0 7D 4F 43 01 F7` over USB. The reply on USB is 36 bytes and starts with `F0 7D 4F 43 02`. Six counters follow in this order, then `F7` ends the message.
 
 | Counter | Meaning |
 | --- | --- |
@@ -121,8 +126,22 @@ Send `F0 7D 4F 43 01 F7` over USB. The reply on USB is 31 bytes and starts with 
 | 3 | UART receive overrun events, counting a full UART FIFO or a lapped DMA receive ring |
 | 4 | Longest interval between performance-loop polls, in microseconds |
 | 5 | Switch commands dropped because 63 were already waiting, since the last USB Setup |
+| 6 | Long SysEx messages cut short in MIDI thru, plus messages lost while one passed through, since the last USB Setup |
 
-Each counter is an unsigned 32-bit value encoded in five 7-bit bytes, least significant group first. For example, `01 01 00 00 00` decodes to 129. The other counters accumulate from power-on. Firmware up to 0.2.32 replies with 26 bytes and omits counter 5. The MIDI Monitor’s **Open Captain MIDI diagnostics** option decodes the reply.
+Each counter is an unsigned 32-bit value encoded in five 7-bit bytes, least significant group first. For example, `01 01 00 00 00` decodes to 129. The other counters accumulate from power-on. Firmware up to 0.2.32 replies with 26 bytes and omits counters 5 and 6, and 0.2.33 replies with 31 bytes and omits counter 6. The MIDI Monitor’s **Open Captain MIDI diagnostics** option decodes the reply.
+
+## Identity SysEx
+
+Send `F0 7D 4F 43 06 F7` over USB to ask which firmware is running. The reply is `F0 7D 4F 43 07 <text> F7`, where the ASCII text holds the model, version, and `installed` or `RAM trial`, separated by semicolons. Versions up to 0.2.33 do not reply.
+
+## Live state SysEx
+
+The Preset Editor's [live mode](supermode.md#mirror-the-pedal-in-the-editor) uses these messages over USB. Send `F0 7D 4F 43 03 01 F7` to subscribe and repeat it at least every five seconds, or `F0 7D 4F 43 03 00 F7` to stop. The pedal sends the full state on subscribing, then only what changes, at most every 20 ms.
+
+| Report | Message (hex) |
+| --- | --- |
+| State | `F0 7D 4F 43 04 <page> <held 1–7> <held 8–10> <control channel> <brightness> F7`. Held switches are bits, lowest first. The channel is 0 when the page has external control off. |
+| Ring | `F0 7D 4F 43 05 <switch> <R1 G1 B1> <R2 G2 B2> <R3 G3 B3> F7`, with switch and color bytes as in [RGB SysEx](#rgb-sysex). Colors already include the page brightness. |
 
 ## Kemper Player feedback
 
@@ -141,4 +160,4 @@ On pages with `kemper_player = [on]`, the [Kemper Player integration](supermode.
 
 - [Expression pickup](supermode.md#expression-pickup-curves-and-endpoint-actions) uses the latest available value for its configured CC and channel.
 - [MIDI Clock Follow](supermode.md#midi-clock) listens for Timing Clock (`F8`) and transport Start (`FA`), Continue (`FB`), and Stop (`FC`) on the selected input.
-- With `midithrough = [on]`, unhandled messages can pass between USB and the active DIN or wireless port. This includes Universal Identity Requests, which Open Captain can route to another device. SysEx frames can be up to 64 bytes including `F0` and `F7`.
+- With `midithrough = [on]` or `[all]`, unhandled messages can pass between USB and the active DIN or wireless port. This includes Universal Identity Requests, which Open Captain can route to another device. SysEx of any length passes through. Open Captain itself acts on messages up to 64 bytes.

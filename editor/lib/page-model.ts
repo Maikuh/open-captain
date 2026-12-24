@@ -2,11 +2,11 @@ import { captainModels, type DeviceModel } from "./models.ts";
 import type { KeyModel, PageModel } from "./validator.ts";
 
 /** Gesture setting prefixes, in the order the switch inspector lists them. */
-export const gestures = ["short_dw", "short_up", "long", "long_up"] as const;
+export const gestures = ["short_dw", "short_up", "long", "long_up", "double"] as const;
 export type Gesture = (typeof gestures)[number];
 
 export const gestureLabels: Record<Gesture, string> = {
-  short_dw: "Press", short_up: "Short release", long: "Hold", long_up: "Long release",
+  short_dw: "Press", short_up: "Short release", long: "Hold", long_up: "Long release", double: "Double press",
 };
 
 const keyNames = captainModels.keyOrder;
@@ -16,7 +16,7 @@ const ringHex = /^(?:\[\s*0x[0-9a-f]{1,6}\s*\]\s*){1,3}$/i;
 export function emptyPageModel(): PageModel {
   return {
     valid: true, sections: new Map(), lines: [], settings: new Map(), expression: new Map(),
-    keys: [...keyNames].map(() => ({ steps: 1, ledMode: "normal", events: new Map(), colors: new Map(), feedback: null })),
+    keys: [...keyNames].map(() => ({ steps: 1, ledMode: "normal", events: new Map(), colors: new Map(), settings: new Map(), feedback: null })),
   };
 }
 
@@ -42,6 +42,11 @@ export function eventCommands(page: PageModel, key: string, name: string) {
 
 export function eventName(page: PageModel, key: string, name: string) {
   return keyModel(page, key).events.get(name)?.name ?? "";
+}
+
+/** A bracketed switch setting, or `fallback` when the switch uses its default. */
+export function keySetting(page: PageModel, key: string, name: string, fallback = "[off]") {
+  return keyModel(page, key).settings.get(name) ?? fallback;
 }
 
 export function colorText(page: PageModel, key: string, index: number) {

@@ -43,6 +43,7 @@ export function setupPath(path: string) {
   if (/^(?:OPENCP\.ID|(?:STATE|EXPCAL[01])\.BIN|(?:SETTINGS|MCLOCK|TAPLED|TRKSYNC|WIRELESS|JACK[12])\.(?:BIN|BAK))$/i.test(path)) {
     return path.toUpperCase();
   }
+  if (/^BACKGROUND\.BMP$/i.test(path)) return path.toUpperCase();
   return null;
 }
 

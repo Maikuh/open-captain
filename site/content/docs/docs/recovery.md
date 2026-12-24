@@ -163,7 +163,7 @@ Push the encoder to open the menu. Turn it to move, push and release to select, 
 
 Choose the mode that matches the plugged pedal. The expression modes drive one contact high. A footswitch plug connects that contact to ground, so set the jack to a switch mode before plugging in a footswitch. The trial sets that output to the RP2040's weakest 2 mA drive strength.
 
-The first two LEDs follow the `[key1]` and `[key3]` colors. Expression uses the uncalibrated range because calibration still needs footswitch controls. The encoder direction and the role of the third LED are unconfirmed on hardware.
+The first two LEDs follow the `[key1]` and `[key3]` colors. To calibrate an expression pedal, set its jack to an expression mode, then open **Exp Calibration** from the menu. Turn the encoder to pick the input, push to start and to capture each position, and hold to go back. Turning on the heel screen offers to clear a saved range. The encoder direction and the role of the third LED are unconfirmed on hardware.
 
 ## Enter BOOTSEL from Open Captain
 

@@ -121,3 +121,8 @@ unsigned mc_clock_bpm(const McClock *clock) {
 bool mc_clock_beat_lit(const McClock *clock) {
     return clock->now_us - clock->beat_at_us < clock->pulse_us;
 }
+
+unsigned mc_clock_beat_phase(const McClock *clock) {
+    const uint32_t beat_ms = beat_period(clock) / 1000u;
+    return beat_ms ? (clock->now_us - clock->beat_at_us) / 1000u % beat_ms * MC_BEAT_PHASES / beat_ms : 0;
+}

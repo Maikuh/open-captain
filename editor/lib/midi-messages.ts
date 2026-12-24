@@ -82,7 +82,7 @@ export function ledTestMessage(switchName: string, color: string) {
 }
 
 export function switchEventMessage(channel: number, switchName: string, event: number) {
-  if (!Number.isInteger(event) || event < 1 || event > 4) throw new Error("Choose a switch gesture.");
+  if (!Number.isInteger(event) || event < 1 || event > 5) throw new Error("Choose a switch gesture.");
   return channelMessage("cc", channel, switchNumber(switchName), event);
 }
 
@@ -92,6 +92,30 @@ export function displayTextMessage(channel: number, text: string) {
   return [...cc(99, 79), ...cc(98, 67), ...cc(6, 2),
     ...Array.from(text, (character) => cc(6, character.charCodeAt(0))).flat(),
     ...cc(6, 1), ...cc(99, 127), ...cc(98, 127)];
+}
+
+const captainSysEx = [0xf0, 0x7d, 0x4f, 0x43];
+
+/** Asks the pedal for state reports. It stops by itself unless this is repeated within five seconds. */
+export function liveRequestMessage(on: boolean) {
+  return [...captainSysEx, 3, Number(on), 0xf7];
+}
+
+export type LiveReport =
+  | { kind: "state"; page: number; held: number; controlChannel: number }
+  | { kind: "ring"; key: number; colors: string[] };
+
+/** Reads a state report. `brightness` is the page's LED brightness, which ring colors are scaled by. */
+export function readLiveReport(bytes: Uint8Array, brightness: number): LiveReport & { brightness: number } | null {
+  if (!captainSysEx.every((byte, index) => bytes[index] === byte) || bytes.at(-1) !== 0xf7) return null;
+  if (bytes[4] === 4 && bytes.length === 11) {
+    return { kind: "state", page: bytes[5], held: bytes[6] | bytes[7] << 7, controlChannel: bytes[8], brightness: bytes[9] };
+  }
+  if (bytes[4] !== 5 || bytes.length !== 16 || bytes[5] < 1 || bytes[5] > midiSwitches.length) return null;
+  const channel = (value: number) => Math.min(255, Math.round(value * 2 * 100 / Math.max(brightness, 1)));
+  const colors = [6, 9, 12].map((at) => "#" + Array.from(bytes.subarray(at, at + 3), (value) =>
+    channel(value).toString(16).padStart(2, "0")).join(""));
+  return { kind: "ring", key: bytes[5] - 1, colors, brightness };
 }
 
 export function tapInterval(bpm: number) {
@@ -104,16 +128,19 @@ export function describeMidi(bytes: Uint8Array, switchLabel = (key: string) => k
   if (status === 0xf0) {
     const label = "SysEx · " + bytes.length + " bytes";
     if (first === 0x7d && second === 0x4f && third === 0x43 && bytes.at(-1) === 0xf7) {
+      if (bytes[4] === 3) return "Open Captain live mode request";
+      if (bytes[4] === 4 || bytes[4] === 5) return "Open Captain live " + (bytes[4] === 4 ? "state" : "ring");
       if (bytes[4] === 1 && bytes.length === 6) return "Open Captain MIDI diagnostics request";
-      // Firmware before 0.2.33 replies without the dropped-command counter.
-      if (bytes[4] === 2 && (bytes.length === 26 || bytes.length === 31)) {
+      // Older firmware replies without the later counters: 0.2.32 stops at four, 0.2.33 at five.
+      if (bytes[4] === 2 && [26, 31, 36].includes(bytes.length)) {
         const counters = Array.from({ length: (bytes.length - 6) / 5 }, (_, index) => {
           const offset = 5 + index * 5;
           return bytes.subarray(offset, offset + 5).reduce((value, byte, digit) => value + byte * 128 ** digit, 0);
         });
         return "USB TX drops " + counters[0] + " · DIN/RF TX drops " + counters[1] +
           " · DIN/RF RX overruns " + counters[2] + " · Max poll gap " + counters[3] + " µs" +
-          (counters.length > 4 ? " · Commands dropped " + counters[4] : "");
+          (counters.length > 4 ? " · Commands dropped " + counters[4] : "") +
+          (counters.length > 5 ? " · Long SysEx cuts " + counters[5] : "");
       }
     }
     if (first === 0 && second === 0x04 && third === 0x10) {

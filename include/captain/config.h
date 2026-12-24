@@ -16,16 +16,20 @@
 
 /* Switch order is 1–5 across the top and A–E across the bottom. */
 enum { MC_KEY_1 = 1u << 0, MC_KEY_2 = 1u << 1, MC_KEY_3 = 1u << 2, MC_KEY_4 = 1u << 3,
-       MC_KEY_A = 1u << 5, MC_KEY_B = 1u << 6, MC_KEY_C = 1u << 7, MC_KEY_D = 1u << 8,
+       MC_KEY_5 = 1u << 4, MC_KEY_A = 1u << 5, MC_KEY_B = 1u << 6, MC_KEY_C = 1u << 7, MC_KEY_D = 1u << 8,
        MC_KEY_E = 1u << 9, MC_ALL_KEYS = (1u << MC_KEYS) - 1u };
-typedef enum { MC_DOWN, MC_HOLD, MC_UP, MC_LONG_UP, MC_EVENTS } McEvent;
-typedef enum { MC_NORMAL, MC_TAP, MC_SELECT, MC_SELECT1, MC_SELECT2,
+typedef enum { MC_DOWN, MC_HOLD, MC_UP, MC_LONG_UP, MC_DOUBLE, MC_EVENTS } McEvent;
+/* Scene groups stay last: MC_SELECT and above are scenes. */
+typedef enum { MC_NORMAL, MC_TAP, MC_MOMENTARY, MC_MOMENTARY_INVERSE, MC_SELECT, MC_SELECT1, MC_SELECT2,
                MC_SELECT3, MC_SELECT4, MC_SELECT5 } McLightMode;
 typedef enum {
     MC_CMD_MIDI, MC_CMD_PC, MC_CMD_CC, MC_CMD_TOGGLE, MC_CMD_PAGE, MC_CMD_TRACK,
     MC_CMD_HID, MC_CMD_WAIT, MC_CMD_SONG_POSITION, MC_CMD_SONG_SELECT, MC_CMD_EXP,
-    MC_CMD_PAGE_PICKER, MC_CMD_MENU, MC_CMD_PANIC
+    MC_CMD_PAGE_PICKER, MC_CMD_MENU, MC_CMD_PANIC,
+    MC_CMD_RAMP /* Value is the duration in ms, data holds the start and end values. */
 } McOpcode;
+/* What a ramp does when its switch is released. */
+typedef enum { MC_RAMP_HOLD, MC_RAMP_RESET, MC_RAMP_REVERSE } McRampRelease;
 typedef enum { MC_SET, MC_INC, MC_DEC, MC_BANK_INC, MC_BANK_DEC, MC_AUTO,
                MC_AUTO_TAP, MC_RESET, MC_PLAY, MC_STOP, MC_RECORD, MC_RECORD_LOOP } McValueOp;
 typedef enum { MC_HID_SEND, MC_HID_PRESS, MC_HID_RELEASE, MC_HID_TEXT } McHidOp;
@@ -49,29 +53,49 @@ typedef struct {
     McList heel, toe;
 } McExpression;
 typedef struct { uint8_t channel, cc, value; } McPageLoadCc;
+/* CC first_cc + N loads page N. Channel 0 disables it. */
+typedef struct { uint8_t channel, first_cc; } McPageSelectCc;
 typedef struct {
     uint8_t status, number, off, on;
     uint8_t count, values[MC_STEPS]; /* UINT8_MAX skips a cycle step. */
 } McKeyFeedback;
+/* An extra on/off source. Source N of the switch shows ledcolorN while it is on. */
+typedef struct { uint8_t status, number, off, on; } McFeedbackSource;
+#define MC_FEEDBACK_SOURCES 4u
+typedef enum { MC_ANIM_NONE, MC_ANIM_FLASH, MC_ANIM_SPIN } McAnimationMode;
+#define MC_ANIM_DEFAULT_MS 500u
+/* A zero period follows the beat. */
+typedef struct { uint16_t mode : 2, period_ms : 14; } McAnimation;
 typedef struct {
     McList events[MC_STEPS][MC_EVENTS];
     uint32_t colors[MC_STEPS + 1][3];
+    McAnimation animations[MC_STEPS + 1];
     uint16_t color_set;
     uint8_t steps, light_mode;
+    uint8_t reset_mode; /* Scene group (McLightMode) that resets this switch, 0 for none. */
+    uint8_t led_gestures; /* Bit N set: LED N shows the long gesture's toggle instead of the short one's. */
+    bool split_leds;
+    bool host_light; /* Only incoming MIDI changes the ring and scene selection. */
     McKeyFeedback feedback;
+    McFeedbackSource sources[MC_FEEDBACK_SOURCES - 1u];
 } McKeyConfig;
 typedef struct {
     char name[32];
+    uint16_t double_ms; /* Longest gap between the two presses of a double press. */
     uint16_t long_ms, tap_min, tap_max, pc_open;
     uint8_t led_brightness, screen_brightness, low_light;
     uint8_t external_ch, encoder_ch, encoder_cc, encoder_toggle, display_text_ch;
     uint8_t group_size, pc_bank_select, bank_offset, display_group;
     uint8_t wireless_id, wireless_db;
+    bool bank_preselect; /* bank_inc and bank_dec wait for an autoN press before sending. */
+    bool din_through; /* DIN IN repeats on DIN OUT, on top of `through`. */
     bool through, external, dim_selection, battery_charge, kemper_player;
+    bool display_midi_log; /* Recent MIDI in place of the large readout. */
     bool display_battery, display_expression, debug_power, encoder_press_midi;
     McDisplayMode display_mode;
     McDisplayTheme display_theme;
     McPageLoadCc page_load_cc;
+    McPageSelectCc page_select_cc;
     McExpression expression[2];
     McList pc_groups[10];
     uint8_t cc_group[128];

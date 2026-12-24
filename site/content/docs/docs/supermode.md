@@ -17,13 +17,62 @@ Open pages and recent edits are autosaved in this browser and return after a rel
 
 Under **LED colors**, pick an idle or cycle step preset to set the whole ring. Choose **Custom hex** to enter one RGB value for the ring or up to three bracketed values for individual LEDs.
 
-In the configuration text, footswitch sections match the pedal labels, with `[key1]` through `[key5]` across the top and `[keyA]` through `[keyE]` across the bottom. Use `short_dwN`, `longN`, `short_upN`, and `long_upN` to assign gestures, with matching `_name` fields for display labels. Adjacent commands run in order. A long hold runs the down and long actions before long release. Assign `[preset][value_inc]` or `[preset][value_dec]` to step through presets.
+In the configuration text, footswitch sections match the pedal labels, with `[key1]` through `[key5]` across the top and `[keyA]` through `[keyE]` across the bottom. Use `short_dwN`, `longN`, `short_upN`, `long_upN`, and [`doubleN`](#double-press) to assign gestures, with matching `_name` fields for display labels. Adjacent commands run in order. A long hold runs the down and long actions before long release. When the current step has neither `longN` nor `long_upN`, a long press ends with `short_upN`, so a momentary switch always sends its release. Stock firmware skips the short release in that case. Assign `[preset][value_inc]` or `[preset][value_dec]` to step through presets.
+
+### Double press
+
+Add `doubleN` for an action on a second quick press, with `doubleN_name` for its label. The first press still runs `short_dwN` at once. Its `short_upN` waits up to 300 ms for a second press, and a second press in time runs `doubleN` in its place and advances the cycle. Switches without a double press keep their timing. Set the window under `[GlobalSetup]` with `double_ms = [100]` to `[1000]`, or with **Double press window** in the editor. Put the single-press action on `short_upN` so a double press does not also run it.
+
+```text
+[key1]
+short_up1 = [1][CC][20][127]
+double1 = [1][CC][21][127]
+```
+
+### CC ramps
+
+`[channel][CCRamp][CC][start][end][ms][release]` sweeps a CC from the start to the end value, for a volume swell or filter sweep without an expression pedal. The duration is 10 to 60000 ms. The last field sets what happens when you release the switch.
+
+| Release | Behavior |
+| --- | --- |
+| `hold` | Stop and keep the current value |
+| `reset` | Jump back to the start value |
+| `reverse` | Sweep back to the start at the same speed. Pressing again continues from there. |
+
+```text
+[key1]
+short_dw1 = [1][CCRamp][7][0][127][2000][reverse]
+```
+
+Assign the ramp to a press, hold, or double press to tie it to the switch. On `short_upN`, `long_upN`, or an expression endpoint it runs to the end by itself. A ramp sends at most one message every 10 ms, and only when the value changes. Up to four can run at once, a new ramp on the same channel and CC replaces the old one, and a page change or [MIDI panic](#midi-panic) cancels them all.
 
 ### Simulate a preset
 
-Open **Preset simulator** and select **Run current drafts**. Choose Tap, Press, Hold, or Release, then click a virtual footswitch. Tap runs a short press and release. Hold presses the switch if needed and runs its hold action. Select Release to run the corresponding release action and advance its cycle. The preview shows the display, ring colors, and MIDI messages by output with raw bytes. Open linked pages in the editor before running the preview to exercise page changes. Run again after editing to load the latest drafts and reset the cycle states.
+Open **Preset simulator** and select **Run current drafts**. Choose Tap, Press, Hold, Release, or Double press, then click a virtual footswitch. Tap runs a short press and release. Hold presses the switch if needed and runs its hold action. Select Release to run the corresponding release action and advance its cycle. The preview shows the display, ring colors, and MIDI messages by output with raw bytes. Open linked pages in the editor before running the preview to exercise page changes. Run again after editing to load the latest drafts and reset the cycle states.
 
 The simulator runs the firmware’s switch logic in the browser and previews outgoing MIDI locally. Use the pedal to test saved Time Engine tracks and USB HID.
+
+### Mirror the pedal in the editor
+
+Open **Live mode** in the Preset Editor, choose **Connect pedal**, and grant the browser MIDI and SysEx access. The editor picks the ports named Open Captain, or you can select them. It then shows which switches are held and the color of every ring as the pedal sees them. Pressing a switch on the pedal selects it in the editor, along with its page when that page is open.
+
+Click a switch in the panel to run its gesture on the pedal. This uses the [external control CCs](#external-midi-control), so the page on the pedal needs `externalmidicontrol = [on]`. Live mode works over USB while the pedal is playing, and reports stop when you close the panel's connection or the tab. USB Setup disconnects it. The pedal keeps running its installed pages until you apply your edits.
+
+### Edit presets from an AI assistant
+
+An experimental [MCP](https://modelcontextprotocol.io/) server lets an AI client edit pages from plain-language requests, such as "switch 3 toggles CC 22, red when on". It gives the client the syntax guide, the firmware's parser, and the simulator. The client gets each edit as a diff that has been checked by the parser, and the server never reads or writes files itself. Review the diff before you let the client save it.
+
+Clone the [repository](https://github.com/Maikuh/open-captain), then add the server to your client. It needs Node 22.18 or newer and no other packages.
+
+```json
+{
+  "mcpServers": {
+    "open-captain": { "command": "node", "args": ["/path/to/open-captain/scripts/preset-mcp.ts"] }
+  }
+}
+```
+
+The page text you share goes to the AI service your client uses.
 
 ### Learn a MIDI sequence
 
@@ -81,6 +130,10 @@ long1 = [page_picker]
 Under `[GlobalSetup]`, set `page_load_cc = [channel][CC][value]` on each destination page, or use **Page load CC** under the editor's **MIDI settings**. A successfully loaded page sends this optional message at startup and on page changes. USB also sends it when its MIDI interface reconnects. Previewing, canceling, and selecting the current page leave the host state alone.
 
 The [Scene](/examples/page-picker/page0.txt) and [Stomp](/examples/page-picker/page1.txt) examples use channel 1, CC102, with values `0` and `1` respectively. To migrate an existing pair that sends CC102 in the navigation command, move that notification to the destination page's `page_load_cc` setting. Keep the existing `[preset]` command for footswitch navigation.
+
+### Load a page from the host
+
+External control loads a page with CC20, using the value as the page number. For a host whose buttons only send fixed values such as 0 and 127, set `page_select_cc = [channel][first CC]` under `[GlobalSetup]`, or use **Page select CCs** in the editor. The first CC loads page 0, the next loads page 1, and so on, with any value above 0. With `page_select_cc = [1][64]`, CC67 loads page 3. A CC whose page has no file is ignored and can still pass through MIDI thru. The setting works without `externalmidicontrol`, and switch feedback on the same CC takes precedence. Add it to every page the host should be able to leave.
 
 ### USB Setup
 
@@ -141,6 +194,22 @@ The installed firmware saves your choice in `SETTINGS.BIN` on the setup drive. W
 ## Outgoing MIDI on the display
 
 For three seconds, a small line below the main readout shows the last MIDI message generated by a footswitch action or a page change. For example, **CC74 127 / CH 1** means controller 74 sent value 127 on channel 1. Program Changes show the transmitted 0–127 program number. Longer SysEx messages show the byte count and the first three bytes. Use the editor’s MIDI monitor to see every message in a sequence and its full bytes. Expression movement, encoder CCs, and MIDI thru traffic leave the line alone.
+
+### Background image
+
+Color displays can show an image behind the main screen. Save a 240 × 240 uncompressed BMP with 16 or 256 colors as `BACKGROUND.BMP` in the top folder of `OPENCP`, then eject the drive. The image applies to every page, and the menu, tuner, and setup screens keep their plain background. Dark, low-contrast images keep the text readable. To go back, delete the file. An image in another size or format is ignored.
+
+[ImageMagick](https://imagemagick.org/) can convert any picture:
+
+```sh
+magick picture.png -resize 240x240^ -gravity center -extent 240x240 -alpha off -colors 16 -type Palette -compress none BMP3:BACKGROUND.BMP
+```
+
+A 16-color image takes 29 KB of the drive and a 256-color image takes 59 KB. The RAM trial's drive is 64 KB, so use 16 colors there. Setup backups from the editor include the file.
+
+### MIDI history
+
+Set `display_midi_log = [on]` under `[GlobalSetup]`, or **MIDI history on the display** in the editor, to replace the large readout with the last five messages. `>` marks messages the pedal sent, including expression and tracks, and `<` marks messages it received. Clock and other real-time messages are left out. The program or action name moves to a small line above the list, and a page change clears the list. This needs a color display.
 
 ## Display and expression
 
@@ -223,15 +292,27 @@ Use the [MIDI quick reference](midi-reference.md) for switch IDs, incoming CC va
 | --- | --- |
 | Send | Switch actions and expression assignments send to USB MIDI and the DIN output. A switch can send CC, Program Change, notes, SysEx, and other supported commands. |
 | Receive | USB and DIN each have their own input parser. With `externalmidicontrol = [on]`, the pedal accepts the [control CCs and LED RGB requests](#external-midi-control). Kemper Player pages also interpret Player feedback. |
-| Forward | With `midithrough = [on]`, other incoming messages travel from USB to DIN or DIN to USB. The controller consumes matching local control and feedback messages. Leave thru off when a host already echoes between those ports to avoid a loop. |
+| Forward | With `midithrough = [on]`, other incoming messages travel from USB to DIN or DIN to USB. The controller consumes matching local control and feedback messages. Leave thru off when a host already echoes between those ports to avoid a loop. `[all]` also repeats DIN IN on DIN OUT, for [chained pedals](#chain-pedals-over-din). |
 
-To send SysEx, put each seven-bit payload byte in brackets. Use decimal or `0x` hex notation. The command adds `F0` and `F7`; `[END]` terminates the assignment. Open Captain supports up to 64 bytes per complete message, including those two delimiters, in either direction.
+Program Change and Control Change messages received on either port also update the pedal's own state. `value_inc`, `value_dec`, `bank_inc`, `bank_dec`, and `autoN` continue from the program or value the host or rig last reported, and a `[CCT]` toggle treats values of 64 and up as on. Messages used by external control or host display text are left out. A Program Change carries 0–127, so a page with a higher `pc_bank_select` keeps its current group of 128.
+
+To send SysEx, put each seven-bit payload byte in brackets. Use decimal or `0x` hex notation. The command adds `F0` and `F7`; `[END]` terminates the assignment. A switch can send up to 64 bytes per complete message, including those two delimiters.
 
 ```text
 short_dw1 = [SysEx][0x7E][0x7F][0x06][0x01][END]
 ```
 
-That assignment sends the universal Identity Request `F0 7E 7F 06 01 F7`. The [MIDI feedback example](/examples/midi-feedback/page0.txt) has the request on **1** and a CC test on **2**. With thru enabled, a DIN device's reply can reach the host over USB. [MIDI Association Universal SysEx table](https://midi.org/midi-1-0-universal-system-exclusive-messages)
+That assignment sends the universal Identity Request `F0 7E 7F 06 01 F7`. The [MIDI feedback example](/examples/midi-feedback/page0.txt) has the request on **1** and a CC test on **2**. With thru enabled, a DIN device's reply can reach the host over USB. Thru has no length limit, so patch dumps pass between a computer and a device. While a long message passes to a port, the pedal's own messages for that port wait until it ends, and clock keeps running. A dump of 4 KB takes about 1.3 seconds over DIN. A message whose sender stops for a second is closed, and [MIDI diagnostics](#midi-diagnostics) counts it. [MIDI Association Universal SysEx table](https://midi.org/midi-1-0-universal-system-exclusive-messages)
+
+### Chain pedals over DIN
+
+`midithrough = [on]` moves messages between USB and DIN only. Set `midithrough = [all]` to also repeat what arrives on DIN IN at DIN OUT, so every pedal in a chain sees the host's messages.
+
+1. Connect the first pedal to the host over USB and set it to `[on]`.
+2. Connect each DIN OUT to the next pedal's DIN IN and set those pedals to `[all]`. Leave their USB ports disconnected from the host.
+3. To send the later pedals' messages back to the host, connect the last DIN OUT to the first pedal's DIN IN.
+
+A closed chain also returns the host's own messages to it. The first pedal must stay on `[on]` when the chain is closed. A ring where every pedal uses `[all]` repeats each message forever, and so does a host that echoes the first pedal's messages back to it. Pedals consume the external control CCs and LED SysEx that they act on, so give each pedal its own `externalmidicontrolch`, and use switch feedback, which always passes through, for shared LED states. With Wireless MIDI on, `[all]` behaves like `[on]`.
 
 ### External MIDI control
 
@@ -245,9 +326,30 @@ F0 00 04 10 0A 7F 50 00 7F 50 00 7F 50 00 F7
 
 The message starts with the PaintAudio manufacturer ID `00 04 10`, then switch number 10 and three seven-bit red, green, and blue triplets. The firmware scales the decoded RGB levels by page brightness. The setting is volatile. See §11.5 of the English command specification in the factory archive. [PaintAudio firmware downloads](https://paintaudio.com/pages/surports)
 
+### Preselect a Program Change bank
+
+By default `[PC][bank_inc]` and `[bank_dec]` send the new program right away. Set `pc_bank_preselect = [on]` under `[GlobalSetup]`, or **Preselect PC banks** in the editor, to browse banks silently as stock FW 5.x does. The display shows the bank you are moving to, and pressing a switch with `[PC][autoN]` sends that slot in the new bank. Any other Program Change, sent or received on the same channel, or a page change cancels the preselected bank. It has no timeout.
+
+```text
+[GlobalSetup]
+group_number = [5]
+pc_bank_preselect = [on]
+
+[key1]
+short_up1 = [1][PC][auto0][-]
+
+[keyA]
+short_up1 = [1][PC][bank_dec][-]
+
+[keyB]
+short_up1 = [1][PC][bank_inc][-]
+```
+
 ### Exclusive scene groups
 
-Set the **LED mode** of your scene switches to the same **Scene group**. Selecting one switch deselects the others in that group. Independent stomps retain their states. Turn off **Dim unselected scenes** to extinguish the other rings. There are six independent groups, written as `ledmode = [select]` or `[select1]` through `[select5]` in a preset. The page-wide dim option is `ledselectlowlight = [off]`.
+Set the **LED mode** of your scene switches to the same **Scene group**. Selecting one switch deselects the others in that group. Independent stomps retain their states. A scene is selected on press, or on short release when only `short_upN` is assigned. Hold and long release leave the selection alone, so a scene switch can carry a tuner or panic on hold. Turn off **Dim unselected scenes** to extinguish the other rings. There are six independent groups, written as `ledmode = [select]` or `[select1]` through `[select5]` in a preset. The page-wide dim option is `ledselectlowlight = [off]`.
+
+When a modeler restores each scene's effects on its own, add `ledreset = [select1]` to a stomp, naming the scene group. A change of scene in that group returns the stomp to step 1 with its idle color and sets its `[CCT]` toggles to off. The reset sends no MIDI, and selecting the current scene again leaves stomps alone. Feedback that arrives with or after the scene still sets the ring. In the editor, use **Reset on scene change**.
 
 ### Incoming MIDI feedback for a switch
 
@@ -276,7 +378,76 @@ keytimes = [3]
 feedback = [PCSteps][1][0][-][2]
 ```
 
+When a host reports related states on separate messages, add `feedback2` through `feedback4`. Each takes one `[CC]` or `[PC]` on/off mapping, and `feedbackN` shows `ledcolorN` while it is on. The highest-numbered source that is on wins, and the ring falls back to the next one when it turns off. Colors above `keytimes` are allowed and leave the next press alone. In the editor, use **More feedback sources**.
+
+```text
+[key1]
+feedback = [CC][1][21][0][127]
+feedback2 = [CC][1][22][0][127]
+feedback3 = [CC][1][23][0][127]
+ledcolor1 = [0xFF0000]
+ledcolor2 = [0x00FF00]
+ledcolor3 = [0xFFFFFF]
+```
+
 In the Preset Editor, run the [simulator](#simulate-a-preset), enter a message such as `B0 1B 40` under **Incoming CC or PC**, and send it to the simulator. Switch A shows the second step's color and its next press runs step 3.
+
+### Light a ring while a switch is held
+
+Set `ledmode = [momentary]` to show `ledcolor1` only while the switch is held and `ledcolor0` after release. `[momentary_inverse]` does the opposite: the ring is lit until you press. In the editor these are **Lit while held** and **Lit until pressed**. They follow the press itself, including gestures from [external MIDI control](#external-midi-control), so incoming switch feedback does not change these rings. RGB SysEx still does until the next press.
+
+```text
+[key1]
+ledmode = [momentary]
+ledcolor0 = [0x000000]
+ledcolor1 = [0xFF3030]
+short_dw1 = [1][CC][33][127]
+short_up1 = [1][CC][33][0]
+```
+
+### Ring animations
+
+Set `ledanimN` to animate a ring while it shows `ledcolorN`. `[flash]` blinks the ring and `[spin]` moves one bright LED around it. Both take 500 ms per cycle unless you add a period from 100 to 5000 ms, or `[beat]` to follow MIDI Clock or the tapped tempo. `[beat]` uses 500 ms until there is a tempo. `[off]` keeps the ring steady. In the editor, use **LED colors → Idle animation** and **Step animation**.
+
+Combine the animation with step feedback to let a host choose the state. This looper switch is dim blue when idle, blinks red while recording, and is solid green while playing.
+
+```text
+[key1]
+keytimes = [3]
+feedback = [CCSteps][1][27][0][64][127]
+ledcolor1 = [0x000030]
+ledcolor2 = [0xFF0000]
+ledanim2 = [flash][400]
+ledcolor3 = [0x00FF00]
+```
+
+Unselected scenes stay steady, and an RGB SysEx color replaces the animation.
+
+### Let the host own a ring
+
+By default a press shows the next state right away and incoming feedback corrects it. Set `ledcontrol = [host]`, or **LED control → Host only** in the editor, when the host decides what a press does, such as a looper where the same switch records, plays, or overdubs. Presses still run their commands and advance the cycle, but only feedback, RGB SysEx, and the [cycle-step CCs](#external-midi-control) change the ring and the selected scene. Use the setting on every switch of a scene group. `[local]` is the default.
+
+```text
+[key1]
+keytimes = [3]
+ledcontrol = [host]
+feedback = [CCSteps][1][27][0][64][127]
+```
+
+### Show short and long toggles on one ring
+
+A switch can run one toggle on a short press and another on hold. Set `ledgesture` to one entry per LED, `[short]` or `[long]`, and each LED shows whether that gesture's `[CCT]` toggle is on. On uses `ledcolor1` and off uses `ledcolor0`, and both take three values, so every LED has its own pair of colors.
+
+```text
+[key1]
+ledgesture = [short][short][long]
+ledcolor0 = [0x001800][0x001800][0x180000]
+ledcolor1 = [0x00FF00][0x00FF00][0xFF0000]
+short_up1 = [1][CCT][20][127]
+long1 = [1][CCT][21][127]
+```
+
+The first `[CCT]` in the press or release commands belongs to `[short]`, and the first in the hold or long-release commands belongs to `[long]`. A CC received for either toggle updates its LEDs, so a host can report both effects without a `feedback` line. The setting does not apply to scene groups. In the editor, use **LED colors → LEDs show**.
 
 ### MIDI panic
 
@@ -286,7 +457,7 @@ The transport queues reserve space for note and sustain releases and for the ful
 
 ### MIDI diagnostics
 
-In the [MIDI Monitor](/monitor/), select the pedal's USB MIDI input and output, enable **Include SysEx**, and choose **Open Captain MIDI diagnostics**. The reply in Activity shows USB output messages dropped, DIN or wireless output messages dropped, UART receive overrun events, the longest interval between performance-loop polls in microseconds, and switch commands dropped from a full queue. The first four accumulate from power-on. Dropped commands reset after USB Setup. The poll interval helps locate stalls, and a MIDI capture measures clock timing on the wire.
+In the [MIDI Monitor](/monitor/), select the pedal's USB MIDI input and output, enable **Include SysEx**, and choose **Open Captain MIDI diagnostics**. The reply in Activity shows USB output messages dropped, DIN or wireless output messages dropped, UART receive overrun events, the longest interval between performance-loop polls in microseconds, switch commands dropped from a full queue, and long SysEx messages cut short. The first four accumulate from power-on. The last two reset after USB Setup. The poll interval helps locate stalls, and a MIDI capture measures clock timing on the wire.
 
 ### Host display text
 

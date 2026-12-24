@@ -53,6 +53,8 @@ export interface KeyModel {
   events: Map<string, KeyEvent>;
   colors: Map<number, SourceValue>;
   feedback: KeyFeedback | null;
+  /** Other switch settings away from their default, bracketed as the parser reads them. */
+  settings: Map<string, string>;
 }
 
 export interface PageModel {
@@ -137,8 +139,8 @@ async function createValidator(): Promise<Validator> {
   ];
   const warningCodes = [1, 10];
   // Order follows McEvent, McLightMode and the line kinds in validator.c.
-  const eventNames = ["short_dw", "long", "short_up", "long_up"];
-  const ledModes = ["normal", "tap", "select", "select1", "select2", "select3", "select4", "select5"];
+  const eventNames = ["short_dw", "long", "short_up", "long_up", "double"];
+  const ledModes = ["normal", "tap", "momentary", "momentary_inverse", "select", "select1", "select2", "select3", "select4", "select5"];
   const lineKinds = { commands: 1, name: 2, color: 3, expression: 4 };
   const keyLabels = "12345abcde";
   const encoder = new TextEncoder();
@@ -167,9 +169,12 @@ async function createValidator(): Promise<Validator> {
         count: number, values: number) {
         const stepValues = Array.from(new Uint8Array(memory.buffer, values, count), (value) => value === 255 ? "-" as const : value);
         const type = status >> 4 === 0xb ? "cc" : "pc";
-        model.keys[key] = { steps, ledMode: ledModes[lightMode], events: new Map(), colors: new Map(),
+        model.keys[key] = { steps, ledMode: ledModes[lightMode], events: new Map(), colors: new Map(), settings: new Map(),
           feedback: status ? { kind: type + (count ? "steps" : ""), channel: (status & 15) + 1, number, off, on,
             steps: stepValues } : null };
+      },
+      model_key_setting(key: number, name: number, nameLength: number, value: number, valueLength: number) {
+        model.keys[key].settings.set(readBytes(name, nameLength), readBytes(value, valueLength));
       },
       model_event(key: number, step: number, event: number, program: number, name: number, length: number) {
         model.keys[key].events.set(eventNames[event] + step,

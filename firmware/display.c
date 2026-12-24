@@ -31,12 +31,12 @@ static const Palette palettes[] = {
 };
 typedef struct { char text[38]; unsigned x, y, scale; uint16_t ink; } Text;
 typedef struct {
-    Text lines[10];
+    Text lines[12];
     unsigned count;
     int cents;
     uint16_t held_keys;
     uint8_t expression_percent, battery_fill;
-    bool tuner, expression_bar, battery_icon, charging;
+    bool background, tuner, expression_bar, battery_icon, charging;
     McDisplayTheme theme;
 } Frame;
 
@@ -172,6 +172,7 @@ static unsigned glyph_row(unsigned char c, unsigned row) {
         case '-': return row == 3 ? 14 : 0;
         case '_': return row == 6 ? 31 : 0;
         case '+': return row == 3 ? 14 : row == 2 || row == 4 ? 4 : 0;
+        case '<': return ((const uint8_t[]){1, 2, 4, 8, 4, 2, 1})[row];
         case '>': return ((const uint8_t[]){16, 8, 4, 2, 4, 8, 16})[row];
         case '.': return row >= 5 ? 6 : 0;
         case ':': return row == 2 || row == 4 ? 4 : 0;
@@ -379,6 +380,7 @@ void mc_display_view(const McView *view) {
         line(&frame, 185, 2, palette->text, data);
     } else {
         frame.held_keys = view->held_keys;
+        frame.background = mc_background_available();
         const bool battery_in_range = view->battery_mv >= 1900u && view->battery_mv <= 3500u;
         frame.battery_icon = view->charging || (page->display_battery && battery_in_range);
         frame.charging = view->charging;
@@ -408,12 +410,22 @@ void mc_display_view(const McView *view) {
             } else {
                 snprintf(data, sizeof(data), "%03u", view->program + page->bank_offset);
             }
+        }
+        if (page->display_midi_log) {
+            enum { LOG_TOP = 86, LOG_SPACING = 18 };
+            fitted_line(&frame, 70, 2, palette->text, show_program ? data : label);
+            for (unsigned i = 0; i < MC_MIDI_LOG; ++i) {
+                if (!view->midi_log[i].text[0]) break;
+                line(&frame, LOG_TOP + i * LOG_SPACING, 2, palette->secondary, view->midi_log[i].text);
+                frame.lines[frame.count - 1].x = 8;
+            }
+        } else if (show_program) {
             fitted_line(&frame, 109, 9, palette->text, data);
             fitted_line(&frame, 151, 2, palette->secondary, label);
         } else {
             fitted_line(&frame, 119, 9, palette->text, label);
         }
-        fitted_line(&frame, 167, 2, palette->secondary, view->midi_feedback);
+        if (!page->display_midi_log) fitted_line(&frame, 167, 2, palette->secondary, view->midi_feedback);
         const char *track_verb = view->track_state == MC_TRACK_RECORDING ? "REC" : view->track_loop ? "LOOP" : "PLAY";
         if (view->track_unsaved) {
             snprintf(data, sizeof(data), "TRACK %u UNSAVED", view->track);
@@ -561,8 +573,10 @@ static void draw_battery_row(unsigned row, unsigned subrow, const Palette *palet
 
 static void draw_row(unsigned y, unsigned subrow) {
     const Palette *palette = &palettes[drawing.theme];
+    static uint16_t image[WIDTH];
+    const bool background = drawing.background && mc_background_row(y, image);
     for (unsigned x = 0; x < WIDTH; ++x) {
-        pixel(x, subrow, y == 51 && x >= 16 && x < 224 ? palette->divider : palette->background);
+        pixel(x, subrow, background ? image[x] : y == 51 && x >= 16 && x < 224 ? palette->divider : palette->background);
     }
     if (drawing.battery_icon && y >= BAT_TOP && y < BAT_TOP + BAT_HEIGHT * BAT_SCALE)
         draw_battery_row((y - BAT_TOP) / BAT_SCALE, subrow, palette);

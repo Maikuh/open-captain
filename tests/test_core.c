@@ -153,6 +153,523 @@ static void test_gestures(void) {
     assert(fixture.midi_count == 9 && fixture.midi[8][2] == 0);
 }
 
+static bool no_room(void *context, McPort port, unsigned length) {
+    (void)context;
+    (void)port;
+    return length < 40;
+}
+
+typedef struct { unsigned count, length; McPort port; uint8_t bytes[MC_MIDI_MAX]; } MidiCapture;
+
+static void capture_route(void *context, McPort port, const uint8_t *bytes, unsigned length) {
+    MidiCapture *capture = context;
+    ++capture->count;
+    capture->port = port;
+    capture->length = length;
+    memcpy(capture->bytes, bytes, length);
+}
+
+static const char *source_text;
+
+static bool source_page(void *context, unsigned page, McPage *target) {
+    (void)context;
+    return !page && load_text(target, source_text);
+}
+
+/* Starts the controller on a page given as text. */
+static void start_text(const char *text) {
+    memset(&fixture, 0, sizeof(fixture));
+    source_text = text;
+    const McPlatform platform = {.context = &fixture, .load_page = source_page, .midi = midi, .show = show};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+}
+
+static void test_long_press_without_long_actions(void) {
+    start_text("[key1]\nshort_dw1=[1][CC][33][127]\nshort_up1=[1][CC][33][0]\n"
+               "[key2]\nshort_up1=[1][CC][34][0]\nlong1=[1][CC][35][1]\n"
+               "[key3]\nkeytimes=[2]\nshort_up1=[1][CC][36][1]\nshort_up2=[1][CC][36][2]\nlong_up2=[1][CC][36][3]\n");
+    set_keys(MC_KEY_1, 10);
+    poll(MC_KEY_1, 1100);
+    set_keys(0, 2000);
+    assert(fixture.midi_count == 2 && fixture.midi[1][1] == 33 && !fixture.midi[1][2]);
+    set_keys(MC_KEY_2, 3000);
+    poll(MC_KEY_2, 4100);
+    set_keys(0, 5000);
+    assert(fixture.midi_count == 3 && fixture.midi[2][1] == 35);
+    for (uint32_t at = 6000; at <= 9000; at += 3000) {
+        set_keys(MC_KEY_3, at);
+        poll(MC_KEY_3, at + 1100);
+        set_keys(0, at + 2000);
+    }
+    assert(fixture.midi_count == 5 && fixture.midi[3][2] == 1 && fixture.midi[4][2] == 3);
+}
+
+static void test_scene_ignores_hold(void) {
+    start_text("[key1]\nledmode=[select]\nshort_up1=[1][CC][1][1]\n"
+               "[key2]\nledmode=[select]\nshort_up1=[1][CC][2][1]\nlong1=[1][CC][68][127]\nlong_up1=[1][CC][68][0]\n"
+               "[key3]\nledmode=[select]\nshort_dw1=[1][CC][3][1]\nlong1=[1][CC][69][127]\n");
+    set_keys(MC_KEY_1, 10);
+    set_keys(0, 40);
+    assert(controller.selected[0] == 0);
+    set_keys(MC_KEY_2, 100);
+    poll(MC_KEY_2, 1200);
+    set_keys(0, 1300);
+    assert(fixture.midi_count == 3 && controller.selected[0] == 0);
+    set_keys(MC_KEY_2, 2000);
+    set_keys(0, 2040);
+    assert(fixture.midi_count == 4 && controller.selected[0] == 1);
+    set_keys(MC_KEY_3, 3000);
+    assert(controller.selected[0] == 2);
+}
+
+static void test_state_follows_incoming_midi(void) {
+    start_text("[GlobalSetup]\ngroup_number=[5]\npc_bank_select=[2]\nCC_value_groupnumber=[14][3]\n"
+               "[key1]\nshort_dw1=[1][PC][value_inc][-]\n[key2]\nshort_dw1=[1][PC][bank_dec][-]\n"
+               "[key3]\nshort_dw1=[1][PC][auto2][-]\n[key4]\nshort_dw1=[1][CC][14][value_dec]\n"
+               "[key5]\nshort_dw1=[1][CCT][20][127]\n[keyA]\nshort_dw1=[1][CCT][21][0]\n"
+               "[keyB]\nshort_dw1=[1][CCT][22][10]\n[keyC]\nshort_dw1=[1][PC][130][-]\n");
+    input((uint8_t[]){0xc0, 41}, 2);
+    assert(!fixture.midi_count && controller.view.program == 41 && controller.view.bank == 8);
+    set_keys(MC_KEY_1, 10);
+    assert(fixture.midi[0][1] == 42);
+    input((uint8_t[]){0xc0, 33}, 2);
+    input((uint8_t[]){0xc1, 99}, 2);
+    assert(controller.view.program == 33 && controller.program[1] == 99);
+    set_keys(MC_KEY_2, 40);
+    assert(fixture.midi[1][1] == 28);
+    input((uint8_t[]){0xc0, 11}, 2);
+    set_keys(MC_KEY_3, 70);
+    assert(fixture.midi[2][1] == 12);
+    set_keys(MC_KEY_C, 100);
+    input((uint8_t[]){0xc0, 2}, 2);
+    assert(controller.view.program == 130);
+
+    input((uint8_t[]){0xb0, 14, 50}, 3);
+    set_keys(MC_KEY_4, 130);
+    assert(fixture.midi[4][2] == 49);
+
+    input((uint8_t[]){0xb0, 20, 127, 21, 127}, 5);
+    set_keys(MC_KEY_5, 160);
+    assert(fixture.midi[5][1] == 20 && !fixture.midi[5][2]);
+    set_keys(MC_KEY_A, 190);
+    assert(fixture.midi[6][1] == 21 && !fixture.midi[6][2]);
+    input((uint8_t[]){0xb0, 20, 0}, 3);
+    set_keys(0, 200);
+    set_keys(MC_KEY_5, 220);
+    assert(fixture.midi[7][2] == 127);
+
+    set_keys(MC_KEY_B, 250);
+    assert(fixture.midi[8][1] == 22 && fixture.midi[8][2] == 10);
+    input((uint8_t[]){0xb0, 22, 10}, 3);
+    set_keys(0, 280);
+    set_keys(MC_KEY_B, 310);
+    assert(fixture.midi[9][1] == 22 && !fixture.midi[9][2]);
+}
+
+static void test_led_animation(void) {
+    static McPage rejected;
+    assert(!load_text(&rejected, "[key1]\nledanim1=[flash][50]\n"));
+    assert(!load_text(&rejected, "[key1]\nledanim1=[wobble]\n"));
+    start_text("[GlobalSetup]\nledbright=[100]\n[key1]\nkeytimes=[3]\nfeedback=[CCSteps][1][27][0][64][127]\n"
+               "ledcolor0=[0x000000]\nledcolor1=[0x101010]\nledcolor2=[0xff0000]\nledanim2=[flash][400]\n"
+               "ledcolor3=[0x00ff00]\nledanim3=[spin][300]\n[key2]\nledcolor0=[0x0000ff]\nledanim0=[flash][beat]\n");
+    input((uint8_t[]){0xb0, 27, 64}, 3);
+    poll(0, 800);
+    assert(!fixture.midi_count && fixture.view.leds[0][0] == 0xff0000 && !fixture.view.leds[1][0]);
+    poll(0, 1000);
+    assert(!fixture.view.leds[0][0] && fixture.view.leds[1][0]);
+    poll(0, 1200);
+    assert(fixture.view.leds[0][0] == 0xff0000 && fixture.view.leds[1][0]);
+    poll(0, 1300);
+    assert(!fixture.view.leds[1][0]);
+    input((uint8_t[]){0xb0, 27, 0}, 3);
+    poll(0, 1450);
+    assert(fixture.view.leds[0][0] == 0x101010);
+    input((uint8_t[]){0xb0, 27, 127}, 3);
+    for (unsigned led = 0; led < 3; ++led) {
+        poll(0, 1500 + led * 100);
+        for (unsigned i = 0; i < 3; ++i) assert(fixture.view.leds[0][i] == (i == led ? 0x00ff00u : 0x001e00u));
+    }
+
+    mc_controller_set_settings(&controller, (McSettings){.clock_mode = MC_CLOCK_SEND_USB});
+    mc_controller_clock_poll(&controller, 0);
+    mc_controller_clock_poll(&controller, 100000);
+    poll(0, 2000);
+    assert(fixture.view.leds[1][0]);
+    mc_controller_clock_poll(&controller, 400000);
+    poll(0, 2001);
+    assert(!fixture.view.leds[1][0]);
+}
+
+static void test_momentary_light(void) {
+    start_text("[GlobalSetup]\nledbright=[100]\nexternalmidicontrol=[on]\n"
+               "[key1]\nledmode=[momentary]\nledcolor0=[0x000001]\nledcolor1=[0xff0000]\nshort_dw1=[1][CC][1][127]\nshort_up1=[1][CC][1][0]\n"
+               "[key2]\nledmode=[momentary_inverse]\nledcolor0=[0x000001]\nledcolor1=[0x00ff00]\nshort_dw1=[menu]\n");
+    poll(0, 0);
+    assert(fixture.view.leds[0][0] == 1 && fixture.view.leds[1][0] == 0x00ff00);
+    set_keys(MC_KEY_1, 10);
+    assert(fixture.view.leds[0][0] == 0xff0000);
+    set_keys(0, 40);
+    assert(fixture.view.leds[0][0] == 1);
+    input((uint8_t[]){0xbf, 1, 1}, 3);
+    poll(0, 60);
+    assert(fixture.view.leds[0][0] == 0xff0000);
+    input((uint8_t[]){0xbf, 1, 3}, 3);
+    poll(0, 70);
+    assert(fixture.view.leds[0][0] == 1);
+    set_keys(MC_KEY_2, 80);
+    assert(fixture.view.menu_open && fixture.view.leds[1][0] == 1);
+    set_keys(0, 110);
+    assert(fixture.view.leds[1][0] == 0x00ff00);
+}
+
+static void test_host_controlled_light(void) {
+    start_text("[GlobalSetup]\nledbright=[100]\nexternalmidicontrol=[on]\n"
+               "[key1]\nledcontrol=[host]\nkeytimes=[2]\nfeedback=[CC][1][27][0][127]\nledcolor1=[0xff0000]\n"
+               "short_dw1=[1][CC][27][127]\nshort_dw2=[1][CC][27][0]\n"
+               "[key2]\nledmode=[select]\nledcontrol=[host]\nfeedback=[PC][1][1]\nledcolor1=[0x00ff00]\nshort_dw1=[1][PC][1][-]\n"
+               "[key3]\nledmode=[select]\nledcontrol=[host]\nfeedback=[PC][1][2]\nledcolor1=[0x0000ff]\nshort_dw1=[1][PC][2][-]\n");
+    input((uint8_t[]){0xf0, 0, 4, 0x10, 1, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0xf7}, 15);
+    input((uint8_t[]){0xc0, 1}, 2);
+    set_keys(MC_KEY_1, 10);
+    set_keys(0, 40);
+    set_keys(MC_KEY_3, 70);
+    assert(fixture.midi_count == 2 && fixture.view.leds[0][0] == 0x00000a && controller.selected[0] == 1);
+    input((uint8_t[]){0xb0, 27, 127, 0xc0, 2}, 5);
+    poll(MC_KEY_3, 90);
+    assert(fixture.view.leds[0][0] == 0xff0000 && controller.selected[0] == 2 && fixture.view.leds[2][0] == 0x0000ff);
+}
+
+static void test_gesture_leds(void) {
+    static McPage rejected;
+    assert(!load_text(&rejected, "[key1]\nledgesture=[short][long]\n"));
+    assert(!load_text(&rejected, "[key1]\nledgesture=[short][short][long][long]\n"));
+    assert(!load_text(&rejected, "[key1]\nledgesture=[short][maybe][long]\n"));
+    start_text("[GlobalSetup]\nledbright=[100]\n[key1]\nledgesture=[short][short][long]\n"
+               "ledcolor0=[0x000001][0x000001][0x000002]\nledcolor1=[0x00ff00][0x00ff00][0xff0000]\n"
+               "short_up1=[1][CCT][20][127]\nlong1=[1][CCT][21][127]\n");
+    set_keys(MC_KEY_1, 10);
+    assert(fixture.view.leds[0][0] == 1 && fixture.view.leds[0][2] == 2);
+    set_keys(0, 40);
+    assert(fixture.view.leds[0][0] == 0x00ff00 && fixture.view.leds[0][2] == 2);
+    set_keys(MC_KEY_1, 100);
+    poll(MC_KEY_1, 1200);
+    set_keys(0, 1300);
+    assert(fixture.midi_count == 2 && fixture.view.leds[0][1] == 0x00ff00 && fixture.view.leds[0][2] == 0xff0000);
+    input((uint8_t[]){0xb0, 20, 0}, 3);
+    poll(0, 1400);
+    assert(fixture.view.leds[0][0] == 1 && fixture.view.leds[0][2] == 0xff0000);
+}
+
+static void test_scene_resets_stomps(void) {
+    static McPage rejected;
+    assert(!load_text(&rejected, "[key1]\nledreset=[tap]\n"));
+    start_text("[GlobalSetup]\nledbright=[100]\n"
+               "[key1]\nledmode=[select1]\nshort_dw1=[1][PC][1][-]\n"
+               "[key2]\nledmode=[select1]\nfeedback=[PC][1][2]\nshort_dw1=[1][PC][2][-]\n"
+               "[key3]\nledreset=[select1]\nkeytimes=[2]\nledcolor1=[0x00ff00]\nshort_dw1=[1][CCT][20][127]\nshort_dw2=[1][CCT][20][127]\n"
+               "[key4]\nledcolor1=[0x0000ff]\nshort_dw1=[1][CC][21][127]\n"
+               "[key5]\nledreset=[select1]\nledcolor1=[0xff0000]\nfeedback=[PC][1][2]\n");
+    set_keys(MC_KEY_1, 10);
+    set_keys(MC_KEY_3, 40);
+    set_keys(MC_KEY_4, 70);
+    set_keys(MC_KEY_1, 100);
+    assert(fixture.midi_count == 4 && fixture.view.leds[2][0] == 0x00ff00);
+    set_keys(MC_KEY_2, 130);
+    assert(fixture.midi_count == 5 && !fixture.view.leds[2][0] && fixture.view.leds[3][0] == 0x0000ff);
+    set_keys(MC_KEY_3, 160);
+    assert(fixture.midi[5][1] == 20 && fixture.midi[5][2] == 127 && controller.keys[2].step == 0);
+    set_keys(MC_KEY_1, 190);
+    input((uint8_t[]){0xc0, 2}, 2);
+    poll(MC_KEY_1, 210);
+    assert(controller.selected[1] == 1 && !fixture.view.leds[2][0] && fixture.view.leds[4][0] == 0xff0000);
+}
+
+static void test_feedback_sources(void) {
+    static McPage rejected;
+    assert(!load_text(&rejected, "[key1]\nfeedback2=[CCSteps][1][22][0][1]\nkeytimes=[2]\n"));
+    start_text("[GlobalSetup]\nledbright=[100]\n"
+               "[key1]\nfeedback=[CC][1][21][0][127]\nfeedback2=[CC][1][22][0][127]\nfeedback3=[CC][1][23][0][127]\n"
+               "ledcolor0=[0x000001]\nledcolor1=[0xff0000]\nledcolor2=[0x00ff00]\nledcolor3=[0x0000ff]\n"
+               "[key2]\nkeytimes=[2]\nfeedback=[CC][1][21][0][127]\nfeedback2=[PC][1][9]\n"
+               "ledcolor1=[0xff0000]\nledcolor2=[0x00ff00]\n");
+    const struct { uint8_t cc, value; uint32_t color; } steps[] = {
+        {21, 127, 0xff0000}, {23, 127, 0x0000ff}, {22, 127, 0x0000ff}, {22, 50, 0x0000ff}, {23, 0, 0x00ff00},
+        {22, 0, 0xff0000}, {21, 0, 0x000001}};
+    for (unsigned i = 0; i < sizeof(steps) / sizeof(steps[0]); ++i) {
+        input((uint8_t[]){0xb0, steps[i].cc, steps[i].value}, 3);
+        poll(0, 10 + i);
+        assert(fixture.view.leds[0][0] == steps[i].color);
+    }
+    input((uint8_t[]){0xb0, 21, 127, 0xc0, 9}, 5);
+    poll(0, 50);
+    assert(fixture.view.leds[1][0] == 0x00ff00 && controller.keys[1].step == 0);
+    input((uint8_t[]){0xc0, 8}, 2);
+    poll(0, 60);
+    assert(fixture.view.leds[1][0] == 0xff0000 && controller.keys[1].step == 1);
+}
+
+static void test_page_select_cc(void) {
+    start(0, 0);
+    static McPage page;
+    assert(load_text(&page, "[GlobalSetup]\npage_select_cc=[2][64]\n") && page.page_select_cc.first_cc == 64);
+    assert(!load_text(&page, "[GlobalSetup]\npage_select_cc=[0][64]\n"));
+    assert(!load_text(&page, "[GlobalSetup]\npage_select_cc=[2]\n"));
+    controller.pages[controller.page_slot].page_select_cc = (McPageSelectCc){2, 64};
+    input((uint8_t[]){0xb1, 65, 0, 65 + 50, 127}, 5);
+    input((uint8_t[]){0xb0, 65, 127}, 3);
+    poll(0, 10);
+    assert(controller.view.page_index == 0);
+    input((uint8_t[]){0xb1, 65, 127}, 3);
+    poll(0, 20);
+    assert(controller.view.page_index == 1);
+}
+
+static void test_bank_preselect(void) {
+    start_text("[GlobalSetup]\ngroup_number=[5]\npc_bank_preselect=[on]\n"
+               "[key1]\nshort_dw1=[1][PC][bank_inc][-]\n[key2]\nshort_dw1=[1][PC][bank_dec][-]\n"
+               "[key3]\nshort_dw1=[1][PC][auto3][-]\n[key4]\nshort_dw1=[1][PC][value_inc][-]\n");
+    set_keys(MC_KEY_1, 10);
+    set_keys(0, 40);
+    set_keys(MC_KEY_1, 70);
+    set_keys(0, 100);
+    set_keys(MC_KEY_1, 130);
+    set_keys(MC_KEY_2, 160);
+    assert(!fixture.midi_count && fixture.view.bank == 2 && !strcmp(fixture.view.action, "Bank 2"));
+    set_keys(MC_KEY_3, 190);
+    assert(fixture.midi_count == 1 && fixture.midi[0][1] == 13 && !fixture.view.action[0]);
+    set_keys(MC_KEY_1, 220);
+    input((uint8_t[]){0xc0, 40}, 2);
+    set_keys(MC_KEY_3, 250);
+    assert(fixture.midi_count == 2 && fixture.midi[1][1] == 43);
+    set_keys(MC_KEY_1, 280);
+    set_keys(MC_KEY_4, 310);
+    assert(fixture.midi_count == 3 && fixture.midi[2][1] == 44);
+}
+
+static void test_double_press(void) {
+    static McPage rejected;
+    assert(!load_text(&rejected, "[GlobalSetup]\ndouble_ms=[50]\n"));
+    start_text("[GlobalSetup]\ndouble_ms=[250]\n"
+               "[key1]\nkeytimes=[2]\nshort_dw1=[1][CC][1][1]\nshort_up1=[1][CC][1][2]\ndouble1=[1][CC][1][3]\n"
+               "short_up2=[1][CC][1][4]\n[key2]\nshort_up1=[1][CC][2][1]\n"
+               "[key3]\nlong1=[1][CC][3][1]\nlong_up1=[1][CC][3][2]\ndouble1=[1][CC][3][3]\n");
+    set_keys(MC_KEY_1, 10);
+    set_keys(0, 100);
+    assert(fixture.midi_count == 1);
+    set_keys(MC_KEY_1, 200);
+    assert(fixture.midi_count == 2 && fixture.midi[1][2] == 3);
+    poll(MC_KEY_1, 1500);
+    set_keys(0, 1600);
+    assert(fixture.midi_count == 2 && controller.keys[0].step == 1);
+    set_keys(MC_KEY_1, 1700);
+    set_keys(0, 1750);
+    assert(fixture.midi_count == 3 && fixture.midi[2][2] == 4);
+    set_keys(MC_KEY_1, 2000);
+    set_keys(0, 2100);
+    poll(0, 2360);
+    assert(fixture.midi_count == 4);
+    poll(0, 2366);
+    assert(fixture.midi_count == 5 && fixture.midi[4][2] == 2 && controller.keys[0].step == 1);
+    set_keys(MC_KEY_2, 3000);
+    set_keys(0, 3050);
+    assert(fixture.midi_count == 6);
+    set_keys(MC_KEY_3, 4000);
+    poll(MC_KEY_3, 5100);
+    set_keys(0, 5200);
+    assert(fixture.midi_count == 8 && fixture.midi[7][2] == 2);
+}
+
+static void test_cc_ramp(void) {
+    static McPage rejected;
+    assert(!load_text(&rejected, "[key1]\nshort_dw1=[1][CCRamp][7][0][127][5][hold]\n"));
+    assert(!load_text(&rejected, "[key1]\nshort_dw1=[1][CCRamp][7][0][127][500]\n"));
+    start_text("[key1]\nshort_dw1=[1][CCRamp][7][0][100][1000][hold]\n"
+               "[key2]\nshort_dw1=[1][CCRamp][8][100][0][1000][reset]\n"
+               "[key3]\nshort_dw1=[1][CCRamp][9][0][100][1000][reverse]\n"
+               "[key4]\nshort_up1=[1][CCRamp][10][0][4][100][hold] [1][CC][11][1]\n"
+               "[key5]\nshort_dw1=[panic]\n[keyA]\nshort_dw1=[HID][delay][50][END] [1][CCRamp][12][0][100][1000][hold]\n");
+    #define LAST fixture.midi[fixture.midi_count - 1]
+    set_keys(MC_KEY_1, 10);
+    assert(fixture.midi_count == 1 && LAST[1] == 7 && LAST[2] == 0);
+    poll(MC_KEY_1, 526);
+    assert(fixture.midi_count == 2 && LAST[2] == 50);
+    poll(MC_KEY_1, 531);
+    assert(fixture.midi_count == 2);
+    set_keys(0, 600);
+    const unsigned stopped = fixture.midi_count;
+    poll(0, 900);
+    assert(fixture.midi_count == stopped && LAST[2] == 57);
+
+    set_keys(MC_KEY_2, 1000);
+    assert(LAST[1] == 8 && LAST[2] == 100);
+    poll(MC_KEY_2, 3000);
+    assert(LAST[2] == 0);
+    set_keys(0, 3100);
+    assert(LAST[2] == 100 && !controller.ramps[0].command);
+
+    set_keys(MC_KEY_3, 4000);
+    poll(MC_KEY_3, 4516);
+    assert(LAST[1] == 9 && LAST[2] == 50);
+    poll(0, 4516);
+    poll(0, 4531);
+    poll(0, 4731);
+    assert(LAST[2] == 29);
+    set_keys(MC_KEY_3, 4740);
+    poll(MC_KEY_3, 4856);
+    assert(LAST[2] == 39);
+    set_keys(0, 4900);
+    poll(0, 6000);
+    assert(LAST[2] == 0 && !controller.ramps[0].command);
+
+    set_keys(MC_KEY_4, 7000);
+    set_keys(0, 7050);
+    assert(LAST[1] == 11);
+    poll(0, 7200);
+    assert(LAST[1] == 10 && LAST[2] == 4 && !controller.ramps[0].command);
+
+    set_keys(MC_KEY_A, 8000);
+    set_keys(0, 8020);
+    const unsigned released = fixture.midi_count;
+    poll(0, 8200);
+    assert(fixture.midi_count == released);
+
+    set_keys(MC_KEY_1, 9000);
+    set_keys(MC_KEY_1 | MC_KEY_5, 9100);
+    assert(!controller.ramps[0].command);
+    #undef LAST
+}
+
+static void test_din_thru(void) {
+    static McPage page;
+    assert(!load_text(&page, "[GlobalSetup]\nmidithrough=[both]\n"));
+    assert(load_text(&page, "[GlobalSetup]\nmidithrough=[all]\nmidithrough=[on]\n") && page.through && !page.din_through);
+    start_text("[GlobalSetup]\nmidithrough=[all]\n");
+    const uint8_t clock_and_cc[] = {0xb0, 7, 0xf8, 100};
+    for (unsigned i = 0; i < sizeof(clock_and_cc); ++i) mc_controller_midi(&controller, MC_DIN, clock_and_cc[i]);
+    assert(fixture.midi_count == 2 && fixture.midi[0][0] == 0xf8 && fixture.midi[1][2] == 100);
+    input((uint8_t[]){0xb0, 7, 5}, 3);
+    assert(fixture.midi_count == 3 && fixture.midi[2][2] == 5);
+    start_text("[GlobalSetup]\nmidithrough=[on]\n");
+    for (unsigned i = 0; i < sizeof(clock_and_cc); ++i) mc_controller_midi(&controller, MC_DIN, clock_and_cc[i]);
+    assert(!fixture.midi_count);
+}
+
+static void test_long_sysex_thru(void) {
+    uint8_t long_message[200] = {0xf0};
+    for (unsigned i = 1; i < sizeof(long_message) - 1; ++i) long_message[i] = (uint8_t)(i & 0x7f);
+    long_message[sizeof(long_message) - 1] = 0xf7;
+    const char *const page = "[GlobalSetup]\nmidithrough=[on]\n[key1]\nshort_dw1=[1][CC][20][1]\n[key2]\nshort_dw1=[panic]\n";
+    start_text(page);
+    input(long_message, 100);
+    assert(fixture.midi_count == 1 && fixture.length[0] == MC_SYSEX_CHUNK);
+    set_keys(MC_KEY_1, 10);
+    input((uint8_t[]){0xf8}, 1);
+    assert(fixture.midi_count == 2 && fixture.midi[1][0] == 0xf8);
+    input(long_message + 100, 100);
+    uint8_t joined[256];
+    unsigned used = 0;
+    for (unsigned i = 0; i + 1 < fixture.midi_count; ++i) {
+        if (fixture.midi[i][0] == 0xf8) continue;
+        uint8_t packets[MC_USB_PACKET_MAX][4];
+        assert(mc_midi_usb_packets(fixture.midi[i], fixture.length[i], packets) == (fixture.length[i] + 2) / 3);
+        memcpy(joined + used, fixture.midi[i], fixture.length[i]);
+        used += fixture.length[i];
+    }
+    assert(used == sizeof(long_message) && !memcmp(joined, long_message, used));
+    assert(fixture.midi[fixture.midi_count - 1][1] == 20 && !controller.thru.cut);
+
+    /* A sender that stops, a lost port, and a new status byte all close the message. */
+    start_text(page);
+    input(long_message, 100);
+    poll(0, 999);
+    assert(fixture.midi_count == 1);
+    poll(0, 1000);
+    assert(fixture.midi_count == 2 && fixture.midi[1][0] == 0xf7 && controller.thru.cut == 1);
+    input(long_message + 100, 100);
+    assert(fixture.midi_count == 2);
+    input(long_message, 100);
+    mc_controller_midi_reset(&controller, MC_USB);
+    assert(fixture.midi_count == 4 && fixture.midi[3][0] == 0xf7 && controller.thru.cut == 2);
+    input(long_message, 100);
+    input((uint8_t[]){0xb0, 7, 9}, 3);
+    assert(fixture.midi_count == 7 && fixture.midi[5][0] == 0xf7 && fixture.midi[6][2] == 9);
+    input(long_message, 100);
+    set_keys(MC_KEY_2, 2000);
+    assert(fixture.midi[8][0] == 0xf7 && fixture.midi[9][0] == 0xb0);
+
+    start_text(page);
+    controller.platform.midi_room = no_room;
+    input(long_message, sizeof(long_message));
+    assert(fixture.midi_count == 1 && fixture.midi[0][0] == 0xf7 && controller.thru.cut == 1);
+
+    start_text("");
+    input(long_message, sizeof(long_message));
+    assert(!fixture.midi_count && !controller.thru.cut);
+}
+
+static void test_midi_log(void) {
+    start_text("[GlobalSetup]\ndisplay_midi_log=[on]\n[key1]\nshort_dw1=[1][CC][20][1]\n");
+    input((uint8_t[]){0xf8, 0xc0, 5}, 3);
+    set_keys(MC_KEY_1, 10);
+    assert(!strcmp(fixture.view.midi_log[0].text, "<PC 5 / Ch 1") && !strcmp(fixture.view.midi_log[1].text, ">CC20 1 / Ch 1"));
+    for (uint8_t i = 0; i < 5; ++i) input((uint8_t[]){0xb0, 7, i}, 3);
+    poll(MC_KEY_1, 40);
+    assert(!strcmp(fixture.view.midi_log[0].text, "<CC7 0 / Ch 1") && !strcmp(fixture.view.midi_log[4].text, "<CC7 4 / Ch 1"));
+    start_text("");
+    input((uint8_t[]){0xc0, 5}, 2);
+    assert(!controller.view.midi_log[0].text[0]);
+}
+
+static void test_live_reports(void) {
+    MidiCapture capture = {0};
+    source_text = "[GlobalSetup]\nledbright=[100]\nexternalmidicontrol=[on]\nexternalmidicontrolch=[5]\n"
+                  "[key1]\nledcolor0=[0x000000]\nledcolor1=[0xff8000][0xff8000][0x0000ff]\n";
+    const McPlatform platform = {.context = &capture, .load_page = source_page, .midi = capture_route,
+        .active_keys = MC_KEY_1 | MC_KEY_2};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    const uint8_t on[] = {0xf0, 0x7d, 'O', 'C', 3, 1, 0xf7}, off[] = {0xf0, 0x7d, 'O', 'C', 3, 0, 0xf7};
+    poll(0, 10);
+    assert(!capture.count);
+    input(on, sizeof(on));
+    poll(0, 11);
+    assert(capture.count == 3 && capture.port == MC_USB && capture.length == 16 && capture.bytes[5] == 2);
+    set_keys(MC_KEY_1, 40);
+    poll(MC_KEY_1, 80);
+    const uint8_t ring[] = {0xf0, 0x7d, 'O', 'C', 5, 1, 127, 64, 0, 127, 64, 0, 0, 0, 127, 0xf7};
+    assert(capture.count == 5 && !memcmp(capture.bytes, ring, sizeof(ring)));
+    set_keys(0, 100);
+    poll(0, 140);
+    const uint8_t state[] = {0xf0, 0x7d, 'O', 'C', 4, 0, 0, 0, 5, 100, 0xf7};
+    assert(capture.count == 6 && !memcmp(capture.bytes, state, sizeof(state)));
+    poll(0, 5100);
+    set_keys(MC_KEY_1, 5200);
+    poll(MC_KEY_1, 5300);
+    assert(capture.count == 6);
+    input(on, sizeof(on));
+    poll(MC_KEY_1, 5301);
+    assert(capture.count == 9);
+    input(off, sizeof(off));
+    set_keys(0, 5400);
+    poll(0, 5500);
+    assert(capture.count == 9);
+}
+
+static void test_identity(void) {
+    MidiCapture capture = {0};
+    source_text = "";
+    McPlatform platform = {.context = &capture, .load_page = source_page, .midi = capture_route};
+    const uint8_t request[] = {0xf0, 0x7d, 'O', 'C', 6, 0xf7};
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    input(request, sizeof(request));
+    assert(!capture.count);
+    platform.identity = "10s;1.2.3;installed";
+    mc_controller_init(&controller, platform, 0, 0, 0);
+    input(request, sizeof(request));
+    assert(capture.port == MC_USB && capture.length == 25 && capture.bytes[4] == 7);
+    assert(!memcmp(capture.bytes + 5, platform.identity, 19) && capture.bytes[24] == 0xf7);
+}
+
 static void test_remote_and_page(void) {
     start(0, 0);
     poll(0, 0);
@@ -995,16 +1512,6 @@ static void test_boot_fallback_expression_and_tempo(void) {
     assert(fixture.view.bpm == 150 && fixture.midi_count == 7 && fixture.midi[6][1] == 81);
 }
 
-typedef struct { unsigned count, length; McPort port; uint8_t bytes[MC_MIDI_MAX]; } MidiCapture;
-
-static void capture_route(void *context, McPort port, const uint8_t *bytes, unsigned length) {
-    MidiCapture *capture = context;
-    ++capture->count;
-    capture->port = port;
-    capture->length = length;
-    memcpy(capture->bytes, bytes, length);
-}
-
 static bool thru_page(void *context, unsigned page, McPage *target) {
     (void)context;
     return page == 0 && load_text(target,
@@ -1159,10 +1666,11 @@ static void test_midi_diagnostics(void) {
         .midi_diagnostics = read_diagnostics};
     mc_controller_init(&controller, platform, 0, 0, 0);
     controller.dropped_jobs = 2;
+    controller.thru.cut = 3;
     const uint8_t request[] = {0xf0, 0x7d, 'O', 'C', 1, 0xf7};
     input(request, sizeof(request));
     const uint8_t reply[] = {0xf0, 0x7d, 'O', 'C', 2, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0,
-                             0, 0, 1, 0, 0, 127, 127, 127, 127, 15, 2, 0, 0, 0, 0, 0xf7};
+                             0, 0, 1, 0, 0, 127, 127, 127, 127, 15, 2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0xf7};
     assert(capture.count == 1 && capture.port == MC_USB && capture.length == sizeof(reply));
     assert(!memcmp(capture.bytes, reply, sizeof(reply)));
 }
@@ -2026,6 +2534,24 @@ int main(void) {
     test_state_log();
     test_power_display_updates();
     test_gestures();
+    test_long_press_without_long_actions();
+    test_scene_ignores_hold();
+    test_state_follows_incoming_midi();
+    test_led_animation();
+    test_momentary_light();
+    test_host_controlled_light();
+    test_gesture_leds();
+    test_scene_resets_stomps();
+    test_feedback_sources();
+    test_page_select_cc();
+    test_bank_preselect();
+    test_double_press();
+    test_cc_ramp();
+    test_din_thru();
+    test_long_sysex_thru();
+    test_midi_log();
+    test_live_reports();
+    test_identity();
     test_remote_and_page();
     test_values_and_track();
     test_empty_take();

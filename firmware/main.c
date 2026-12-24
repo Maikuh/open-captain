@@ -4,6 +4,12 @@
 #include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 
+#if CAPTAIN_RAM_TRIAL
+#define MC_INSTALL_TYPE "RAM trial"
+#else
+#define MC_INSTALL_TYPE "installed"
+#endif
+
 static McController controller;
 static uint32_t last_poll_us, max_poll_gap_us;
 
@@ -11,6 +17,11 @@ static void send(void *context, McPort port, const uint8_t *data, unsigned lengt
     (void)context;
     if (port == MC_USB) mc_usb_midi(data, length);
     else if (port == mc_view_midi_port(&controller.view)) mc_board_midi(&controller.view, data, length);
+}
+
+static bool midi_room(void *context, McPort port, unsigned length) {
+    (void)context;
+    return port == MC_USB ? mc_usb_midi_fits(length) : mc_board_midi_fits(length);
 }
 
 static void send_midi_panic(void *context) {
@@ -127,7 +138,7 @@ static bool ram_setup(void) {
         mc_display_setup(MC_SCREEN_SETUP_FAILED);
         for (;;) mc_display_poll();
     }
-    return run_setup(MC_SCREEN_RAM_TRIAL, MC_BOARD_CALIBRATION);
+    return run_setup(MC_SCREEN_RAM_TRIAL, MC_BOARD_CALIBRATION && !MC_BOARD_JACKS);
 }
 #endif
 
@@ -137,8 +148,10 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
     if (MC_BOARD_CALIBRATION && calibrate) mc_calibration_run(calibration, configured, mc_display_poll);
     mc_board_prepare_play(calibration);
     mc_storage_init_pages();
+    if (!MC_BOARD_SEGMENTED) mc_background_load();
     const unsigned page = preferred_page == MC_NO_PAGE ? mc_storage_recall_page() : preferred_page;
     const McPlatform platform = {
+        .identity = CAPTAIN_DEVICE_LABEL ";" CAPTAIN_VERSION_TEXT ";" MC_INSTALL_TYPE,
         .active_keys = MC_BOARD_ACTIVE_KEYS,
         .menu_controls = MC_BOARD_MENU_CONTROLS,
         .back_key = MC_BOARD_BACK_KEY,
@@ -148,7 +161,7 @@ static void play(bool configured, unsigned preferred_page, bool was_on_disk, boo
         .has_page = mc_storage_page_exists, .load_page = mc_storage_load_page,
         .remember_page = mc_storage_remember_page,
         .save_setting = mc_storage_save_setting,
-        .midi = send, .midi_panic = send_midi_panic, .midi_diagnostics = midi_diagnostics, .hid = mc_usb_hid,
+        .midi = send, .midi_room = midi_room, .midi_panic = send_midi_panic, .midi_diagnostics = midi_diagnostics, .hid = mc_usb_hid,
         .show = mc_board_show, .has_track = mc_storage_track_exists,
         .load_track = mc_storage_load_track, .save_track = mc_storage_save_track
     };

@@ -57,7 +57,7 @@ export class MessageDraft {
     const channel = Number(test.get("channel"));
     if (Number.isInteger(channel) && channel >= 1 && channel <= 16) this.controlChannel = channel;
     const event = test.get("event");
-    if (event && ["1", "2", "3", "4"].includes(event)) this.event = event;
+    if (event && ["1", "2", "3", "4", "5"].includes(event)) this.event = event;
     const color = test.get("color");
     if (color && /^[0-9a-f]{6}$/i.test(color)) this.color = "#" + color.toLowerCase();
     this.setKind(this.kind);

@@ -4,6 +4,8 @@
 #include <string.h>
 
 bool mc_midi_is_release(const uint8_t *bytes, unsigned length) {
+    /* The end of a SysEx message that is already on its way. */
+    if (bytes[0] != 0xf0 && bytes[length - 1u] == 0xf7) return true;
     if (length != 3) return false;
     const unsigned type = bytes[0] & 0xf0u;
     return type == 0x80u || (type == 0x90u && !bytes[2]) ||
@@ -35,10 +37,17 @@ static bool queue_push(McMidiQueue *queue, const void *data, unsigned units, uns
     return true;
 }
 
-void mc_midi_queue_send(McMidiQueue *queue, const void *data, unsigned units, bool release) {
+static unsigned queue_reserve(const McMidiQueue *queue, bool release) {
     const unsigned per_message = queue->stride == 1 ? 3 : 1;
-    const unsigned reserve = (MC_PANIC_MESSAGES + (release ? 0 : MC_RELEASE_RESERVE)) * per_message;
-    if (queue->panic_pending || !queue_push(queue, data, units, reserve)) ++queue->dropped;
+    return (MC_PANIC_MESSAGES + (release ? 0 : MC_RELEASE_RESERVE)) * per_message;
+}
+
+void mc_midi_queue_send(McMidiQueue *queue, const void *data, unsigned units, bool release) {
+    if (queue->panic_pending || !queue_push(queue, data, units, queue_reserve(queue, release))) ++queue->dropped;
+}
+
+bool mc_midi_queue_fits(const McMidiQueue *queue, unsigned units) {
+    return !queue->panic_pending && units + queue_reserve(queue, false) <= queue_room(queue);
 }
 
 void mc_midi_queue_panic(McMidiQueue *queue) {
@@ -101,24 +110,29 @@ void mc_midi_summary(char *text, size_t size, const uint8_t *bytes, unsigned len
     }
 }
 
+void mc_midi_log_line(McMidiLogLine *line, bool incoming, const uint8_t *bytes, unsigned length) {
+    char summary[40];
+    mc_midi_summary(summary, sizeof(summary), bytes, length);
+    snprintf(line->text, sizeof(line->text), "%c%.18s", incoming ? '<' : '>', summary);
+}
+
 void mc_midi_byte(McMidiParser *p, uint8_t byte, McMidiMessage message, void *context) {
     if (byte >= 0xf8) {
         message(context, &byte, 1);
         return;
     }
     if (p->exclusive && byte == 0xf7) {
-        if (!p->overflow && p->used < sizeof(p->data)) {
-            p->data[p->used++] = byte;
-            message(context, p->data, p->used);
-        }
-        p->exclusive = false;
+        p->data[p->used++] = byte;
+        message(context, p->data, p->used);
+        p->exclusive = p->streaming = false;
         p->used = 0;
         return;
     }
     if (byte & 0x80u) {
+        if (p->exclusive && p->streaming) message(context, (const uint8_t[]){0xf7}, 1);
         p->used = 0;
         p->exclusive = byte == 0xf0;
-        p->overflow = false;
+        p->streaming = false;
         p->running_status = byte < 0xf0 ? byte : 0;
         p->expected = mc_midi_size(byte);
         if (p->exclusive || p->expected > 1) p->data[p->used++] = byte;
@@ -126,8 +140,12 @@ void mc_midi_byte(McMidiParser *p, uint8_t byte, McMidiMessage message, void *co
         return;
     }
     if (p->exclusive) {
-        if (p->used < sizeof(p->data)) p->data[p->used++] = byte;
-        else p->overflow = true;
+        if (p->used == MC_SYSEX_CHUNK) {
+            message(context, p->data, p->used);
+            p->streaming = true;
+            p->used = 0;
+        }
+        p->data[p->used++] = byte;
         return;
     }
     if (!p->used) {
@@ -143,15 +161,17 @@ void mc_midi_byte(McMidiParser *p, uint8_t byte, McMidiMessage message, void *co
 }
 
 unsigned mc_midi_usb_packets(const uint8_t *bytes, unsigned length, uint8_t packets[][4]) {
-    if (!length || length > MC_MIDI_MAX || bytes[0] < 0x80) return 0;
-    if (bytes[0] == 0xf0) {
-        if (length < 2 || bytes[length - 1] != 0xf7) return 0;
+    if (!length || length > MC_MIDI_MAX) return 0;
+    if (bytes[0] < 0x80 || bytes[0] == 0xf0 || bytes[0] == 0xf7) {
+        const bool ends = bytes[length - 1] == 0xf7;
+        /* USB packets carry three bytes, so a fragment before the last one has to fill them. */
+        if (!ends && (length % 3u || (bytes[0] == 0xf0 && length < MC_SYSEX_CHUNK))) return 0;
         unsigned count = 0;
         for (unsigned offset = 0; offset < length; offset += 3) {
             const unsigned remaining = length - offset;
             const unsigned size = remaining > 3 ? 3 : remaining;
             uint8_t *packet = packets[count++];
-            packet[0] = (uint8_t)(remaining > 3 ? 0x04u : 0x04u + size);
+            packet[0] = (uint8_t)(remaining > 3 || !ends ? 0x04u : 0x04u + size);
             for (unsigned i = 0; i < 3; ++i) packet[i + 1] = i < size ? bytes[offset + i] : 0;
         }
         return count;

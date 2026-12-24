@@ -11,6 +11,7 @@ static uint8_t last_command, window[2][4], panel[HEIGHT][WIDTH * 2], reference[H
 static bool data_mode, strip_pending;
 static unsigned strips, backlight;
 static spi_hw_t spi_registers;
+static bool has_background;
 static McPage page;
 static McView view;
 
@@ -64,6 +65,12 @@ void dma_channel_transfer_from_buffer_now(unsigned channel, const volatile void 
 void dma_channel_wait_for_finish_blocking(unsigned channel) { (void)channel; strip_pending = false; }
 bool dma_channel_is_busy(unsigned channel) { (void)channel; return false; }
 
+bool mc_background_available(void) { return has_background; }
+bool mc_background_row(unsigned y, uint16_t colors[MC_BACKGROUND_SIZE]) {
+    for (unsigned x = 0; x < MC_BACKGROUND_SIZE; ++x) colors[x] = (uint16_t)(0x4000u | y << 6 | x >> 2);
+    return true;
+}
+
 static unsigned draw(void) {
     strips = 0;
     mc_display_view(&view);
@@ -114,6 +121,12 @@ int main(void) {
     assert(draw_checked() == HEIGHT / ROWS);
     assert(!pixels_of(classic->background) && pixels_of(palettes[MC_THEME_AMBER].background));
 
+    has_background = true;
+    assert(draw_checked() == HEIGHT / ROWS);
+    assert(pixels_of(0x4000u | 239u << 6) == 4 && pixels_of(palettes[MC_THEME_AMBER].accent));
+    assert(!pixels_of(palettes[MC_THEME_AMBER].background));
+    has_background = false;
+
     /* Widest text and values, to let the sanitizers check the drawing bounds. */
     memset(page.name, 'W', sizeof(page.name) - 1);
     memset(view.action, 'W', sizeof(view.action) - 1);
@@ -132,6 +145,15 @@ int main(void) {
     view.program = 16383;
     page.display_group = 10;
     draw_checked();
+    page.display_midi_log = true;
+    for (unsigned i = 0; i < MC_MIDI_LOG; ++i)
+        mc_midi_log_line(&view.midi_log[i], i & 1, (const uint8_t[]){0xbf, 127, 127}, 3);
+    draw_checked();
+    assert(!strcmp(view.midi_log[1].text, "<CC127 127 / Ch 16"));
+    bool shown = false;
+    for (unsigned i = 0; i < requested.count; ++i) shown |= !strcmp(requested.lines[i].text, view.midi_log[4].text);
+    assert(shown);
+    page.display_midi_log = false;
     view.menu_open = true;
     for (unsigned item = 0; item < MC_MENU_COUNT; ++item) {
         view.menu_item = (McMenuItem)item;

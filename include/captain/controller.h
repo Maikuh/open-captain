@@ -38,6 +38,8 @@ typedef struct {
 McSetting mc_menu_setting(McMenuItem item);
 unsigned mc_setting_value(McSettings settings, McSetting setting);
 
+#define MC_MIDI_LOG 5u
+
 typedef struct {
     const McPage *page;
     unsigned page_index, program, bank;
@@ -47,6 +49,7 @@ typedef struct {
     uint32_t leds[MC_KEYS][3];
     char action[32], remote_name[32], host_text[32], tuner[12];
     char picker_name[32], midi_feedback[32];
+    McMidiLogLine midi_log[MC_MIDI_LOG]; /* Oldest first; empty lines come last. */
     uint16_t held_keys;
     uint8_t expression_input, expression_value, picker_slot;
     McExpressionZone expression_cue;
@@ -70,6 +73,7 @@ McPort mc_view_midi_port(const McView *view);
 
 typedef struct {
     void *context;
+    const char *identity; /* Model, version and install type, separated by semicolons. */
     uint16_t active_keys; /* Zero selects the full ten-switch layout. */
     McMenuControls menu_controls;
     uint16_t back_key; /* Encoder-menu back switch. Zero selects E. */
@@ -79,6 +83,8 @@ typedef struct {
     void (*remember_page)(void *context, unsigned page);
     bool (*save_setting)(void *context, McSetting setting, unsigned value);
     void (*midi)(void *context, McPort port, const uint8_t *bytes, unsigned length);
+    /* Whether a SysEx fragment fits in the port's queue. NULL means it always does. */
+    bool (*midi_room)(void *context, McPort port, unsigned length);
     void (*midi_panic)(void *context);
     void (*midi_diagnostics)(void *context, uint32_t counters[MC_MIDI_PLATFORM_COUNTERS]);
     bool (*hid)(void *context, McHidOp op, const uint8_t *data, unsigned length);
@@ -89,9 +95,12 @@ typedef struct {
 } McPlatform;
 
 typedef struct {
-    uint32_t raw_since, down_since, tap_at;
+    uint32_t raw_since, down_since, tap_at, released_at;
     uint8_t step, displayed_step, feedback_step;
     bool raw, stable, held, eligible, menu_press, triggered, rgb_override;
+    bool double_pending; /* Released once, and waiting to see whether a second press follows. */
+    bool pressed; /* Between a press action and its release, from the switch or external control. */
+    uint8_t reported[MC_FEEDBACK_SOURCES]; /* Step each feedback source last showed, 0 for off. */
     uint32_t override[3];
 } McKeyState;
 
@@ -100,6 +109,35 @@ typedef struct {
     uint8_t used;
     bool high, selected, open;
 } McHostText;
+
+typedef struct {
+    uint8_t source; /* Input port plus one, 0 when no long SysEx is passing to this output. */
+    uint32_t at;
+} McSysExStream;
+
+typedef struct {
+    McSysExStream streams[MC_PORTS]; /* By output port. */
+    uint8_t held[256]; /* Port, length and bytes of messages waiting for a stream to end. */
+    uint16_t held_used;
+    uint32_t cut; /* Long SysEx cut short, and messages lost while one passed through. */
+} McThru;
+
+#define MC_LIVE_STATE 5u
+/* What the Preset Editor's live mode last received. */
+typedef struct {
+    bool active, state_known;
+    uint8_t state[MC_LIVE_STATE];
+    uint16_t rings_known;
+    uint32_t leds[MC_KEYS][3], renewed_at, reported_at;
+} McLive;
+
+#define MC_RAMPS 4u
+typedef struct {
+    uint16_t command; /* Index in the page's commands, 0 when the slot is free. */
+    uint8_t owner, last;
+    bool reversing;
+    uint32_t position, updated_at, sent_at; /* Milliseconds along the ramp, and controller times. */
+} McRamp;
 
 typedef struct {
     McPlatform platform;
@@ -111,6 +149,7 @@ typedef struct {
     McClock clock;
     McKemper kemper;
     int8_t key_effect[MC_KEYS];
+    uint16_t gesture_toggle[MC_KEYS][2]; /* First [CCT] of the short and long gestures, 0 for none. */
     uint16_t pc_channels; /* Channels the page sends Program Change on. */
     McExpression expressions[2];
     uint8_t expression_position[2], last_exp[2], encoder_value, encoder_pressed;
@@ -121,8 +160,10 @@ typedef struct {
     bool exp_acquired[2];
     bool encoder_toggle;
     uint16_t program[16];
+    uint16_t pending_program; /* Preselected bank. Only valid with a pending channel. */
+    uint8_t pending_channel;  /* 1-16, or 0 when no bank waits for an autoN press. */
     uint8_t cc[16][128];
-    uint8_t toggle[16][128 / 8];
+    uint8_t toggle_on[16][128 / 8], toggle_known[16][128 / 8];
     uint16_t song_position;
     uint8_t song;
     int8_t selected[6];
@@ -133,6 +174,9 @@ typedef struct {
     uint8_t loop_notes[16][16];
     uint16_t loop_sustain;
     bool dirty, delay_pending, tap_valid, command_midi;
+    McRamp ramps[MC_RAMPS];
+    McThru thru;
+    McLive live;
     uint16_t jobs[MC_QUEUE];
     uint8_t read_job, write_job;
     uint8_t pending_page, page_slot;

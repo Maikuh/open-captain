@@ -9,12 +9,15 @@
 void mc_board_init(void);
 uint16_t mc_board_keys(void);
 bool mc_board_encoder_pressed(void);
+/* Detents turned since the last call. */
+int mc_board_encoder_step(void);
 void mc_board_prepare_play(const McExpressionCalibration calibration[MC_EXPRESSION_INPUTS]);
 void mc_board_enter_setup(void);
 void mc_board_sync_encoder(void);
 void mc_board_poll(McController *mc, uint32_t now);
 void mc_board_midi(const McView *view, const uint8_t *data, unsigned length);
 void mc_board_midi_panic(const McView *view);
+bool mc_board_midi_fits(unsigned bytes);
 uint32_t mc_board_midi_dropped(void);
 uint32_t mc_board_midi_overruns(void);
 void mc_board_show(void *context, const McView *view);
@@ -28,9 +31,16 @@ void mc_expression_inputs_poll(McController *mc, uint32_t now);
 uint16_t mc_board_expression_raw(unsigned input);
 /* A negative pin disables the input until it is routed again. */
 void mc_expression_inputs_route(unsigned input, int pin);
+bool mc_expression_inputs_routed(unsigned input);
 
 void mc_jacks_apply(const McJackMode modes[MC_JACKS]);
 uint16_t mc_jacks_keys(void);
+
+#define MC_BACKGROUND_SIZE 240u
+/* Reads BACKGROUND.BMP from the mounted setup volume. Without a usable image there is no background. */
+void mc_background_load(void);
+bool mc_background_available(void);
+bool mc_background_row(unsigned y, uint16_t colors[MC_BACKGROUND_SIZE]);
 
 void mc_display_dark(void);
 void mc_display_init(void);
@@ -53,6 +63,7 @@ bool mc_usb_setup_ejected(void);
 void mc_usb_poll(McController *mc);
 void mc_usb_midi(const uint8_t *bytes, unsigned length);
 void mc_usb_midi_panic(void);
+bool mc_usb_midi_fits(unsigned bytes);
 uint32_t mc_usb_midi_dropped(void);
 bool mc_usb_hid(void *context, McHidOp op, const uint8_t *data, unsigned length);
 

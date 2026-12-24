@@ -267,6 +267,7 @@ void mc_board_midi_panic(const McView *view) {
     mc_midi_queue_panic(&midi_tx);
 }
 
+bool mc_board_midi_fits(unsigned bytes) { return mc_midi_queue_fits(&midi_tx, bytes); }
 uint32_t mc_board_midi_dropped(void) { return midi_tx.dropped; }
 uint32_t mc_board_midi_overruns(void) { return midi_overruns; }
 
@@ -359,7 +360,7 @@ static void poll_power(McController *mc, uint32_t now) {
 
 #if !MC_BOARD_COMPACT
 
-static void poll_encoder(McController *mc, uint32_t now) {
+int mc_board_encoder_step(void) {
     static const int8_t transition[] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
     const unsigned position = encoder_position();
     if ((encoder_state ^ position) == 3) encoder_accumulator = 0;
@@ -367,6 +368,11 @@ static void poll_encoder(McController *mc, uint32_t now) {
     encoder_state = position;
     const int step = encoder_accumulator / ENCODER_EDGES_PER_DETENT;
     encoder_accumulator %= ENCODER_EDGES_PER_DETENT;
+    return step;
+}
+
+static void poll_encoder(McController *mc, uint32_t now) {
+    const int step = mc_board_encoder_step();
     const bool raw = mc_board_encoder_pressed();
     if (raw != encoder_raw) {
         encoder_raw = raw;

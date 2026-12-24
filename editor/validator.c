@@ -31,6 +31,10 @@ __attribute__((import_module("editor"), import_name("page_link")))
 void editor_page_link(unsigned key, unsigned step, unsigned event,
                       unsigned target, unsigned missing);
 
+/* A switch setting in the bracketed form the parser accepts. Only settings away from their default are sent. */
+__attribute__((import_module("editor"), import_name("model_key_setting")))
+void editor_model_key_setting(unsigned key, const char *name, size_t name_length, const char *value, size_t value_length);
+
 static int read_byte(void *context) {
     Input *reader = context;
     return reader->offset < reader->length ? input[reader->offset++] : -1;
@@ -185,6 +189,11 @@ static void model_settings(void) {
                  page.page_load_cc.value);
     } else snprintf(text, sizeof(text), "[off]");
     setting_text("page_load_cc", text);
+    if (page.page_select_cc.channel)
+        snprintf(text, sizeof(text), "[%u][%u]", page.page_select_cc.channel, page.page_select_cc.first_cc);
+    else snprintf(text, sizeof(text), "[off]");
+    setting_text("page_select_cc", text);
+    setting_text("midithrough", page.din_through ? "all" : page.through ? "on" : "off");
     const struct { const char *name; unsigned value; } numbers[] = {
         {"ledbright", page.led_brightness}, {"screenbright", page.screen_brightness},
         {"lowlightlevel", page.low_light}, {"externalmidicontrolch", page.external_ch},
@@ -193,14 +202,14 @@ static void model_settings(void) {
         {"display_bank_offset", page.bank_offset}, {"pc_bank_select", page.pc_bank_select},
         {"wireless_id", page.wireless_id}, {"wireless_db", page.wireless_db},
         {"display_text_ch", page.display_text_ch}, {"pc_open_num", page.pc_open},
-        {"tapcountmin", page.tap_min}, {"tapcountmax", page.tap_max},
+        {"double_ms", page.double_ms}, {"tapcountmin", page.tap_min}, {"tapcountmax", page.tap_max},
     };
     for (size_t i = 0; i < sizeof(numbers) / sizeof(numbers[0]); ++i) setting_number(numbers[i].name, numbers[i].value);
     const struct { const char *name; bool value; } switches[] = {
-        {"midithrough", page.through}, {"externalmidicontrol", page.external},
+        {"externalmidicontrol", page.external},
         {"ledselectlowlight", page.dim_selection},
-        {"battery_charge", page.battery_charge}, {"kemper_player", page.kemper_player},
-        {"display_battery", page.display_battery}, {"display_expression", page.display_expression},
+        {"pc_bank_preselect", page.bank_preselect}, {"battery_charge", page.battery_charge}, {"kemper_player", page.kemper_player},
+        {"display_midi_log", page.display_midi_log}, {"display_battery", page.display_battery}, {"display_expression", page.display_expression},
         {"debug_power", page.debug_power},
     };
     for (size_t i = 0; i < sizeof(switches) / sizeof(switches[0]); ++i) setting_switch(switches[i].name, switches[i].value);
@@ -220,12 +229,59 @@ static void model_settings(void) {
     }
 }
 
+static void key_setting(unsigned key, const char *name, const char *value) {
+    editor_model_key_setting(key, name, strlen(name), value, strlen(value));
+}
+
+static void model_animations(unsigned key) {
+    for (unsigned step = 0; step <= MC_STEPS; ++step) {
+        const McAnimation animation = page.keys[key].animations[step];
+        if (animation.mode == MC_ANIM_NONE) continue;
+        const char *const mode = animation.mode == MC_ANIM_SPIN ? "spin" : "flash";
+        char name[12], value[20];
+        snprintf(name, sizeof(name), "ledanim%u", step);
+        if (animation.period_ms) snprintf(value, sizeof(value), "[%s][%u]", mode, (unsigned)animation.period_ms);
+        else snprintf(value, sizeof(value), "[%s][beat]", mode);
+        key_setting(key, name, value);
+    }
+}
+
+static void model_key_settings(unsigned key) {
+    const McKeyConfig *config = &page.keys[key];
+    model_animations(key);
+    for (unsigned i = 0; i < MC_FEEDBACK_SOURCES - 1u; ++i) {
+        const McFeedbackSource *source = &config->sources[i];
+        if (!source->status) continue;
+        const unsigned channel = (source->status & 0x0fu) + 1u;
+        char name[12], value[32];
+        snprintf(name, sizeof(name), "feedback%u", i + 2u);
+        if ((source->status & 0xf0u) == 0xb0u)
+            snprintf(value, sizeof(value), "[cc][%u][%u][%u][%u]", channel, source->number, source->off, source->on);
+        else snprintf(value, sizeof(value), "[pc][%u][%u]", channel, source->number);
+        key_setting(key, name, value);
+    }
+    if (config->reset_mode) {
+        char value[12] = "[select]";
+        if (config->reset_mode > MC_SELECT)
+            snprintf(value, sizeof(value), "[select%u]", (config->reset_mode - MC_SELECT) % 10u);
+        key_setting(key, "ledreset", value);
+    }
+    if (config->split_leds) {
+        char value[24] = "";
+        for (unsigned led = 0; led < 3; ++led)
+            strcat(value, config->led_gestures & (1u << led) ? "[long]" : "[short]");
+        key_setting(key, "ledgesture", value);
+    }
+    if (config->host_light) key_setting(key, "ledcontrol", "[host]");
+}
+
 static void model_keys(void) {
     for (unsigned key = 0; key < MC_KEYS; ++key) {
         const McKeyConfig *config = &page.keys[key];
         const McKeyFeedback *feedback = &config->feedback;
         editor_model_key(key, config->steps, config->light_mode, feedback->status, feedback->number,
                          feedback->off, feedback->on, feedback->count, feedback->values);
+        model_key_settings(key);
         for (unsigned step = 0; step < MC_STEPS; ++step) {
             for (unsigned event = 0; event < MC_EVENTS; ++event) {
                 const McList *list = &config->events[step][event];
@@ -304,7 +360,7 @@ __attribute__((export_name("simulate_start")))
 void simulate_start(unsigned slot, uint16_t active, McMenuControls controls, uint16_t back_key) {
     simulated_keys = 0;
     const McPlatform platform = {.active_keys = active, .menu_controls = controls, .back_key = back_key,
-        .no_expression = controls != MC_MENU_ENCODER, .has_page = simulation_exists,
+        .no_expression = controls != MC_MENU_ENCODER && controls != MC_MENU_ENCODER_ONLY, .has_page = simulation_exists,
         .load_page = simulation_load, .show = simulation_view, .midi = simulation_midi};
     mc_controller_init(&simulator, platform, slot, simulated_keys, 0);
     mc_controller_notify_page(&simulator, MC_USB);
@@ -334,6 +390,13 @@ static void simulation_switch(unsigned key, bool pressed) {
 __attribute__((export_name("simulate_gesture")))
 void simulate_gesture(unsigned key, unsigned gesture) {
     if (key >= MC_KEYS || !(simulator.platform.active_keys & (1u << key))) return;
+    if (gesture == 4) {
+        for (unsigned press = 0; press < 2; ++press) {
+            simulation_switch(key, true);
+            simulation_switch(key, false);
+        }
+        return;
+    }
     if (gesture == 0 || gesture == 1 || gesture == 2) simulation_switch(key, true);
     if (gesture == 2) {
         /* Let queued delays finish at their deadlines within the hold. */

@@ -169,6 +169,8 @@ static void poll_input(McController *mc, unsigned index, uint32_t now) {
     }
 }
 
+bool mc_expression_inputs_routed(unsigned input) { return expression_pins[input] >= 0; }
+
 void mc_expression_inputs_poll(McController *mc, uint32_t now) {
     for (unsigned i = 0; i < MC_EXPRESSION_INPUTS; ++i) poll_input(mc, i, now);
 }

@@ -15,12 +15,23 @@ static void show_midi(McController *mc, const uint8_t *bytes, unsigned length) {
     mc->dirty = true;
 }
 
+void ctl_log_midi(McController *mc, bool incoming, const uint8_t *bytes, unsigned length) {
+    if (!mc->view.page->display_midi_log || bytes[0] >= 0xf8) return;
+    McMidiLogLine *lines = mc->view.midi_log;
+    unsigned used = 0;
+    while (used < MC_MIDI_LOG && lines[used].text[0]) ++used;
+    if (used == MC_MIDI_LOG) memmove(lines, lines + 1, (--used) * sizeof(lines[0]));
+    mc_midi_log_line(&lines[used], incoming, bytes, length);
+    mc->dirty = true;
+}
+
 void ctl_out(McController *mc, const uint8_t *bytes, unsigned length) {
     if (!mc->platform.midi) return;
     if (length == 3 && (bytes[0] & 0xf0u) == 0xb0)
         mc->known_cc[bytes[0] & 0x0fu][bytes[1]] = bytes[2];
-    mc->platform.midi(mc->platform.context, MC_USB, bytes, length);
-    mc->platform.midi(mc->platform.context, mc_view_midi_port(&mc->view), bytes, length);
+    ctl_send(mc, MC_USB, bytes, length);
+    ctl_send(mc, mc_view_midi_port(&mc->view), bytes, length);
+    ctl_log_midi(mc, false, bytes, length);
     if (mc->command_midi) show_midi(mc, bytes, length);
     ctl_remember_recording(mc, bytes, length);
 }
@@ -62,20 +73,57 @@ void ctl_queue(McController *mc, unsigned command) {
     mc->write_job = next;
 }
 
+static void reset_key(McController *mc, unsigned index) {
+    const McPage *page = mc->view.page;
+    McKeyState *state = &mc->keys[index];
+    if (press_in_flight(state)) state->feedback_step = 1;
+    else state->step = 0;
+    state->displayed_step = 0;
+    state->triggered = state->rgb_override = false;
+    for (unsigned step = 0; step < page->keys[index].steps; ++step) {
+        for (unsigned event = 0; event < MC_EVENTS; ++event) {
+            for (uint16_t id = page->keys[index].events[step][event].first; id; id = page->commands[id].next) {
+                const McCommand *command = &page->commands[id];
+                if (command->opcode != MC_CMD_TOGGLE) continue;
+                ctl_set_toggle(mc, command->channel - 1u, command->number, false);
+                mc->cc[command->channel - 1u][command->number] = 0;
+            }
+        }
+    }
+}
+
 void ctl_select_scene(McController *mc, unsigned index) {
     const McPage *page = mc->view.page;
     const unsigned mode = page->keys[index].light_mode;
     if (mode < MC_SELECT) return;
+    if (mc->selected[mode - MC_SELECT] != (int)index) {
+        for (unsigned i = 0; i < MC_KEYS; ++i)
+            if (i != index && page->keys[i].reset_mode == mode) reset_key(mc, i);
+    }
     mc->selected[mode - MC_SELECT] = (int8_t)index;
     for (unsigned i = 0; i < MC_KEYS; ++i) {
-        if (i != index && page->keys[i].light_mode == mode) {
+        if (i != index && page->keys[i].light_mode == mode && !page->keys[i].host_light) {
             McKeyState *other = &mc->keys[i];
-            if (other->stable && other->eligible) other->feedback_step = 1;
+            if (press_in_flight(other)) other->feedback_step = 1;
             else other->step = 0;
             other->displayed_step = 0;
             other->triggered = other->rgb_override = false;
         }
     }
+}
+
+/* The gesture that carries a step's main action: press, or short release when only that is assigned. */
+static McEvent main_event(const McKeyConfig *config, unsigned step) {
+    const McList *press = &config->events[step][MC_DOWN];
+    const McList *release = &config->events[step][MC_UP];
+    return press->first || press->name || !(release->first || release->name) ? MC_DOWN : MC_UP;
+}
+
+/* A hold or long release on a scene switch is a separate action, so it leaves the scene alone. */
+static bool updates_light(const McKeyConfig *config, unsigned step, McEvent event) {
+    const bool assigned = config->events[step][event].first != 0;
+    if (config->light_mode < MC_SELECT) return event == MC_DOWN || assigned;
+    return event == main_event(config, step) || (event == MC_UP && assigned);
 }
 
 void ctl_action(McController *mc, unsigned index, McEvent event) {
@@ -84,17 +132,13 @@ void ctl_action(McController *mc, unsigned index, McEvent event) {
     McKeyState *state = &mc->keys[index];
     const McKeyConfig *config = &page->keys[index];
     const McList *list = &config->events[state->step][event];
-    if ((event == MC_DOWN || list->first) && !(config->feedback.count && state->feedback_step)) {
+    if (!config->host_light && updates_light(config, state->step, event) && !(config->feedback.count && state->feedback_step)) {
         state->triggered = true;
         state->displayed_step = (uint8_t)(state->step + 1u);
         state->rgb_override = false;
         ctl_select_scene(mc, index);
     }
-    const McList *press = &config->events[state->step][MC_DOWN];
-    const McList *release = &config->events[state->step][MC_UP];
-    const McEvent tap_event = (press->first || press->name || !(release->first || release->name))
-                              ? MC_DOWN : MC_UP;
-    if (config->light_mode == MC_TAP && event == tap_event) {
+    if (config->light_mode == MC_TAP && event == main_event(config, state->step)) {
         const uint32_t elapsed = mc->now - state->tap_at;
         if (state->tap_at && elapsed >= 120 && elapsed <= TAP_TIMEOUT_MS) ctl_local_tap(mc, elapsed);
         state->tap_at = mc->now ? mc->now : 1;
@@ -104,7 +148,10 @@ void ctl_action(McController *mc, unsigned index, McEvent event) {
     }
     if (list->first || list->name) mc->view.midi_feedback[0] = 0;
     ctl_queue(mc, list->first);
-    if (event == MC_UP || event == MC_LONG_UP) {
+    if (event == MC_DOWN || event == MC_HOLD) state->pressed = true;
+    if (event == MC_UP || event == MC_LONG_UP || event == MC_DOUBLE) {
+        state->pressed = false;
+        ctl_release_ramps(mc, index);
         state->step = (uint8_t)((state->step + 1u) % config->steps);
     }
     mc->dirty = true;
@@ -144,9 +191,30 @@ static int key_effect(const McPage *page, unsigned index) {
     return -1;
 }
 
+static uint16_t gesture_toggle(const McPage *page, unsigned index, bool long_gesture) {
+    const McKeyConfig *key = &page->keys[index];
+    const McEvent events[2] = {long_gesture ? MC_HOLD : MC_DOWN, long_gesture ? MC_LONG_UP : MC_UP};
+    for (unsigned step = 0; step < key->steps; ++step)
+        for (unsigned e = 0; e < 2; ++e)
+            for (uint16_t id = key->events[step][events[e]].first; id; id = page->commands[id].next)
+                if (page->commands[id].opcode == MC_CMD_TOGGLE) return id;
+    return 0;
+}
+
+static bool toggle_is_on(const McController *mc, const McCommand *command) {
+    const unsigned channel = command->channel - 1u, number = command->number;
+    const int effect = mc->view.page->kemper_player ? mc_kemper_effect_for_cc(number) : -1;
+    if (effect >= 0 && (mc->kemper.effect_known & (1u << effect)))
+        return (mc->kemper.effect_enabled >> effect) & 1u;
+    return (mc->toggle_on[channel][number / 8] >> (number % 8)) & 1u;
+}
+
 static void set_page(McController *mc, McPage *page) {
     mc->view.page = page;
     for (unsigned i = 0; i < MC_KEYS; ++i) mc->key_effect[i] = (int8_t)key_effect(page, i);
+    for (unsigned i = 0; i < MC_KEYS; ++i)
+        for (unsigned g = 0; g < 2; ++g)
+            mc->gesture_toggle[i][g] = page->keys[i].split_leds ? gesture_toggle(page, i, g) : 0;
     mc->pc_channels = 0;
     for (unsigned i = 1; i < page->command_count; ++i) {
         const McCommand *command = &page->commands[i];
@@ -181,6 +249,7 @@ static bool choose_page(McController *mc, unsigned page) {
     mc->view.action[0] = 0;
     mc->view.remote_name[0] = 0;
     mc->view.host_text[0] = 0;
+    memset(mc->view.midi_log, 0, sizeof(mc->view.midi_log));
     memset(mc->host_text, 0, sizeof(mc->host_text));
     mc->view.tuner_active = false;
     mc->view.page_error = false;
@@ -188,11 +257,14 @@ static bool choose_page(McController *mc, unsigned page) {
     mc->view.menu_open = false;
     mc->view.setting_open = false;
     mc->tap_valid = false;
+    ctl_cancel_ramps(mc);
+    mc->pending_channel = 0;
     mc_kemper_init(&mc->kemper, mc->now);
     mc->expressions[0] = candidate->expression[0];
     mc->expressions[1] = candidate->expression[1];
     for (unsigned i = 0; i < 2; ++i) ctl_reset_expression(mc, i);
-    memset(mc->toggle, 0, sizeof(mc->toggle));
+    memset(mc->toggle_on, 0, sizeof(mc->toggle_on));
+    memset(mc->toggle_known, 0, sizeof(mc->toggle_known));
     memset(mc->cc, 0, sizeof(mc->cc));
     memset(mc->selected, -1, sizeof(mc->selected));
     for (unsigned i = 0; i < 16; ++i) mc->program[i] = candidate->pc_open;
@@ -200,7 +272,9 @@ static bool choose_page(McController *mc, unsigned page) {
         McKeyState *key = &mc->keys[i];
         key->step = key->displayed_step = key->feedback_step = 0;
         key->tap_at = 0;
-        key->eligible = key->held = key->menu_press = key->triggered = key->rgb_override = false;
+        key->double_pending = false;
+        memset(key->reported, 0, sizeof(key->reported));
+        key->eligible = key->held = key->menu_press = key->triggered = key->rgb_override = key->pressed = false;
     }
     mc->dirty = true;
     return true;
@@ -220,7 +294,7 @@ void ctl_disarm_keys(McController *mc) {
         McKeyState *state = &mc->keys[i];
         if (state->feedback_step) state->step = state->feedback_step - 1u;
         state->feedback_step = 0;
-        state->eligible = state->menu_press = false;
+        state->eligible = state->menu_press = state->double_pending = false;
     }
 }
 
@@ -249,25 +323,57 @@ static void bank_messages(McController *mc, unsigned bank) {
     }
 }
 
+static void show_program(McController *mc, unsigned value) {
+    mc->view.program = value;
+    mc->view.bank = value / mc->view.page->group_size;
+    mc->dirty = true;
+}
+
+static void bank_label(const McController *mc, unsigned program, char label[32]) {
+    const McPage *page = mc->view.page;
+    snprintf(label, 32, "Bank %u", program / page->group_size + page->bank_offset);
+}
+
 static void program(McController *mc, const McCommand *command) {
     const McPage *page = mc->view.page;
     const unsigned channel = command->channel - 1u;
     const int maximum = (int)mc_page_max_program(page);
     const int previous = mc->program[channel];
-    const unsigned value = (unsigned)clamp(moved(command->op, previous, page->group_size,
+    const bool pending = mc->pending_channel == command->channel;
+    const bool bank_step = command->op == MC_BANK_INC || command->op == MC_BANK_DEC;
+    const int base = pending && (bank_step || command->op == MC_AUTO) ? mc->pending_program : previous;
+    const unsigned value = (unsigned)clamp(moved(command->op, base, page->group_size,
                                                 command->value, maximum), 0, maximum);
+    if (page->bank_preselect && bank_step) {
+        mc->pending_channel = command->channel;
+        mc->pending_program = (uint16_t)value;
+        show_program(mc, value);
+        bank_label(mc, value, mc->view.action);
+        return;
+    }
+    if (mc->pending_channel) {
+        mc->pending_channel = 0;
+        char label[sizeof(mc->view.action)];
+        bank_label(mc, mc->pending_program, label);
+        if (!strcmp(mc->view.action, label)) mc->view.action[0] = 0;
+    }
     const unsigned bank = value / 128u;
     mc->program[channel] = (uint16_t)value;
     if (page->kemper_player) mc_kemper_set_rig(&mc->kemper, value);
-    mc->view.program = value;
-    mc->view.bank = value / page->group_size;
+    show_program(mc, value);
     if (bank != (unsigned)previous / 128u) {
         if (bank < 10 && page->pc_groups[bank].first) bank_messages(mc, bank);
         else if (page->kemper_player) ctl_cc_out(mc, command->channel, 32, bank);
     }
     const uint8_t bytes[] = {(uint8_t)(0xc0u | channel), (uint8_t)(value & 127u)};
     ctl_out(mc, bytes, sizeof(bytes));
-    mc->dirty = true;
+}
+
+void ctl_set_toggle(McController *mc, unsigned channel, unsigned number, bool on) {
+    const uint8_t bit = (uint8_t)(1u << (number % 8));
+    mc->toggle_known[channel][number / 8] |= bit;
+    if (on) mc->toggle_on[channel][number / 8] |= bit;
+    else mc->toggle_on[channel][number / 8] &= (uint8_t)~bit;
 }
 
 static void control_change(McController *mc, const McCommand *command) {
@@ -284,10 +390,13 @@ static void control_change(McController *mc, const McCommand *command) {
             ctl_cc_out(mc, command->channel, number, (unsigned)value);
             return;
         }
-        uint8_t *toggles = &mc->toggle[channel][number / 8];
         const unsigned bit = 1u << (number % 8);
-        if (*toggles & bit) value = value ? 0 : 127;
-        *toggles ^= (uint8_t)bit;
+        /* The first press sends the assigned value, later ones the opposite of the current state. */
+        if (mc->toggle_known[channel][number / 8] & bit) {
+            const bool on = (mc->toggle_on[channel][number / 8] & bit) != 0;
+            value = on ? 0 : value ? value : 127;
+        }
+        ctl_set_toggle(mc, channel, number, value != 0);
     } else if (command->op == MC_AUTO_TAP) {
         const McPage *page = mc->view.page;
         const uint32_t elapsed = mc->now - mc->tap_at;
@@ -332,11 +441,14 @@ static bool command_run(McController *mc, const McCommand *command) {
         case MC_CMD_PC: program(mc, command); break;
         case MC_CMD_CC:
         case MC_CMD_TOGGLE: control_change(mc, command); break;
+        case MC_CMD_RAMP: ctl_start_ramp(mc, (unsigned)(command - mc->view.page->commands)); break;
         case MC_CMD_PAGE: ctl_request_page(mc, command->op, command->value); break;
         case MC_CMD_PAGE_PICKER: ctl_picker_open(mc); break;
         case MC_CMD_MENU: ctl_open_menu(mc); break;
         case MC_CMD_PANIC:
             ctl_track_panic(mc);
+            ctl_cancel_ramps(mc);
+            ctl_thru_panic(mc);
             ctl_disarm_keys(mc);
             mc->read_job = mc->write_job;
             mc->pending_page = MC_NO_PAGE;
@@ -396,8 +508,8 @@ static void jobs(McController *mc) {
             uint8_t bytes[3];
             if (page_load_message(mc, bytes)) {
                 const McPort port = mc_view_midi_port(&mc->view);
-                mc->platform.midi(mc->platform.context, MC_USB, bytes, sizeof(bytes));
-                mc->platform.midi(mc->platform.context, port, bytes, sizeof(bytes));
+                ctl_send(mc, MC_USB, bytes, sizeof(bytes));
+                ctl_send(mc, port, bytes, sizeof(bytes));
                 show_midi(mc, bytes, sizeof(bytes));
             }
         } else {
@@ -405,6 +517,31 @@ static void jobs(McController *mc) {
             mc->dirty = true;
         }
     }
+}
+
+static bool has_long_actions(const McController *mc, unsigned index) {
+    const McList *events = mc->view.page->keys[index].events[mc->keys[index].step];
+    return events[MC_HOLD].first || events[MC_HOLD].name || events[MC_LONG_UP].first || events[MC_LONG_UP].name;
+}
+
+static void finish_press(McController *mc, unsigned index, McEvent event) {
+    McKeyState *state = &mc->keys[index];
+    state->eligible = state->double_pending = false;
+    ctl_action(mc, index, event);
+    if (state->feedback_step) state->step = state->feedback_step - 1u;
+    state->feedback_step = 0;
+}
+
+static void release(McController *mc, unsigned index) {
+    McKeyState *state = &mc->keys[index];
+    const McList *second = &mc->view.page->keys[index].events[state->step][MC_DOUBLE];
+    if (!state->held && (second->first || second->name)) {
+        state->eligible = false;
+        state->double_pending = true;
+        state->released_at = mc->now;
+        return;
+    }
+    finish_press(mc, index, state->held && has_long_actions(mc, index) ? MC_LONG_UP : MC_UP);
 }
 
 static void scan(McController *mc, uint16_t keys) {
@@ -419,7 +556,14 @@ static void scan(McController *mc, uint16_t keys) {
             state->stable = state->raw;
             mc->view.held_keys ^= (uint16_t)(1u << i);
             mc->dirty = true;
-            if (state->stable) {
+            if (!state->stable) {
+                state->pressed = false;
+                ctl_release_ramps(mc, i);
+            }
+            if (state->stable && state->double_pending) {
+                finish_press(mc, i, MC_DOUBLE);
+                state->pressed = true;
+            } else if (state->stable) {
                 state->down_since = mc->now;
                 state->held = false;
                 state->eligible = !mc->view.picker_open && !mc->view.menu_open;
@@ -430,12 +574,12 @@ static void scan(McController *mc, uint16_t keys) {
                 state->menu_press = false;
                 ctl_menu_tap_hold(mc, mc->now - state->down_since);
             } else if (state->eligible) {
-                ctl_action(mc, i, state->held ? MC_LONG_UP : MC_UP);
-                if (state->feedback_step) state->step = state->feedback_step - 1u;
-                state->feedback_step = 0;
-                state->eligible = false;
+                release(mc, i);
             }
         }
+        /* A press that is still debouncing may complete the pair. */
+        if (state->double_pending && !state->raw && mc->now - state->released_at >= mc->view.page->double_ms)
+            finish_press(mc, i, MC_UP);
         if (state->stable && state->eligible && !state->held &&
             mc->now - state->down_since >= mc->view.page->long_ms) {
             state->held = true;
@@ -451,6 +595,21 @@ static uint32_t scaled(uint32_t rgb, unsigned percent) {
     return red << 16 | green << 8 | blue;
 }
 
+static unsigned animation_phase(const McController *mc, McAnimation animation) {
+    if (!animation.period_ms && mc->clock.mode != MC_CLOCK_OFF && mc->view.bpm)
+        return mc_clock_beat_phase(&mc->clock);
+    const uint32_t beat_ms = mc->view.bpm ? mc->clock.local_beat_us / 1000u : 0;
+    const uint32_t period = animation.period_ms ? animation.period_ms : beat_ms ? beat_ms : MC_ANIM_DEFAULT_MS;
+    return mc->now % period * MC_BEAT_PHASES / period;
+}
+
+static unsigned animated_light(const McController *mc, McAnimation animation, unsigned led, unsigned light) {
+    if (animation.mode == MC_ANIM_NONE) return light;
+    const unsigned phase = animation_phase(mc, animation);
+    if (animation.mode == MC_ANIM_FLASH) return phase < MC_BEAT_PHASES / 2u ? light : 0;
+    return phase * 3u / MC_BEAT_PHASES == led ? light : light / 8u;
+}
+
 static void display(McController *mc) {
     const McPage *page = mc->view.page;
     bool changed = mc->dirty;
@@ -458,9 +617,15 @@ static void display(McController *mc) {
         const McKeyConfig *key = &page->keys[i];
         const McKeyState *state = &mc->keys[i];
         unsigned step = state->triggered ? state->displayed_step : 0;
+        if (!key->host_light &&
+            (key->light_mode == MC_MOMENTARY || key->light_mode == MC_MOMENTARY_INVERSE)) {
+            const bool lit = state->pressed == (key->light_mode == MC_MOMENTARY);
+            step = lit ? state->step + 1u : 0;
+        }
         unsigned light = page->led_brightness;
-        if (key->light_mode >= MC_SELECT &&
-            mc->selected[key->light_mode - MC_SELECT] != (int)i) {
+        const bool unselected = key->light_mode >= MC_SELECT &&
+                                mc->selected[key->light_mode - MC_SELECT] != (int)i;
+        if (unselected) {
             if (page->dim_selection && page->low_light) {
                 light /= page->low_light;
                 step = 1;
@@ -486,10 +651,16 @@ static void display(McController *mc) {
                 else light /= 10;
             }
         }
-        if (!(key->color_set & (1u << step))) step = 0;
         for (unsigned led = 0; led < 3; ++led) {
+            unsigned shown = step;
+            if (key->split_leds && key->light_mode < MC_SELECT) {
+                const uint16_t toggle = mc->gesture_toggle[i][(key->led_gestures >> led) & 1u];
+                shown = toggle && toggle_is_on(mc, &page->commands[toggle]) ? 1 : 0;
+            }
+            const McAnimation animation = unselected ? (McAnimation){0} : key->animations[shown];
+            if (!(key->color_set & (1u << shown))) shown = 0;
             const uint32_t color = state->rgb_override ? scaled(state->override[led], page->led_brightness)
-                                                      : scaled(key->colors[step][led], light);
+                                                      : scaled(key->colors[shown][led], animated_light(mc, animation, led, light));
             changed |= mc->view.leds[i][led] != color;
             mc->view.leds[i][led] = color;
         }
@@ -503,7 +674,8 @@ static void sync_keys(McController *mc, uint16_t held) {
     mc->view.held_keys = held;
     for (unsigned i = 0; i < MC_KEYS; ++i) {
         mc->keys[i].raw = mc->keys[i].stable = (held & (1u << i)) != 0;
-        mc->keys[i].eligible = mc->keys[i].held = mc->keys[i].menu_press = false;
+        mc->keys[i].eligible = mc->keys[i].held = mc->keys[i].menu_press = mc->keys[i].pressed = false;
+        mc->keys[i].double_pending = false;
     }
 }
 
@@ -558,8 +730,11 @@ void mc_controller_poll(McController *mc, uint16_t keys, uint32_t now) {
     if (!mc->view.calibration_open) scan(mc, keys & mc->platform.active_keys);
     ctl_play_track(mc);
     jobs(mc);
+    ctl_poll_ramps(mc);
+    ctl_thru_poll(mc);
     ctl_kemper_poll(mc, now);
     display(mc);
+    ctl_live_poll(mc);
 }
 
 void mc_controller_power(McController *mc, unsigned supply_mv, unsigned battery_mv, bool charging) {

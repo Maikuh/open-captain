@@ -4,7 +4,7 @@ import { capacityWarning, planRestore, setupCapacity, setupPath, setupUsage, vol
 for (const path of ["supersetup/page0.txt", "supersetup/page99.txt", "timeengine/timetrack1.txt"]) {
   assert.equal(setupPath(path.toUpperCase()), path);
 }
-for (const path of ["OPENCP.ID", "EXPCAL1.BIN", "SETTINGS.BIN", "SETTINGS.BAK", "MCLOCK.BAK", "WIRELESS.BIN", "JACK1.BIN", "JACK2.BAK"]) {
+for (const path of ["OPENCP.ID", "EXPCAL1.BIN", "SETTINGS.BIN", "SETTINGS.BAK", "MCLOCK.BAK", "WIRELESS.BIN", "JACK1.BIN", "JACK2.BAK", "BACKGROUND.BMP"]) {
   assert.equal(setupPath(path.toLowerCase()), path);
 }
 for (const path of ["supersetup/page100.txt", "supersetup/page01.txt", "timeengine/timetrack0.txt",

@@ -45,7 +45,7 @@ function checkParity(name: string, text: string, validate: Validator) {
   for (const [setting, value] of model.settings) {
     const written = last("globalsetup/" + setting);
     if (written === undefined) continue;
-    const shown = setting === "page_load_cc" ? written.replace(/\s+/g, "") : firstToken(written);
+    const shown = /^page_(?:load|select)_cc$/.test(setting) ? written.replace(/\s+/g, "") : firstToken(written);
     assert(sameValue(shown, value), name + " " + setting + ": " + written + " vs " + value);
   }
   for (const [setting, lines] of model.expression) assert.equal(join(lines), tokens("globalsetup/" + setting), name + " " + setting);
@@ -83,6 +83,14 @@ async function main() {
     commands: [{ line: 4, value: "[1][PC][3][-]" }] });
   assert.deepEqual(model.keys[0].colors.get(1), { line: 5, value: "[0xff0000]" });
   assert.equal(model.keys[0].steps, 1);
+
+  const lights = validate.read("[key1]\nledanim0 = [spin]\nledanim2 = [FLASH][ beat ]\nledanim3 = [off]\n");
+  assert.deepEqual([...lights!.keys[0].settings], [["ledanim0", "[spin][500]"], ["ledanim2", "[flash][beat]"]]);
+  const switches = validate.read("[keyA]\nfeedback2 = [CC][2][22][0][127]\nfeedback4 = [pc][1][5]\nledreset = [SELECT3]\n" +
+    "ledgesture = [short][long][long]\nledcontrol = [host]\nledmode = [momentary]\n")!.keys[5];
+  assert.equal(switches.ledMode, "momentary");
+  assert.deepEqual(Object.fromEntries(switches.settings), { feedback2: "[cc][2][22][0][127]", feedback4: "[pc][1][5]",
+    ledreset: "[select3]", ledgesture: "[short][long][long]", ledcontrol: "[host]" });
   console.log("Editor text lines match the firmware page model for " + files.length + " presets and " + ids.length + " starters.");
 }
 

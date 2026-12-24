@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import VirtualSwitches from "../components/VirtualSwitches.svelte";
   import { describeMidi, hexBytes } from "../lib/midi-messages.ts";
-  import { captainModels, type DeviceModel } from "../lib/models.ts";
+  import { simulatorLayout, type DeviceModel } from "../lib/models.ts";
   import { captainValidator, type Simulation, type SimulationView } from "../lib/validator.ts";
   import type { EditorState } from "./editor-state.svelte.ts";
 
@@ -24,7 +25,6 @@
   let frame: number | undefined;
   let advancedAt = 0;
 
-  let switches = $derived((model?.keys ?? []).map((key) => ({ key, index: captainModels.keyOrder.indexOf(key) })));
   let label = $derived.by(() => {
     if (!view || !model) return "";
     const { action, program, slot, bpm, menu, pageError, group, offset } = view;
@@ -84,10 +84,7 @@
         .map(([slot, page]) => [slot, page.text]));
       log = [];
       model = preview;
-      const mask = preview.keys.reduce((value, key) => value | (1 << captainModels.keyOrder.indexOf(key)), 0);
-      // McMenuControls: encoder, four-switch, tap-and-hold, encoder only.
-      const menuControls = preview.encoderOnly ? 3 : preview.segmented ? 2 : preview.menuKey ? 1 : 0;
-      const backKey = preview.backKey ? 1 << captainModels.keyOrder.indexOf(preview.backKey) : 0;
+      const { mask, menuControls, backKey } = simulatorLayout(preview);
       simulation = validate.simulate(editor.activeSlot, drafts, mask, menuControls, (port, bytes) => {
         log.push((port === 0 ? "USB" : "DIN") + " · " + describeMidi(bytes) + " · " + hexBytes(bytes));
         if (log.length > logLimit) log.shift();
@@ -126,6 +123,7 @@
         <option value="1">Press</option>
         <option value="2">Hold</option>
         <option value="3">Release</option>
+        <option value="4">Double press</option>
       </select>
     </label>
     <button type="button" disabled={running} onclick={run}>Run current drafts</button>
@@ -138,20 +136,7 @@
       <strong id="simulator-action">{label}</strong>
       <span id="simulator-caption">{caption}</span>
     </div>
-    <div class="switches simulator-switches" role="group" aria-label="Virtual footswitches"
-      style:--switch-columns={model.rows[0].length} data-vertical={model.segmented || undefined}>
-      {#each switches as { key, index } (key)}
-        {@const colors = ringColors(index)}
-        <button type="button" class="footswitch simulator-switch" onclick={() => press(index)}
-          aria-pressed={Boolean((view?.held ?? 0) & (1 << index))}
-          title={colors.every((color) => color === "#000000") ? "Ring off" : colors.join(" ")}>
-          {captainModels.label(model, key)}
-          <span class="simulator-ring" aria-hidden="true">
-            {#each colors as color, led (led)}<i style:background-color={color}></i>{/each}
-          </span>
-        </button>
-      {/each}
-    </div>
+    <VirtualSwitches {model} label="Virtual footswitches" held={view?.held ?? 0} colors={ringColors} onpress={press} />
     <form class="file-actions" aria-label="Simulate incoming MIDI" onsubmit={receive}>
       <label>Incoming CC or PC (hex)
         <input bind:this={feedbackInput} bind:value={feedback} type="text" required spellcheck="false"

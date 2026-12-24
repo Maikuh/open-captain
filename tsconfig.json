@@ -17,5 +17,5 @@
     "erasableSyntaxOnly": true
   },
   "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
-  "include": ["editor/**/*.ts", "editor/**/*.svelte", "tests/*.ts"]
+  "include": ["editor/**/*.ts", "editor/**/*.svelte", "tests/*.ts", "scripts/*.ts"]
 }

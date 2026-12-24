@@ -83,6 +83,7 @@ void mc_page_defaults(McPage *page) {
     page->command_count = 1;
     page->payload_used = 1;
     page->long_ms = 1000;
+    page->double_ms = 300;
     page->tap_min = 20;
     page->tap_max = 256;
     page->led_brightness = 45;
@@ -169,6 +170,23 @@ static bool channel_command(McPage *page, Tokens *tokens, unsigned channel, McCo
         command->opcode = same(type, "cc") ? MC_CMD_CC : MC_CMD_TOGGLE;
         return value_op(second, 127, command) &&
                (command->opcode != MC_CMD_TOGGLE || command->op == MC_SET);
+    }
+    if (same(type, "ccramp")) {
+        unsigned start, end, duration;
+        if (!number(second, 127, &start) || !number(next_token(tokens), 127, &end) ||
+            !number(next_token(tokens), 60000, &duration) || duration < 10) return false;
+        const char *mode = next_token(tokens);
+        if (!mode) return false;
+        if (same(mode, "hold")) command->op = MC_RAMP_HOLD;
+        else if (same(mode, "reset")) command->op = MC_RAMP_RESET;
+        else if (same(mode, "reverse")) command->op = MC_RAMP_REVERSE;
+        else return false;
+        const uint8_t range[] = {(uint8_t)start, (uint8_t)end};
+        command->opcode = MC_CMD_RAMP;
+        command->value = (uint16_t)duration;
+        command->data = save(page, range, sizeof(range));
+        if (!command->data) tokens->capacity = true;
+        return command->data != 0;
     }
     if (!same(type, "nt") || !number(second, 127, &number_b)) return false;
     const uint8_t note[] = {(uint8_t)(0x90u | (channel - 1u)), (uint8_t)number_a, (uint8_t)number_b};
@@ -395,11 +413,11 @@ static Field global_settings(McPage *page, const char *key, char *value, const v
         PAGE_FIELD(pc_bank_select, 10), PAGE_FIELD(wireless_id, 99), PAGE_FIELD(wireless_db, 14),
     };
     static const Setting switches[] = {
-        {"midithrough", offsetof(McPage, through), 0},
         {"externalmidicontrol", offsetof(McPage, external), 0},
         {"ledselectlowlight", offsetof(McPage, dim_selection), 0},
+        {"pc_bank_preselect", offsetof(McPage, bank_preselect), 0},
         PAGE_FIELD(battery_charge, 0), PAGE_FIELD(kemper_player, 0),
-        PAGE_FIELD(display_battery, 0), PAGE_FIELD(display_expression, 0), PAGE_FIELD(debug_power, 0)
+        PAGE_FIELD(display_midi_log, 0), PAGE_FIELD(display_battery, 0), PAGE_FIELD(display_expression, 0), PAGE_FIELD(debug_power, 0)
     };
     Tokens tokens = {.rest = value};
     const char *first = next_token(&tokens);
@@ -414,6 +432,14 @@ static Field global_settings(McPage *page, const char *key, char *value, const v
             !number(next_token(&tokens), 127, &cc) || !number(next_token(&tokens), 127, &amount) ||
             next_token(&tokens) || tokens.bad) return INVALID;
         page->page_load_cc = (McPageLoadCc){channel, cc, amount};
+        return VALID;
+    }
+    if (same(key, "page_select_cc")) {
+        unsigned channel = 0, cc = 0;
+        if (!first || (!same(first, "off") && (!number(first, 16, &channel) || !channel ||
+                                               !number(next_token(&tokens), 127, &cc))) ||
+            next_token(&tokens) || tokens.bad) return INVALID;
+        page->page_select_cc = (McPageSelectCc){(uint8_t)channel, (uint8_t)cc};
         return VALID;
     }
     if (same(key, "cc_value_gropnumber") || same(key, "cc_value_groupnumber")) {
@@ -433,6 +459,12 @@ static Field global_settings(McPage *page, const char *key, char *value, const v
         if (!number(first, field->max, &n) || (!n && (field->max == 16 || field->max == 128)))
             return INVALID;
         *((uint8_t *)page + field->offset) = (uint8_t)n;
+        return VALID;
+    }
+    if (same(key, "midithrough")) {
+        page->din_through = same(first, "all");
+        if (!page->din_through) return boolean(first, &page->through) ? VALID : INVALID;
+        page->through = true;
         return VALID;
     }
     for (unsigned i = 0; i < COUNT_OF(switches); ++i) {
@@ -470,6 +502,11 @@ static Field global_settings(McPage *page, const char *key, char *value, const v
     if (same(key, "display_text_ch")) {
         if (!number(first, 16, &n)) return INVALID;
         page->display_text_ch = (uint8_t)n;
+        return VALID;
+    }
+    if (same(key, "double_ms")) {
+        if (!number(first, 1000, &n) || n < 100) return INVALID;
+        page->double_ms = (uint16_t)n;
         return VALID;
     }
     if (same(key, "long_press_timing")) {
@@ -561,12 +598,37 @@ static bool key_feedback(McKeyFeedback *target, const char *type, Tokens *tokens
     return true;
 }
 
+static bool key_animation(McAnimation *target, const char *mode, Tokens *tokens) {
+    enum { MIN_PERIOD_MS = 100, MAX_PERIOD_MS = 5000 };
+    static const NamedByte modes[] = {{"flash", MC_ANIM_FLASH}, {"spin", MC_ANIM_SPIN}};
+    McAnimation animation = {.mode = named_byte(modes, COUNT_OF(modes), mode) & 3u};
+    if (!animation.mode && !same(mode, "off")) return false;
+    unsigned period = MC_ANIM_DEFAULT_MS;
+    const char *speed = animation.mode ? next_token(tokens) : NULL;
+    if (speed && same(speed, "beat")) period = 0;
+    else if (speed && (!number(speed, MAX_PERIOD_MS, &period) || period < MIN_PERIOD_MS)) return false;
+    if (next_token(tokens) || tokens->bad) return false;
+    animation.period_ms = period & 0x3fffu;
+    *target = animation;
+    return true;
+}
+
+static bool light_mode(const char *text, uint8_t *mode) {
+    static const char *const modes[] = {
+        "normal", "tap", "momentary", "momentary_inverse",
+        "select", "select1", "select2", "select3", "select4", "select5"
+    };
+    for (unsigned i = 0; i < COUNT_OF(modes); ++i) {
+        if (!same(text, modes[i])) continue;
+        *mode = (uint8_t)i;
+        return true;
+    }
+    return false;
+}
+
 static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char *value,
                           const void **target) {
-    static const char *const prefixes[] = {"short_dw", "long", "short_up", "long_up"};
-    static const char *const modes[] = {
-        "normal", "tap", "select", "select1", "select2", "select3", "select4", "select5"
-    };
+    static const char *const prefixes[] = {"short_dw", "long", "short_up", "long_up", "double"};
     Tokens tokens = {.rest = value};
     unsigned n;
     for (unsigned i = 0; i < MC_EVENTS; ++i) {
@@ -590,20 +652,43 @@ static Field key_settings(McPage *page, McKeyConfig *key, const char *name, char
     const char *first = next_token(&tokens);
     if (!first) return tokens.bad ? INVALID : UNKNOWN;
     if (same(name, "feedback")) return key_feedback(&key->feedback, first, &tokens) ? VALID : INVALID;
+    if (!strncmp(name, "feedback", 8) && decimal(name + 8, MC_FEEDBACK_SOURCES, &n) && n >= 2) {
+        McKeyFeedback feedback;
+        if (!key_feedback(&feedback, first, &tokens) || feedback.count) return INVALID;
+        key->sources[n - 2u] = (McFeedbackSource){feedback.status, feedback.number, feedback.off, feedback.on};
+        return VALID;
+    }
     if (same(name, "keytimes")) {
         if (!number(first, MC_STEPS, &n) || !n) return INVALID;
         key->steps = (uint8_t)n;
         return VALID;
     }
-    if (same(name, "ledmode")) {
-        for (unsigned i = 0; i < COUNT_OF(modes); ++i) {
-            if (same(first, modes[i])) {
-                key->light_mode = (uint8_t)i;
-                return VALID;
-            }
+    if (same(name, "ledgesture")) {
+        uint8_t long_leds = 0;
+        const bool split = !same(first, "off");
+        for (unsigned led = 0; split && led < 3; ++led) {
+            if (!first || (!same(first, "short") && !same(first, "long"))) return INVALID;
+            if (same(first, "long")) long_leds |= (uint8_t)(1u << led);
+            first = next_token(&tokens);
         }
-        return INVALID;
+        if ((split && first) || next_token(&tokens) || tokens.bad) return INVALID;
+        key->split_leds = split;
+        key->led_gestures = long_leds;
+        return VALID;
     }
+    if (same(name, "ledcontrol")) {
+        key->host_light = same(first, "host");
+        return key->host_light || same(first, "local") ? VALID : INVALID;
+    }
+    if (same(name, "ledmode")) return light_mode(first, &key->light_mode) ? VALID : INVALID;
+    if (same(name, "ledreset")) {
+        uint8_t mode = 0;
+        if (!same(first, "off") && (!light_mode(first, &mode) || mode < MC_SELECT)) return INVALID;
+        key->reset_mode = mode;
+        return VALID;
+    }
+    if (!strncmp(name, "ledanim", 7) && decimal(name + 7, MC_STEPS, &n))
+        return key_animation(&key->animations[n], first, &tokens) ? VALID : INVALID;
     if (!strncmp(name, "ledcolor", 8) && decimal(name + 8, MC_STEPS, &n)) {
         unsigned color;
         *target = key->colors[n];

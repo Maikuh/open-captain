@@ -26,6 +26,9 @@ void mc_clock_receive(McClock *clock, uint8_t status);
 bool mc_clock_poll(McClock *clock, uint32_t now_us);
 unsigned mc_clock_bpm(const McClock *clock);
 bool mc_clock_beat_lit(const McClock *clock);
+/* Position within the current beat, from 0 up to MC_BEAT_PHASES. Divisible by the three LEDs in a ring. */
+#define MC_BEAT_PHASES 1200u
+unsigned mc_clock_beat_phase(const McClock *clock);
 uint32_t mc_tempo_pulse_us(uint32_t beat_us);
 
 #endif

@@ -358,7 +358,7 @@ static bool legacy_key(const char *token, const char *step, uint8_t data[3]) {
     const int key = mc_key_number(token[3]);
     unsigned n;
     if (key < 0 || !decimal(step, MC_STEPS, &n) || !n) return false;
-    for (unsigned i = 0; i < MC_EVENTS; ++i) {
+    for (unsigned i = 0; i < sizeof(events) / sizeof(events[0]); ++i) {
         if (!strcasecmp(token + 4, events[i])) {
             data[0] = (uint8_t)key;
             data[1] = (uint8_t)i;
