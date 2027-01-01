@@ -13,16 +13,16 @@
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "devDependencies": {
-    "@astrojs/markdown-satteri": "0.5.0",
-    "@astrojs/starlight": "0.43.3",
+    "@astrojs/markdown-satteri": "0.5.1",
+    "@astrojs/starlight": "0.43.4",
     "@astrojs/svelte": "9.1.7",
-    "@sveltejs/ts-content-mapper": "0.2.1",
-    "@types/bun": "1.4.5",
-    "astro": "7.5.2",
+    "@sveltejs/ts-content-mapper": "0.2.2",
+    "@types/bun": "1.5.0",
+    "astro": "7.5.3",
     "playwright": "1.66.1",
-    "satteri": "0.11.7",
-    "svelte": "5.61.1",
-    "svelte-check": "4.8.1",
+    "satteri": "0.12.0",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.2",
     "typescript": "7.1.2"
   },
   "overrides": { "css-what": "8.1.0" }
